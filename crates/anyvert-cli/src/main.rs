@@ -1,6 +1,7 @@
 use anyvert_app::{
-    AnyvertService, apply_rename_plan, combine_images_to_pdf, discover_all_external_tools,
-    merge_csv_files, merge_text_files, plan_sequential_rename,
+    AnyvertService, SevenZipEngine, apply_rename_plan, combine_images_to_pdf,
+    discover_all_external_tools, find_duplicates, merge_csv_files, merge_text_files,
+    plan_sequential_rename,
 };
 use anyvert_core::{
     CollisionPolicy, ConversionOptions, FileFormat, JobStatus, OutputPolicy, ProgressEvent,
@@ -28,6 +29,9 @@ fn main() -> ExitCode {
         "merge-csv" => cmd_merge_csv(&args[1..]),
         "merge-text" => cmd_merge_text(&args[1..]),
         "rename" => cmd_rename(&args[1..]),
+        "dedup" => cmd_dedup(&args[1..]),
+        "archive-create" => cmd_archive_create(&args[1..]),
+        "archive-extract" => cmd_archive_extract(&args[1..]),
         other => {
             eprintln!("Unknown command: {other}\n");
             print_help();
@@ -47,7 +51,10 @@ fn print_help() {
            anyvert-cli merge-pdf --out <output.pdf> [--quality <1-100>] <image>...\n  \
            anyvert-cli merge-csv --out <output.csv> [--keep-headers] <file.csv>...\n  \
            anyvert-cli merge-text --out <output.txt> <file>...\n  \
-           anyvert-cli rename --prefix <name> [--start <n>] [--apply] <file>..."
+           anyvert-cli rename --prefix <name> [--start <n>] [--apply] <file>...\n  \
+           anyvert-cli dedup <file-or-dir>...\n  \
+           anyvert-cli archive-create --out <archive.zip|7z|tar> <file>...\n  \
+           anyvert-cli archive-extract --out-dir <dir> <archive>"
     );
 }
 
@@ -483,6 +490,131 @@ fn cmd_rename(args: &[String]) -> ExitCode {
     match apply_rename_plan(&plan) {
         Ok(applied) => {
             println!("Renamed {} file(s).", applied.len());
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("ERROR: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn collect_files(inputs: &[String], out: &mut Vec<PathBuf>) {
+    for raw in inputs {
+        let p = PathBuf::from(raw);
+        if p.is_file() {
+            out.push(p);
+        } else if p.is_dir()
+            && let Ok(entries) = std::fs::read_dir(&p)
+        {
+            for entry in entries.flatten() {
+                let child = entry.path();
+                if child.is_file() {
+                    out.push(child);
+                } else if child.is_dir() {
+                    collect_files(&[child.to_string_lossy().into_owned()], out);
+                }
+            }
+        }
+    }
+}
+
+fn cmd_dedup(args: &[String]) -> ExitCode {
+    if args.is_empty() {
+        eprintln!("dedup requires at least one file or directory.");
+        return ExitCode::FAILURE;
+    }
+    let mut files = Vec::new();
+    collect_files(args, &mut files);
+    match find_duplicates(&files) {
+        Ok(groups) if groups.is_empty() => {
+            println!("No duplicates found across {} file(s).", files.len());
+            ExitCode::SUCCESS
+        }
+        Ok(groups) => {
+            let mut reclaim: u64 = 0;
+            for (i, g) in groups.iter().enumerate() {
+                reclaim += g.size_bytes * (g.paths.len() as u64 - 1);
+                println!(
+                    "Group {} ({}, sha256={}...):",
+                    i + 1,
+                    format_bytes(g.size_bytes),
+                    &g.sha256_hex[..12]
+                );
+                for p in &g.paths {
+                    println!("  - {}", p.display());
+                }
+            }
+            println!(
+                "Found {} duplicate group(s), ~{} potentially reclaimable.",
+                groups.len(),
+                format_bytes(reclaim)
+            );
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("ERROR: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn cmd_archive_create(args: &[String]) -> ExitCode {
+    let mut out: Option<PathBuf> = None;
+    let mut inputs = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        if args[i] == "--out" {
+            out = args.get(i + 1).map(PathBuf::from);
+            i += 2;
+        } else {
+            inputs.push(PathBuf::from(&args[i]));
+            i += 1;
+        }
+    }
+    let Some(out_path) = out else {
+        eprintln!("Missing --out <archive.zip|7z|tar>");
+        return ExitCode::FAILURE;
+    };
+    let ext = out_path
+        .extension()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let fmt = FileFormat::from_extension(&ext);
+    let engine = SevenZipEngine::discover();
+    match engine.create_archive(&inputs, &out_path, fmt) {
+        Ok(()) => {
+            println!("Created archive {}", out_path.display());
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("ERROR: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn cmd_archive_extract(args: &[String]) -> ExitCode {
+    let mut out_dir: Option<PathBuf> = None;
+    let mut archive: Option<PathBuf> = None;
+    let mut i = 0;
+    while i < args.len() {
+        if args[i] == "--out-dir" {
+            out_dir = args.get(i + 1).map(PathBuf::from);
+            i += 2;
+        } else {
+            archive = Some(PathBuf::from(&args[i]));
+            i += 1;
+        }
+    }
+    let (Some(out_dir), Some(archive)) = (out_dir, archive) else {
+        eprintln!("Usage: anyvert-cli archive-extract --out-dir <dir> <archive>");
+        return ExitCode::FAILURE;
+    };
+    let engine = SevenZipEngine::discover();
+    match engine.extract_archive(&archive, &out_dir) {
+        Ok(()) => {
+            println!("Extracted {} -> {}", archive.display(), out_dir.display());
             ExitCode::SUCCESS
         }
         Err(err) => {

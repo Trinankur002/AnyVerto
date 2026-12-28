@@ -9,7 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use crate::{FfmpegEngine, PandocEngine, RasterImageEngine};
+use crate::{FfmpegEngine, LibreOfficeEngine, PandocEngine, RasterImageEngine, SevenZipEngine};
 
 #[derive(Debug, Clone, Default)]
 pub struct BatchSummary {
@@ -39,6 +39,8 @@ impl AnyvertService {
         // Lazily discover optional external CLI tools (zero startup spawn cost).
         registry.register(Arc::new(FfmpegEngine::discover()));
         registry.register(Arc::new(PandocEngine::discover()));
+        registry.register(Arc::new(SevenZipEngine::discover()));
+        registry.register(Arc::new(LibreOfficeEngine::discover()));
         Self {
             registry,
             config: AppConfig::default(),
@@ -64,6 +66,8 @@ impl AnyvertService {
         registry.register(Arc::new(RasterImageEngine::new()));
         registry.register(Arc::new(FfmpegEngine::discover()));
         registry.register(Arc::new(PandocEngine::discover()));
+        registry.register(Arc::new(SevenZipEngine::discover()));
+        registry.register(Arc::new(LibreOfficeEngine::discover()));
         self.registry = registry;
     }
 

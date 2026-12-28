@@ -1,7 +1,7 @@
 use anyvert_app::{
     AnyvertService, ExternalToolStatus, HistoryRecord, LocalStore, RenameItem, apply_rename_plan,
-    combine_images_to_pdf, discover_all_external_tools, merge_csv_files, merge_text_files,
-    now_timestamp_display, plan_sequential_rename, undo_rename_plan,
+    combine_images_to_pdf, discover_all_external_tools, find_duplicates, merge_csv_files,
+    merge_text_files, now_timestamp_display, plan_sequential_rename, undo_rename_plan,
 };
 use anyvert_core::{
     CollisionPolicy, ConversionOptions, FileEntry, FileFormat, FormatCategory, JobStatus,
@@ -333,6 +333,42 @@ impl AnyvertWorkspace {
             _ => {}
         }
         cx.notify();
+    }
+
+    fn run_find_duplicates(&mut self) {
+        let paths: Vec<PathBuf> = self.entries.iter().map(|e| e.path.clone()).collect();
+        if paths.len() < 2 {
+            self.status_message = "Import at least 2 files to check for duplicates.".into();
+            return;
+        }
+        match find_duplicates(&paths) {
+            Ok(groups) if groups.is_empty() => {
+                self.status_message =
+                    format!("No exact duplicates found across {} file(s).", paths.len()).into();
+            }
+            Ok(groups) => {
+                let mut total_dup_files = 0usize;
+                let mut reclaim = 0u64;
+                for g in &groups {
+                    total_dup_files += g.paths.len() - 1;
+                    reclaim += g.size_bytes * (g.paths.len() as u64 - 1);
+                    for extra in g.paths.iter().skip(1) {
+                        if let Some(entry) = self.entries.iter_mut().find(|e| e.path == *extra) {
+                            entry.selected = false;
+                        }
+                    }
+                }
+                self.status_message = format!(
+                    "Found {} duplicate group(s) ({total_dup_files} extra file(s), ~{}). Extras deselected.",
+                    groups.len(),
+                    format_bytes(reclaim)
+                )
+                .into();
+            }
+            Err(err) => {
+                self.status_message = format!("Duplicate scan failed: {err}").into();
+            }
+        }
     }
 
     fn run_sequential_rename(&mut self) {
@@ -1022,6 +1058,14 @@ impl AnyvertWorkspace {
                             .flex()
                             .flex_row()
                             .gap_2()
+                            .child(
+                                button("btn-dedup", "Find Dupes", 0x202532, 0xd1d5db).on_click(
+                                    cx.listener(|this, _, _, cx| {
+                                        this.run_find_duplicates();
+                                        cx.notify();
+                                    }),
+                                ),
+                            )
                             .child(
                                 button("btn-seq-ren", "Rename 001..", 0x202532, 0xd1d5db)
                                     .on_click(cx.listener(|this, _, _, cx| {
