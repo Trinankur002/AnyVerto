@@ -1,9 +1,15 @@
-use crate::components::{secondary_btn, toggle_switch};
+//! Modern Settings view using real interactive sliders, floating dropdown selects, and toggles.
+
+use crate::components::{
+    ActiveSlider, dropdown_option, floating_menu, ghost_btn, secondary_btn, select_trigger,
+    slider_track, toggle_switch,
+};
 use crate::icons;
 use crate::theme::{colors, metrics};
-use crate::{AnyvertApp, CONCURRENCY_PRESETS, QUALITY_PRESETS, RESIZE_PRESETS};
+use crate::{AnyvertApp, RESIZE_PRESETS};
 use anyvert_core::CollisionPolicy;
 use gpui::{Context, FontWeight, IntoElement, SharedString, div, prelude::*, px};
+use std::rc::Rc;
 
 pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> impl IntoElement {
     let out_text = app
@@ -11,10 +17,22 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
         .as_ref()
         .map(|p| p.display().to_string())
         .unwrap_or_else(|| "Same folder as each source file".to_string());
-    let quality = QUALITY_PRESETS[app.quality_idx];
-    let resize_idx = app.resize_idx;
-    let concurrency_idx = app.concurrency_idx;
+    let quality = app.quality;
+    let workers = app.workers;
+    let resize_label = RESIZE_PRESETS[app.resize_idx].1;
+    let conflict_label = match app.collision {
+        CollisionPolicy::AutoRename => "Auto-rename (recommended)",
+        CollisionPolicy::Skip => "Skip existing files",
+        CollisionPolicy::Overwrite => "Overwrite (protect source)",
+    };
     let auto_rename = app.collision == CollisionPolicy::AutoRename;
+
+    let quality_frac = (quality.saturating_sub(1) as f32) / 99.0;
+    let workers_frac = (workers.saturating_sub(1) as f32) / 7.0;
+    let quality_bounds = Rc::clone(&app.quality_slider_bounds);
+    let workers_bounds = Rc::clone(&app.workers_slider_bounds);
+    let dragging_quality = app.active_slider == Some(ActiveSlider::Quality);
+    let dragging_workers = app.active_slider == Some(ActiveSlider::Workers);
 
     div()
         .id("settings-view")
@@ -23,7 +41,7 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
         .flex_1()
         .overflow_y_scroll()
         .p_6()
-        .gap_5()
+        .gap_6()
         // Header
         .child(
             div()
@@ -41,7 +59,9 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
                     div()
                         .text_xs()
                         .text_color(colors::text_secondary())
-                        .child("All preferences are stored locally in %LOCALAPPDATA%\\Anyvert\\settings.json."),
+                        .child(
+                            "Stored locally in %LOCALAPPDATA%\\Anyvert\\settings.json · zero cloud sync.",
+                        ),
                 ),
         )
         // Output & Safety section
@@ -54,7 +74,8 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
                     div()
                         .flex()
                         .flex_row()
-                        .gap_2()
+                        .items_center()
+                        .gap_1p5()
                         .child(
                             secondary_btn("set-pick-out", "Browse…", Some(icons::FOLDER))
                                 .on_click(cx.listener(|this, _, _, cx| {
@@ -62,8 +83,8 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
                                 })),
                         )
                         .children(app.output_dir.as_ref().map(|_| {
-                            secondary_btn("set-reset-out", "Reset", None).on_click(
-                                cx.listener(|this, _, _, cx| {
+                            ghost_btn("set-reset-out", "Reset", None).on_click(cx.listener(
+                                |this, _, _, cx| {
                                     this.output_dir = None;
                                     this.save_settings();
                                     this.push_toast(
@@ -72,13 +93,78 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
                                         cx,
                                     );
                                     cx.notify();
-                                }),
-                            )
+                                },
+                            ))
                         })),
                 ),
                 setting_row(
-                    "Auto-rename on filename conflict",
-                    "Append (1), (2), etc. instead of skipping or overwriting existing files. Original source files are always protected.",
+                    "Filename Conflict Policy",
+                    "Controls what happens if the destination filename already exists.",
+                    div()
+                        .relative()
+                        .w(px(230.0))
+                        .flex()
+                        .flex_col()
+                        .child(
+                            select_trigger(
+                                "set-conflict-sel",
+                                conflict_label,
+                                false,
+                                app.open_collision_menu,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let next = !this.open_collision_menu;
+                                this.close_all_menus();
+                                this.open_collision_menu = next;
+                                cx.notify();
+                            })),
+                        )
+                        .children(app.open_collision_menu.then(|| {
+                            floating_menu(
+                                px(230.0),
+                                div()
+                                    .id("set-conflict-menu-card")
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(2.0))
+                                    .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                                        this.open_collision_menu = false;
+                                        cx.notify();
+                                    }))
+                                    .child(
+                                        dropdown_option(
+                                            "cf-rename",
+                                            "Auto-rename",
+                                            Some("Append (1)".into()),
+                                            app.collision == CollisionPolicy::AutoRename,
+                                        )
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.collision = CollisionPolicy::AutoRename;
+                                            this.open_collision_menu = false;
+                                            this.save_settings();
+                                            cx.notify();
+                                        })),
+                                    )
+                                    .child(
+                                        dropdown_option(
+                                            "cf-skip",
+                                            "Skip existing",
+                                            Some("Keep file".into()),
+                                            app.collision == CollisionPolicy::Skip,
+                                        )
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.collision = CollisionPolicy::Skip;
+                                            this.open_collision_menu = false;
+                                            this.save_settings();
+                                            cx.notify();
+                                        })),
+                                    ),
+                            )
+                        })),
+                ),
+                setting_row_last(
+                    "Auto-rename Duplicates Quickly",
+                    "Shortcut toggle for appending (1), (2) instead of skipping existing outputs.",
                     toggle_switch("set-auto-rename", auto_rename).on_click(cx.listener(
                         |this, _, _, cx| {
                             this.collision = if this.collision == CollisionPolicy::AutoRename {
@@ -93,84 +179,146 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
                 ),
             ],
         ))
-        // Image Defaults section
+        // Image Defaults section (Slider + Dropdown)
         .child(section_group(
             "IMAGE DEFAULTS",
             vec![
                 setting_row(
-                    "JPEG Quality",
-                    &format!("Current default: {quality} (applies to JPEG & PDF embedding; WebP is lossless)."),
-                    segmented_row(
-                        QUALITY_PRESETS
-                            .iter()
-                            .enumerate()
-                            .map(|(idx, &q)| {
-                                let active = idx == app.quality_idx;
-                                seg_btn(
-                                    SharedString::from(format!("seg-q-{q}")),
-                                    format!("{q}"),
-                                    active,
-                                )
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.quality_idx = idx;
-                                    this.save_settings();
+                    "JPEG & PDF Quality",
+                    "Drag smoothly from 1% (smallest file) to 100% (highest fidelity). WebP stays lossless.",
+                    div()
+                        .w(px(250.0))
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_3()
+                        .child(
+                            div().flex_1().child(slider_track(
+                                "set-quality-slider",
+                                quality_frac,
+                                quality_bounds,
+                                dragging_quality,
+                                cx.listener(|this, ratio: &f32, _, cx| {
+                                    this.active_slider = Some(ActiveSlider::Quality);
+                                    this.update_slider_from_ratio(ActiveSlider::Quality, *ratio);
                                     cx.notify();
-                                }))
-                            })
-                            .collect(),
-                    ),
+                                }),
+                            )),
+                        )
+                        .child(
+                            div()
+                                .w(px(46.0))
+                                .py(px(3.0))
+                                .flex()
+                                .justify_center()
+                                .rounded(metrics::RADIUS_SM)
+                                .bg(colors::bg_input())
+                                .border_1()
+                                .border_color(colors::border_default())
+                                .text_xs()
+                                .font_weight(FontWeight::SEMIBOLD)
+                                .text_color(colors::text_primary())
+                                .child(format!("{quality}%")),
+                        ),
                 ),
-                setting_row(
+                setting_row_last(
                     "Max Image Width",
-                    "Downscale images exceeding the selected width while preserving aspect ratio.",
-                    segmented_row(
-                        RESIZE_PRESETS
-                            .iter()
-                            .enumerate()
-                            .map(|(idx, opt)| {
-                                let label = opt
-                                    .map(|w| format!("{w}px"))
-                                    .unwrap_or_else(|| "Original".to_string());
-                                seg_btn(
-                                    SharedString::from(format!("seg-r-{idx}")),
-                                    label,
-                                    idx == resize_idx,
-                                )
-                                .on_click(cx.listener(move |this, _, _, cx| {
-                                    this.resize_idx = idx;
-                                    this.save_settings();
-                                    cx.notify();
-                                }))
-                            })
-                            .collect(),
-                    ),
+                    "Downscale images wider than the chosen threshold while preserving aspect ratio.",
+                    div()
+                        .relative()
+                        .w(px(230.0))
+                        .flex()
+                        .flex_col()
+                        .child(
+                            select_trigger(
+                                "set-resize-sel",
+                                resize_label,
+                                false,
+                                app.open_resize_menu,
+                            )
+                            .on_click(cx.listener(|this, _, _, cx| {
+                                let next = !this.open_resize_menu;
+                                this.close_all_menus();
+                                this.open_resize_menu = next;
+                                cx.notify();
+                            })),
+                        )
+                        .children(app.open_resize_menu.then(|| {
+                            floating_menu(
+                                px(230.0),
+                                div()
+                                    .id("set-resize-menu-card")
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(2.0))
+                                    .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                                        this.open_resize_menu = false;
+                                        cx.notify();
+                                    }))
+                                    .children(RESIZE_PRESETS.iter().enumerate().map(
+                                        |(idx, &(_w, label, desc))| {
+                                            dropdown_option(
+                                                SharedString::from(format!("set-rsz-{idx}")),
+                                                label,
+                                                Some(desc.into()),
+                                                idx == app.resize_idx,
+                                            )
+                                            .on_click(cx.listener(move |this, _, _, cx| {
+                                                this.resize_idx = idx;
+                                                this.open_resize_menu = false;
+                                                this.save_settings();
+                                                cx.notify();
+                                            }))
+                                        },
+                                    )),
+                            )
+                        })),
                 ),
             ],
         ))
-        // Performance section
+        // Performance section (Slider)
         .child(section_group(
             "PERFORMANCE",
-            vec![setting_row(
+            vec![setting_row_last(
                 "Parallel Worker Threads",
-                "Maximum number of batch files converted simultaneously. Lower values reduce RAM usage.",
-                segmented_row(
-                    CONCURRENCY_PRESETS
-                        .iter()
-                        .enumerate()
-                        .map(|(idx, &w)| {
-                            seg_btn(
-                                SharedString::from(format!("seg-w-{w}")),
-                                format!("{w} worker{}", if w == 1 { "" } else { "s" }),
-                                idx == concurrency_idx,
-                            )
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                this.concurrency_idx = idx;
-                                this.save_settings();
+                "Maximum number of batch files converted concurrently (1–8). Lower uses less RAM.",
+                div()
+                    .w(px(250.0))
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .gap_3()
+                    .child(
+                        div().flex_1().child(slider_track(
+                            "set-workers-slider",
+                            workers_frac,
+                            workers_bounds,
+                            dragging_workers,
+                            cx.listener(|this, ratio: &f32, _, cx| {
+                                this.active_slider = Some(ActiveSlider::Workers);
+                                this.update_slider_from_ratio(ActiveSlider::Workers, *ratio);
                                 cx.notify();
-                            }))
-                        })
-                        .collect(),
-                ),
+                            }),
+                        )),
+                    )
+                    .child(
+                        div()
+                            .w(px(76.0))
+                            .py(px(3.0))
+                            .flex()
+                            .justify_center()
+                            .rounded(metrics::RADIUS_SM)
+                            .bg(colors::bg_input())
+                            .border_1()
+                            .border_color(colors::border_default())
+                            .text_xs()
+                            .font_weight(FontWeight::SEMIBOLD)
+                            .text_color(colors::text_primary())
+                            .child(format!(
+                                "{workers} thread{}",
+                                if workers == 1 { "" } else { "s" }
+                            )),
+                    ),
             )],
         ))
         // Windows integration info
@@ -180,20 +328,46 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
                 div()
                     .p_4()
                     .flex()
-                    .flex_col()
-                    .gap_1()
+                    .flex_row()
+                    .items_start()
+                    .gap_3()
                     .child(
                         div()
-                            .text_sm()
-                            .font_weight(FontWeight::MEDIUM)
-                            .text_color(colors::text_primary())
-                            .child("Opt-in Context Menu Setup"),
+                            .size(px(32.0))
+                            .flex()
+                            .flex_none()
+                            .items_center()
+                            .justify_center()
+                            .rounded(metrics::RADIUS_MD)
+                            .bg(colors::accent_soft())
+                            .border_1()
+                            .border_color(colors::accent_border())
+                            .child(icons::icon(
+                                icons::SHIELD,
+                                metrics::ICON_SM,
+                                colors::accent_text(),
+                            )),
                     )
                     .child(
                         div()
-                            .text_xs()
-                            .text_color(colors::text_secondary())
-                            .child("Anyvert never modifies the Windows registry automatically. Run scripts\\install-context-menu.ps1 (-Mode SendTo or -Mode LegacyRegistry) to add right-click launch support."),
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .child(
+                                div()
+                                    .text_sm()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(colors::text_primary())
+                                    .child("Opt-in Context Menu Setup"),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(colors::text_secondary())
+                                    .child(
+                                        "Anyvert never modifies the Windows registry automatically. Run scripts\\install-context-menu.ps1 (-Mode SendTo or -Mode LegacyRegistry) to add right-click launch support.",
+                                    ),
+                            ),
                     ),
             ],
         ))
@@ -219,7 +393,6 @@ fn section_group(title: &'static str, rows: Vec<gpui::Div>) -> gpui::Div {
                 .bg(colors::bg_surface())
                 .border_1()
                 .border_color(colors::border_subtle())
-                .overflow_hidden()
                 .children(rows),
         )
 }
@@ -227,12 +400,12 @@ fn section_group(title: &'static str, rows: Vec<gpui::Div>) -> gpui::Div {
 fn setting_row(title: &str, description: &str, control: impl IntoElement) -> gpui::Div {
     div()
         .px_4()
-        .py_3()
+        .py_3p5()
         .flex()
         .flex_row()
         .items_center()
         .justify_between()
-        .gap_4()
+        .gap_5()
         .border_b_1()
         .border_color(colors::border_subtle())
         .child(
@@ -258,56 +431,34 @@ fn setting_row(title: &str, description: &str, control: impl IntoElement) -> gpu
         .child(div().flex_none().child(control))
 }
 
-fn segmented_row(items: Vec<gpui::Stateful<gpui::Div>>) -> gpui::Div {
+fn setting_row_last(title: &str, description: &str, control: impl IntoElement) -> gpui::Div {
     div()
-        .p(px(2.0))
+        .px_4()
+        .py_3p5()
         .flex()
         .flex_row()
-        .gap(px(2.0))
-        .rounded(metrics::RADIUS_MD)
-        .bg(colors::bg_canvas())
-        .border_1()
-        .border_color(colors::border_default())
-        .children(items)
-}
-
-fn seg_btn(
-    id: impl Into<gpui::ElementId>,
-    label: impl Into<SharedString>,
-    active: bool,
-) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id(id)
-        .h(px(24.0))
-        .px_2p5()
-        .flex()
         .items_center()
-        .justify_center()
-        .rounded(metrics::RADIUS_SM)
-        .bg(if active {
-            colors::accent()
-        } else {
-            colors::bg_canvas()
-        })
-        .text_xs()
-        .font_weight(if active {
-            FontWeight::MEDIUM
-        } else {
-            FontWeight::NORMAL
-        })
-        .text_color(if active {
-            gpui::rgb(0xffffff)
-        } else {
-            colors::text_secondary()
-        })
-        .cursor_pointer()
-        .hover(|s| {
-            if active {
-                s
-            } else {
-                s.bg(colors::bg_surface_hover())
-                    .text_color(colors::text_primary())
-            }
-        })
-        .child(label.into())
+        .justify_between()
+        .gap_5()
+        .child(
+            div()
+                .flex()
+                .flex_col()
+                .gap_0p5()
+                .flex_1()
+                .child(
+                    div()
+                        .text_sm()
+                        .font_weight(FontWeight::MEDIUM)
+                        .text_color(colors::text_primary())
+                        .child(title.to_string()),
+                )
+                .child(
+                    div()
+                        .text_xs()
+                        .text_color(colors::text_muted())
+                        .child(description.to_string()),
+                ),
+        )
+        .child(div().flex_none().child(control))
 }

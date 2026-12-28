@@ -15,21 +15,31 @@ use anyvert_core::{
     OutputPolicy, ProgressEvent, model::format_bytes, plan_output_path,
 };
 use anyvert_win::{start_ipc_server, try_forward_to_running_instance};
-use components::{Toast, ToastKind, danger_btn, icon_btn, nav_item, primary_btn, toast_banner};
-use gpui::{
-    App, Bounds, Context, ExternalPaths, FontWeight, PathPromptOptions, Render, SharedString,
-    TitlebarOptions, Window, WindowBounds, WindowOptions, div, prelude::*, px, size,
+use components::{
+    ActiveSlider, Toast, ToastKind, danger_btn, icon_btn, nav_item, primary_btn, toast_banner,
 };
+use gpui::{
+    App, Bounds, Context, ExternalPaths, FontWeight, MouseButton, MouseMoveEvent, MouseUpEvent,
+    PathPromptOptions, Pixels, Render, SharedString, TitlebarOptions, Window, WindowBounds,
+    WindowOptions, div, linear_color_stop, linear_gradient, prelude::*, px, size,
+};
+use std::cell::Cell;
 use std::path::{Path, PathBuf};
+use std::rc::Rc;
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
-use theme::{colors, metrics};
+use theme::{colors, metrics, shadows};
 
-pub const QUALITY_PRESETS: &[u8] = &[60, 75, 85, 92, 100];
-pub const RESIZE_PRESETS: &[Option<u32>] = &[None, Some(1920), Some(1280), Some(800)];
-pub const CONCURRENCY_PRESETS: &[usize] = &[1, 2, 4];
+pub const RESIZE_PRESETS: &[(Option<u32>, &str, &str)] = &[
+    (None, "Original size", "No scaling"),
+    (Some(3840), "4K · 3840px", "Ultra HD"),
+    (Some(1920), "1920px", "Full HD"),
+    (Some(1280), "1280px", "Standard HD"),
+    (Some(800), "800px", "Web / Email"),
+    (Some(640), "640px", "Compact"),
+];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActivePage {
@@ -46,11 +56,16 @@ pub struct AnyvertApp {
     pub entries: Vec<FileEntry>,
     pub output_dir: Option<PathBuf>,
     pub collision: CollisionPolicy,
-    pub quality_idx: usize,
+    pub quality: u8,
     pub resize_idx: usize,
-    pub concurrency_idx: usize,
+    pub workers: usize,
     pub open_format_menu_for: Option<u64>,
     pub open_global_menu: bool,
+    pub open_resize_menu: bool,
+    pub open_collision_menu: bool,
+    pub active_slider: Option<ActiveSlider>,
+    pub quality_slider_bounds: Rc<Cell<Bounds<Pixels>>>,
+    pub workers_slider_bounds: Rc<Cell<Bounds<Pixels>>>,
     pub confirm_clear_history: bool,
     pub is_running: bool,
     pub progress_done: usize,
@@ -66,18 +81,12 @@ pub struct AnyvertApp {
 impl AnyvertApp {
     fn new(ipc_rx: mpsc::Receiver<Vec<PathBuf>>) -> Self {
         let store = LocalStore::load_default();
-        let quality_idx = QUALITY_PRESETS
-            .iter()
-            .position(|&q| q == store.settings.quality)
-            .unwrap_or(2);
+        let quality = store.settings.quality.clamp(1, 100);
         let resize_idx = RESIZE_PRESETS
             .iter()
-            .position(|&w| w == store.settings.max_width)
+            .position(|&(w, _, _)| w == store.settings.max_width)
             .unwrap_or(0);
-        let concurrency_idx = CONCURRENCY_PRESETS
-            .iter()
-            .position(|&c| c == store.settings.concurrency)
-            .unwrap_or(1);
+        let workers = store.settings.concurrency.clamp(1, 8);
 
         let mut app = Self {
             page: ActivePage::Workspace,
@@ -86,11 +95,16 @@ impl AnyvertApp {
             collision: store.settings.collision,
             store,
             entries: Vec::new(),
-            quality_idx,
+            quality,
             resize_idx,
-            concurrency_idx,
+            workers,
             open_format_menu_for: None,
             open_global_menu: false,
+            open_resize_menu: false,
+            open_collision_menu: false,
+            active_slider: None,
+            quality_slider_bounds: Rc::new(Cell::new(Bounds::default())),
+            workers_slider_bounds: Rc::new(Cell::new(Bounds::default())),
             confirm_clear_history: false,
             is_running: false,
             progress_done: 0,
@@ -109,6 +123,25 @@ impl AnyvertApp {
         }
 
         app
+    }
+
+    pub fn close_all_menus(&mut self) {
+        self.open_format_menu_for = None;
+        self.open_global_menu = false;
+        self.open_resize_menu = false;
+        self.open_collision_menu = false;
+    }
+
+    pub fn update_slider_from_ratio(&mut self, slider: ActiveSlider, ratio: f32) {
+        let r = ratio.clamp(0.0, 1.0);
+        match slider {
+            ActiveSlider::Quality => {
+                self.quality = (1.0 + r * 99.0).round() as u8;
+            }
+            ActiveSlider::Workers => {
+                self.workers = (1.0 + r * 7.0).round() as usize;
+            }
+        }
     }
 
     pub fn push_toast(
@@ -141,9 +174,9 @@ impl AnyvertApp {
     pub fn save_settings(&mut self) {
         self.store.settings.output_dir = self.output_dir.clone();
         self.store.settings.collision = self.collision;
-        self.store.settings.quality = QUALITY_PRESETS[self.quality_idx];
-        self.store.settings.max_width = RESIZE_PRESETS[self.resize_idx];
-        self.store.settings.concurrency = CONCURRENCY_PRESETS[self.concurrency_idx];
+        self.store.settings.quality = self.quality;
+        self.store.settings.max_width = RESIZE_PRESETS[self.resize_idx].0;
+        self.store.settings.concurrency = self.workers;
         let _ = self.store.save_settings();
     }
 
@@ -488,8 +521,8 @@ impl AnyvertApp {
                     match combine_images_to_pdf(
                         &sources,
                         &planned.path,
-                        QUALITY_PRESETS[self.quality_idx],
-                        RESIZE_PRESETS[self.resize_idx],
+                        self.quality,
+                        RESIZE_PRESETS[self.resize_idx].0,
                         overwrite,
                     ) {
                         Ok((size, _)) => {
@@ -776,12 +809,11 @@ impl AnyvertApp {
         if self.is_running {
             return;
         }
-        self.open_format_menu_for = None;
-        self.open_global_menu = false;
+        self.close_all_menus();
 
         let options = ConversionOptions {
-            quality: Some(QUALITY_PRESETS[self.quality_idx]),
-            width: RESIZE_PRESETS[self.resize_idx],
+            quality: Some(self.quality),
+            width: RESIZE_PRESETS[self.resize_idx].0,
             height: None,
             preserve_aspect: true,
         };
@@ -790,7 +822,7 @@ impl AnyvertApp {
             collision: self.collision,
             protect_source: true,
         };
-        let concurrency = CONCURRENCY_PRESETS[self.concurrency_idx];
+        let concurrency = self.workers;
 
         let mut jobs = Vec::new();
         let mut no_target = 0usize;
@@ -995,6 +1027,36 @@ impl Render for AnyvertApp {
             .size_full()
             .bg(colors::bg_canvas())
             .text_color(colors::text_primary())
+            .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _, cx| {
+                let Some(slider) = this.active_slider else {
+                    return;
+                };
+                if !ev.dragging() {
+                    this.active_slider = None;
+                    this.save_settings();
+                    cx.notify();
+                    return;
+                }
+                let bounds = match slider {
+                    ActiveSlider::Quality => this.quality_slider_bounds.get(),
+                    ActiveSlider::Workers => this.workers_slider_bounds.get(),
+                };
+                let w = f32::from(bounds.size.width);
+                if w > 1.0 {
+                    let ratio = f32::from(ev.position.x - bounds.origin.x) / w;
+                    this.update_slider_from_ratio(slider, ratio);
+                    cx.notify();
+                }
+            }))
+            .on_mouse_up(
+                MouseButton::Left,
+                cx.listener(|this, _ev: &MouseUpEvent, _, cx| {
+                    if this.active_slider.take().is_some() {
+                        this.save_settings();
+                        cx.notify();
+                    }
+                }),
+            )
             .on_drop::<ExternalPaths>(cx.listener(|this, paths: &ExternalPaths, _, cx| {
                 this.page = ActivePage::Workspace;
                 let added = this.import_paths(paths.paths());
@@ -1028,9 +1090,12 @@ impl Render for AnyvertApp {
                 } else if ctrl && key == "enter" && this.page == ActivePage::Workspace {
                     this.start_conversion(cx);
                 } else if key == "escape" {
-                    if this.open_format_menu_for.is_some() || this.open_global_menu {
-                        this.open_format_menu_for = None;
-                        this.open_global_menu = false;
+                    if this.open_format_menu_for.is_some()
+                        || this.open_global_menu
+                        || this.open_resize_menu
+                        || this.open_collision_menu
+                    {
+                        this.close_all_menus();
                         cx.notify();
                     } else if this.is_running {
                         this.request_cancel(cx);
@@ -1041,7 +1106,7 @@ impl Render for AnyvertApp {
                     cx.notify();
                 }
             }))
-            // Left Fluent Sidebar Navigation Rail
+            // Left Modern Navigation Rail
             .child(
                 div()
                     .w(metrics::SIDEBAR_WIDTH)
@@ -1058,24 +1123,29 @@ impl Render for AnyvertApp {
                         div()
                             .flex()
                             .flex_col()
-                            .gap_4()
-                            // Brand mark
+                            .gap_5()
+                            // Brand mark with gradient & glow
                             .child(
                                 div()
-                                    .px_2()
-                                    .pt_1()
+                                    .px_1p5()
+                                    .pt_1p5()
                                     .flex()
                                     .flex_row()
                                     .items_center()
                                     .gap_2p5()
                                     .child(
                                         div()
-                                            .size(px(30.0))
+                                            .size(px(32.0))
                                             .flex()
                                             .items_center()
                                             .justify_center()
                                             .rounded(metrics::RADIUS_MD)
-                                            .bg(colors::accent())
+                                            .bg(linear_gradient(
+                                                135.0,
+                                                linear_color_stop(colors::accent_bright(), 0.0),
+                                                linear_color_stop(colors::accent(), 1.0),
+                                            ))
+                                            .shadow(shadows::accent_glow())
                                             .child(icons::icon(
                                                 icons::BRAND_LAYERS,
                                                 metrics::ICON_MD,
@@ -1097,42 +1167,37 @@ impl Render for AnyvertApp {
                                                 div()
                                                     .text_xs()
                                                     .text_color(colors::text_muted())
-                                                    .child("Local File Utility"),
+                                                    .child("Self-contained"),
                                             ),
                                     ),
                             )
-                            // Navigation
+                            // Navigation groups
                             .child(
                                 div()
                                     .flex()
                                     .flex_col()
                                     .gap_1()
                                     .child(
+                                        div()
+                                            .px_2p5()
+                                            .pb_1()
+                                            .text_xs()
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(colors::text_muted())
+                                            .child("WORKSPACE"),
+                                    )
+                                    .child(
                                         nav_item(
                                             "nav-ws",
-                                            "Workspace",
+                                            "Queue",
                                             icons::FILES,
                                             self.page == ActivePage::Workspace,
                                             (queue_count > 0).then(|| queue_count.to_string()),
                                         )
                                         .on_click(
                                             cx.listener(|this, _, _, cx| {
+                                                this.close_all_menus();
                                                 this.page = ActivePage::Workspace;
-                                                cx.notify();
-                                            }),
-                                        ),
-                                    )
-                                    .child(
-                                        nav_item(
-                                            "nav-eng",
-                                            "Engines",
-                                            icons::CPU,
-                                            self.page == ActivePage::Engines,
-                                            Some(active_engines.to_string()),
-                                        )
-                                        .on_click(
-                                            cx.listener(|this, _, _, cx| {
-                                                this.page = ActivePage::Engines;
                                                 cx.notify();
                                             }),
                                         ),
@@ -1147,8 +1212,40 @@ impl Render for AnyvertApp {
                                         )
                                         .on_click(
                                             cx.listener(|this, _, _, cx| {
+                                                this.close_all_menus();
                                                 this.page = ActivePage::History;
                                                 this.confirm_clear_history = false;
+                                                cx.notify();
+                                            }),
+                                        ),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .gap_1()
+                                    .child(
+                                        div()
+                                            .px_2p5()
+                                            .pb_1()
+                                            .text_xs()
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(colors::text_muted())
+                                            .child("SYSTEM"),
+                                    )
+                                    .child(
+                                        nav_item(
+                                            "nav-eng",
+                                            "Engines",
+                                            icons::CPU,
+                                            self.page == ActivePage::Engines,
+                                            Some(active_engines.to_string()),
+                                        )
+                                        .on_click(
+                                            cx.listener(|this, _, _, cx| {
+                                                this.close_all_menus();
+                                                this.page = ActivePage::Engines;
                                                 cx.notify();
                                             }),
                                         ),
@@ -1163,6 +1260,7 @@ impl Render for AnyvertApp {
                                         )
                                         .on_click(
                                             cx.listener(|this, _, _, cx| {
+                                                this.close_all_menus();
                                                 this.page = ActivePage::Settings;
                                                 cx.notify();
                                             }),
@@ -1170,14 +1268,14 @@ impl Render for AnyvertApp {
                                     ),
                             ),
                     )
-                    // Sidebar bottom local-first indicator
+                    // Sidebar bottom local-first privacy card
                     .child(
                         div()
-                            .p_2p5()
+                            .p_3()
                             .flex()
                             .flex_col()
                             .gap_1()
-                            .rounded(metrics::RADIUS_MD)
+                            .rounded(metrics::RADIUS_LG)
                             .bg(colors::bg_surface())
                             .border_1()
                             .border_color(colors::border_subtle())
@@ -1188,21 +1286,21 @@ impl Render for AnyvertApp {
                                     .items_center()
                                     .gap_1p5()
                                     .child(
-                                        div().size(px(6.0)).rounded(px(3.0)).bg(colors::success()),
+                                        div().size(px(7.0)).rounded(px(4.0)).bg(colors::success()),
                                     )
                                     .child(
                                         div()
                                             .text_xs()
-                                            .font_weight(FontWeight::MEDIUM)
+                                            .font_weight(FontWeight::SEMIBOLD)
                                             .text_color(colors::text_primary())
-                                            .child("Offline & Private"),
+                                            .child("100% Offline"),
                                     ),
                             )
                             .child(
                                 div()
                                     .text_xs()
                                     .text_color(colors::text_muted())
-                                    .child(format!("{active_engines} engines active")),
+                                    .child(format!("{active_engines} native engines built-in")),
                             ),
                     ),
             )
@@ -1235,7 +1333,7 @@ impl Render for AnyvertApp {
                     }))
                     // Active page
                     .child(content)
-                    // Persistent Execution Dock Footer
+                    // Modern Execution Dock Footer
                     .child(
                         div()
                             .flex()
@@ -1243,14 +1341,22 @@ impl Render for AnyvertApp {
                             .bg(colors::bg_sidebar())
                             .border_t_1()
                             .border_color(colors::border_subtle())
-                            // Top hairline progress bar
+                            // Sleek progress rail
                             .child(div().w_full().h(px(3.0)).bg(colors::bg_control()).children(
                                 (self.is_running || self.progress_done > 0).then(|| {
                                     div().h_full().w(gpui::relative(progress_pct)).bg(
                                         if self.is_running {
-                                            colors::accent()
+                                            linear_gradient(
+                                                90.0,
+                                                linear_color_stop(colors::accent(), 0.0),
+                                                linear_color_stop(colors::accent_bright(), 1.0),
+                                            )
                                         } else {
-                                            colors::success()
+                                            linear_gradient(
+                                                90.0,
+                                                linear_color_stop(colors::success(), 0.0),
+                                                linear_color_stop(colors::success(), 1.0),
+                                            )
                                         },
                                     )
                                 }),
@@ -1258,7 +1364,7 @@ impl Render for AnyvertApp {
                             .child(
                                 div()
                                     .px_5()
-                                    .py_2p5()
+                                    .py_3()
                                     .flex()
                                     .flex_row()
                                     .items_center()
@@ -1276,19 +1382,20 @@ impl Render for AnyvertApp {
                                             .child(
                                                 div()
                                                     .id("footer-out-chip")
-                                                    .h(px(26.0))
-                                                    .px_2()
+                                                    .h(px(28.0))
+                                                    .px_2p5()
                                                     .flex()
                                                     .flex_row()
                                                     .items_center()
                                                     .gap_1p5()
-                                                    .rounded(metrics::RADIUS_SM)
+                                                    .rounded(metrics::RADIUS_MD)
                                                     .bg(colors::bg_surface())
                                                     .border_1()
-                                                    .border_color(colors::border_subtle())
+                                                    .border_color(colors::border_default())
                                                     .cursor_pointer()
                                                     .hover(|s| {
                                                         s.border_color(colors::border_strong())
+                                                            .bg(colors::bg_control())
                                                     })
                                                     .on_click(cx.listener(|this, _, _, cx| {
                                                         this.prompt_output_folder(cx);
@@ -1372,11 +1479,11 @@ fn main() {
     start_ipc_server(ipc_tx);
 
     gpui_platform::application().run(move |cx: &mut App| {
-        let bounds = Bounds::centered(None, size(px(1120.0), px(720.0)), cx);
+        let bounds = Bounds::centered(None, size(px(1220.0), px(760.0)), cx);
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
-                window_min_size: Some(size(px(860.0), px(560.0))),
+                window_min_size: Some(size(px(940.0), px(580.0))),
                 titlebar: Some(TitlebarOptions {
                     title: Some("Anyvert".into()),
                     ..Default::default()

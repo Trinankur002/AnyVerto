@@ -1,7 +1,9 @@
+//! Modern Conversion History view with KPI summary tiles and rounded card rows.
+
 use crate::AnyvertApp;
 use crate::components::{danger_btn, ghost_btn, secondary_btn, status_badge};
 use crate::icons;
-use crate::theme::{colors, metrics};
+use crate::theme::{colors, metrics, shadows};
 use anyvert_core::{JobStatus, model::format_bytes};
 use anyvert_win::reveal_in_explorer;
 use gpui::{Context, FontWeight, IntoElement, SharedString, div, prelude::*, px};
@@ -29,8 +31,8 @@ pub fn render_history_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> im
         .flex_1()
         .overflow_hidden()
         .p_6()
-        .gap_4()
-        // Header + summary stats
+        .gap_5()
+        // Header
         .child(
             div()
                 .flex()
@@ -47,13 +49,13 @@ pub fn render_history_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> im
                                 .text_lg()
                                 .font_weight(FontWeight::SEMIBOLD)
                                 .text_color(colors::text_primary())
-                                .child("Conversion History"),
+                                .child("History"),
                         )
                         .child(
                             div()
                                 .text_xs()
                                 .text_color(colors::text_secondary())
-                                .child(format!("{total} total · {done} succeeded · {failed} failed")),
+                                .child("Recent local conversions with timestamps, sizes, and quick folder access."),
                         ),
                 )
                 .children((total > 0).then(|| {
@@ -93,6 +95,24 @@ pub fn render_history_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> im
                     }
                 })),
         )
+        // KPI tiles
+        .child(
+            div()
+                .flex()
+                .flex_row()
+                .gap_3()
+                .child(kpi_tile("Total Conversions", total.to_string(), colors::text_primary()))
+                .child(kpi_tile("Succeeded", done.to_string(), colors::success_text()))
+                .child(kpi_tile(
+                    "Failed",
+                    failed.to_string(),
+                    if failed > 0 {
+                        colors::danger_text()
+                    } else {
+                        colors::text_secondary()
+                    },
+                )),
+        )
         // List or empty state
         .child(if app.store.history.is_empty() {
             div()
@@ -106,7 +126,16 @@ pub fn render_history_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> im
                 .bg(colors::bg_surface())
                 .border_1()
                 .border_color(colors::border_subtle())
-                .child(icons::icon(icons::CLOCK, px(32.0), colors::text_muted()))
+                .child(
+                    div()
+                        .size(px(48.0))
+                        .flex()
+                        .items_center()
+                        .justify_center()
+                        .rounded(px(12.0))
+                        .bg(colors::bg_control())
+                        .child(icons::icon(icons::CLOCK, px(22.0), colors::text_muted())),
+                )
                 .child(
                     div()
                         .text_sm()
@@ -118,7 +147,7 @@ pub fn render_history_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> im
                     div()
                         .text_xs()
                         .text_color(colors::text_muted())
-                        .child("Completed conversions appear here with timestamps, sizes, and quick folder links."),
+                        .child("Completed conversions appear here automatically."),
                 )
                 .into_any_element()
         } else {
@@ -128,7 +157,7 @@ pub fn render_history_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> im
                 .flex_col()
                 .flex_1()
                 .overflow_y_scroll()
-                .gap_1p5()
+                .gap_2()
                 .children(app.store.history.iter().enumerate().map(|(i, rec)| {
                     let out_path = rec.output_path.clone().map(PathBuf::from);
                     let src_name = PathBuf::from(&rec.source_path)
@@ -137,17 +166,18 @@ pub fn render_history_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> im
                         .unwrap_or_else(|| rec.source_path.clone());
 
                     div()
-                        .px_3()
-                        .py_2p5()
+                        .px_4()
+                        .py_3()
                         .flex()
                         .flex_row()
                         .items_center()
                         .justify_between()
                         .gap_3()
-                        .rounded(metrics::RADIUS_MD)
+                        .rounded(metrics::RADIUS_LG)
                         .bg(colors::bg_surface())
                         .border_1()
                         .border_color(colors::border_subtle())
+                        .shadow(shadows::card())
                         .child(
                             div()
                                 .flex()
@@ -163,8 +193,8 @@ pub fn render_history_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> im
                                         .gap_1p5()
                                         .child(
                                             div()
-                                                .text_sm()
-                                                .font_weight(FontWeight::MEDIUM)
+                                                .text_xs()
+                                                .font_weight(FontWeight::SEMIBOLD)
                                                 .text_color(colors::text_primary())
                                                 .truncate()
                                                 .child(src_name),
@@ -176,6 +206,10 @@ pub fn render_history_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> im
                                         ))
                                         .child(
                                             div()
+                                                .px_1p5()
+                                                .py(px(1.0))
+                                                .rounded(metrics::RADIUS_SM)
+                                                .bg(colors::accent_soft())
                                                 .text_xs()
                                                 .font_weight(FontWeight::MEDIUM)
                                                 .text_color(colors::accent_text())
@@ -227,4 +261,30 @@ pub fn render_history_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> im
                 }))
                 .into_any_element()
         })
+}
+
+fn kpi_tile(label: &'static str, value: String, color: gpui::Rgba) -> gpui::Div {
+    div()
+        .flex_1()
+        .p_3p5()
+        .flex()
+        .flex_col()
+        .gap_1()
+        .rounded(metrics::RADIUS_LG)
+        .bg(colors::bg_surface())
+        .border_1()
+        .border_color(colors::border_subtle())
+        .child(
+            div()
+                .text_xs()
+                .text_color(colors::text_muted())
+                .child(label),
+        )
+        .child(
+            div()
+                .text_xl()
+                .font_weight(FontWeight::SEMIBOLD)
+                .text_color(color)
+                .child(value),
+        )
 }
