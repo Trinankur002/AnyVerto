@@ -1,3 +1,8 @@
+mod components;
+mod icons;
+mod theme;
+mod views;
+
 use anyvert_app::{
     AnyvertService, ExternalToolStatus, HistoryRecord, LocalStore, RenameItem, apply_rename_plan,
     combine_images_to_pdf, create_zip, discover_all_external_tools, extract_container_media,
@@ -6,53 +11,59 @@ use anyvert_app::{
 };
 use anyvert_core::{
     CollisionPolicy, ConversionOptions, FileEntry, FileFormat, FormatCategory, JobStatus,
-    OutputPolicy, ProgressEvent, WarningSeverity, model::format_bytes, plan_output_path,
+    OutputPolicy, ProgressEvent, model::format_bytes, plan_output_path,
 };
-use anyvert_win::{reveal_in_explorer, start_ipc_server, try_forward_to_running_instance};
+use anyvert_win::{start_ipc_server, try_forward_to_running_instance};
+use components::{Toast, ToastKind, danger_btn, icon_btn, nav_item, primary_btn, toast_banner};
 use gpui::{
-    App, Bounds, Context, ExternalPaths, PathPromptOptions, Render, SharedString, Window,
-    WindowBounds, WindowOptions, div, prelude::*, px, rgb, size,
+    App, Bounds, Context, ExternalPaths, FontWeight, PathPromptOptions, Render, SharedString,
+    TitlebarOptions, Window, WindowBounds, WindowOptions, div, prelude::*, px, size,
 };
-use std::path::PathBuf;
+use std::path::{Path, PathBuf};
 use std::sync::Arc;
 use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
+use theme::{colors, metrics};
 
-const QUALITY_PRESETS: &[u8] = &[60, 75, 85, 92, 100];
-const RESIZE_PRESETS: &[Option<u32>] = &[None, Some(1920), Some(1280), Some(800)];
-const CONCURRENCY_PRESETS: &[usize] = &[1, 2, 4];
+pub const QUALITY_PRESETS: &[u8] = &[60, 75, 85, 92, 100];
+pub const RESIZE_PRESETS: &[Option<u32>] = &[None, Some(1920), Some(1280), Some(800)];
+pub const CONCURRENCY_PRESETS: &[usize] = &[1, 2, 4];
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
-enum ActiveTab {
+pub enum ActivePage {
     Workspace,
     Engines,
     History,
     Settings,
 }
 
-struct AnyvertWorkspace {
-    tab: ActiveTab,
-    service: AnyvertService,
-    store: LocalStore,
-    external_tools: Vec<ExternalToolStatus>,
-    entries: Vec<FileEntry>,
-    output_dir: Option<PathBuf>,
-    collision: CollisionPolicy,
-    quality_idx: usize,
-    resize_idx: usize,
-    concurrency_idx: usize,
-    open_format_menu_for: Option<u64>,
-    is_running: bool,
-    progress_done: usize,
-    progress_total: usize,
-    status_message: SharedString,
+pub struct AnyvertApp {
+    pub page: ActivePage,
+    pub service: AnyvertService,
+    pub store: LocalStore,
+    pub external_tools: Vec<ExternalToolStatus>,
+    pub entries: Vec<FileEntry>,
+    pub output_dir: Option<PathBuf>,
+    pub collision: CollisionPolicy,
+    pub quality_idx: usize,
+    pub resize_idx: usize,
+    pub concurrency_idx: usize,
+    pub open_format_menu_for: Option<u64>,
+    pub open_global_menu: bool,
+    pub confirm_clear_history: bool,
+    pub is_running: bool,
+    pub progress_done: usize,
+    pub progress_total: usize,
+    pub status_message: SharedString,
+    pub toast: Option<Toast>,
+    pub last_rename: Option<Vec<RenameItem>>,
+    next_toast_id: u64,
     cancel_flag: Option<Arc<AtomicBool>>,
-    last_rename: Option<Vec<RenameItem>>,
     ipc_rx: mpsc::Receiver<Vec<PathBuf>>,
 }
 
-impl AnyvertWorkspace {
+impl AnyvertApp {
     fn new(ipc_rx: mpsc::Receiver<Vec<PathBuf>>) -> Self {
         let store = LocalStore::load_default();
         let quality_idx = QUALITY_PRESETS
@@ -68,8 +79,8 @@ impl AnyvertWorkspace {
             .position(|&c| c == store.settings.concurrency)
             .unwrap_or(1);
 
-        let mut workspace = Self {
-            tab: ActiveTab::Workspace,
+        let mut app = Self {
+            page: ActivePage::Workspace,
             service: AnyvertService::new(),
             output_dir: store.settings.output_dir.clone(),
             collision: store.settings.collision,
@@ -80,24 +91,55 @@ impl AnyvertWorkspace {
             resize_idx,
             concurrency_idx,
             open_format_menu_for: None,
+            open_global_menu: false,
+            confirm_clear_history: false,
             is_running: false,
             progress_done: 0,
             progress_total: 0,
-            status_message: "Drop files here or click Add Files to begin.".into(),
-            cancel_flag: None,
+            status_message: "Ready".into(),
+            toast: None,
             last_rename: None,
+            next_toast_id: 1,
+            cancel_flag: None,
             ipc_rx,
         };
 
         let args: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
         if !args.is_empty() {
-            workspace.import_paths(&args);
+            app.import_paths(&args);
         }
 
-        workspace
+        app
     }
 
-    fn save_settings(&mut self) {
+    pub fn push_toast(
+        &mut self,
+        kind: ToastKind,
+        message: impl Into<SharedString>,
+        cx: &mut Context<Self>,
+    ) {
+        let id = self.next_toast_id;
+        self.next_toast_id += 1;
+        self.toast = Some(Toast {
+            id,
+            kind,
+            message: message.into(),
+        });
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(4500))
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                if app.toast.as_ref().is_some_and(|t| t.id == id) {
+                    app.toast = None;
+                    cx.notify();
+                }
+            });
+        })
+        .detach();
+    }
+
+    pub fn save_settings(&mut self) {
         self.store.settings.output_dir = self.output_dir.clone();
         self.store.settings.collision = self.collision;
         self.store.settings.quality = QUALITY_PRESETS[self.quality_idx];
@@ -113,14 +155,21 @@ impl AnyvertWorkspace {
                     .timer(Duration::from_millis(250))
                     .await;
                 let ok = this
-                    .update(cx, |view, cx| {
+                    .update(cx, |app, cx| {
                         let mut incoming = Vec::new();
-                        while let Ok(paths) = view.ipc_rx.try_recv() {
+                        while let Ok(paths) = app.ipc_rx.try_recv() {
                             incoming.extend(paths);
                         }
                         if !incoming.is_empty() {
-                            view.tab = ActiveTab::Workspace;
-                            view.import_paths(&incoming);
+                            app.page = ActivePage::Workspace;
+                            let count = app.import_paths(&incoming);
+                            if count > 0 {
+                                app.push_toast(
+                                    ToastKind::Info,
+                                    format!("Imported {count} file(s) from Explorer."),
+                                    cx,
+                                );
+                            }
                             cx.notify();
                         }
                     })
@@ -133,13 +182,98 @@ impl AnyvertWorkspace {
         .detach();
     }
 
-    fn import_paths(&mut self, paths: &[PathBuf]) {
+    pub fn prompt_add_files(&mut self, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: true,
+            prompt: Some("Select files to convert".into()),
+        });
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(paths))) = rx.await {
+                let _ = this.update(cx, |app, cx| {
+                    app.page = ActivePage::Workspace;
+                    let added = app.import_paths(&paths);
+                    if added > 0 {
+                        app.push_toast(
+                            ToastKind::Info,
+                            format!("Added {added} file(s) to queue."),
+                            cx,
+                        );
+                    }
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    pub fn prompt_add_folder(&mut self, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some("Select folder to import files from".into()),
+        });
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(dirs))) = rx.await
+                && let Some(dir) = dirs.into_iter().next()
+            {
+                let mut collected = Vec::new();
+                collect_folder_files(&dir, &mut collected, 200);
+                let _ = this.update(cx, |app, cx| {
+                    app.page = ActivePage::Workspace;
+                    let added = app.import_paths(&collected);
+                    app.push_toast(
+                        ToastKind::Info,
+                        format!("Imported {added} file(s) from folder."),
+                        cx,
+                    );
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    pub fn prompt_output_folder(&mut self, cx: &mut Context<Self>) {
+        let rx = cx.prompt_for_paths(PathPromptOptions {
+            files: false,
+            directories: true,
+            multiple: false,
+            prompt: Some("Choose output folder".into()),
+        });
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(paths))) = rx.await
+                && let Some(dir) = paths.into_iter().next()
+            {
+                let _ = this.update(cx, |app, cx| {
+                    app.output_dir = Some(dir.clone());
+                    app.save_settings();
+                    app.push_toast(
+                        ToastKind::Info,
+                        format!("Output folder set to {}", dir.display()),
+                        cx,
+                    );
+                    cx.notify();
+                });
+            }
+        })
+        .detach();
+    }
+
+    pub fn import_paths(&mut self, paths: &[PathBuf]) -> usize {
         let mut added = 0usize;
         let mut skipped_dup = 0usize;
         let mut errors = 0usize;
-        let mut last_err = String::new();
 
         for path in paths {
+            if path.is_dir() {
+                let mut inner = Vec::new();
+                collect_folder_files(path, &mut inner, 200);
+                added += self.import_paths(&inner);
+                continue;
+            }
             if self.entries.iter().any(|e| e.path == *path) {
                 skipped_dup += 1;
                 continue;
@@ -149,57 +283,205 @@ impl AnyvertWorkspace {
                     self.entries.push(entry);
                     added += 1;
                 }
-                Err(err) => {
+                Err(_) => {
                     errors += 1;
-                    last_err = err.to_string();
                 }
             }
         }
 
         if errors > 0 {
-            self.status_message =
-                format!("Added {added} file(s); {errors} failed ({last_err}).").into();
+            self.status_message = format!("Added {added} · {errors} unreadable").into();
         } else if skipped_dup > 0 {
-            self.status_message =
-                format!("Added {added} file(s); {skipped_dup} already imported.").into();
+            self.status_message = format!("Added {added} · {skipped_dup} already in queue").into();
         } else {
-            self.status_message = format!("Added {added} file(s). Ready.").into();
+            self.status_message = format!("Ready · {} file(s) in queue", self.entries.len()).into();
         }
+        added
     }
 
-    fn set_entry_format(&mut self, file_id: u64, format: FileFormat) {
+    pub fn remove_entry(&mut self, id: u64) {
+        self.entries.retain(|e| e.id != id);
+        if self.open_format_menu_for == Some(id) {
+            self.open_format_menu_for = None;
+        }
+        self.status_message = format!("{} file(s) remaining", self.entries.len()).into();
+    }
+
+    pub fn remove_selected(&mut self) {
+        let before = self.entries.len();
+        self.entries.retain(|e| !e.selected);
+        let removed = before - self.entries.len();
+        self.open_format_menu_for = None;
+        self.status_message = format!("Removed {removed} file(s)").into();
+    }
+
+    pub fn clear_entries(&mut self, cx: &mut Context<Self>) {
+        self.entries.clear();
+        self.open_format_menu_for = None;
+        self.open_global_menu = false;
+        self.progress_done = 0;
+        self.progress_total = 0;
+        self.status_message = "Ready".into();
+        self.push_toast(ToastKind::Info, "Cleared queue.", cx);
+    }
+
+    pub fn set_entry_format(&mut self, file_id: u64, format: FileFormat) {
         if let Some(entry) = self.entries.iter_mut().find(|e| e.id == file_id) {
             entry.target_format = Some(format);
             entry.status = JobStatus::Ready;
-            self.status_message =
-                format!("Set {} → {}.", entry.filename, format.display_name()).into();
+            self.status_message = format!("{} → {}", entry.filename, format.display_name()).into();
         }
         self.open_format_menu_for = None;
     }
 
-    fn apply_global_format(&mut self, target: FileFormat) {
+    pub fn apply_global_format(&mut self, target: FileFormat, cx: &mut Context<Self>) {
         let (applied, incompatible) = self.service.apply_global_format(&mut self.entries, target);
+        self.open_global_menu = false;
         if incompatible > 0 {
-            self.status_message = format!(
-                "Applied {} to {applied} compatible file(s); {incompatible} incompatible file(s) left unchanged.",
+            let msg = format!(
+                "Applied {} to {applied} compatible file(s); {incompatible} incompatible untouched.",
                 target.display_name()
-            )
-            .into();
+            );
+            self.status_message = msg.clone().into();
+            self.push_toast(ToastKind::Warning, msg, cx);
         } else {
-            self.status_message = format!(
+            let msg = format!(
                 "Applied {} to {applied} selected file(s).",
                 target.display_name()
-            )
-            .into();
+            );
+            self.status_message = msg.clone().into();
+            self.push_toast(ToastKind::Success, msg, cx);
         }
-        self.open_format_menu_for = None;
     }
 
-    fn run_smart_action(&mut self, action_id: &'static str, cx: &mut Context<Self>) {
-        match action_id {
-            "images-convert-webp" => {
-                self.apply_global_format(FileFormat::WebP);
+    pub fn rescan_engines(&mut self) {
+        self.service.refresh_engines();
+        self.external_tools = discover_all_external_tools();
+        self.status_message = "Rescanned PATH and standard install folders.".into();
+    }
+
+    pub fn clear_history(&mut self) {
+        let _ = self.store.clear_history();
+        self.confirm_clear_history = false;
+        self.status_message = "Cleared conversion history.".into();
+    }
+
+    pub fn run_find_duplicates(&mut self, cx: &mut Context<Self>) {
+        let paths: Vec<PathBuf> = self.entries.iter().map(|e| e.path.clone()).collect();
+        if paths.len() < 2 {
+            self.push_toast(
+                ToastKind::Info,
+                "Import at least 2 files to scan for duplicates.",
+                cx,
+            );
+            return;
+        }
+        match find_duplicates(&paths) {
+            Ok(groups) if groups.is_empty() => {
+                self.push_toast(
+                    ToastKind::Success,
+                    format!("No exact duplicates across {} file(s).", paths.len()),
+                    cx,
+                );
             }
+            Ok(groups) => {
+                let mut extras = 0usize;
+                let mut reclaim = 0u64;
+                for g in &groups {
+                    extras += g.paths.len() - 1;
+                    reclaim += g.size_bytes * (g.paths.len() as u64 - 1);
+                    for dup in g.paths.iter().skip(1) {
+                        if let Some(e) = self.entries.iter_mut().find(|e| e.path == *dup) {
+                            e.selected = false;
+                        }
+                    }
+                }
+                self.push_toast(
+                    ToastKind::Warning,
+                    format!(
+                        "Found {} duplicate group(s) ({extras} extra, ~{}). Extras unchecked.",
+                        groups.len(),
+                        format_bytes(reclaim)
+                    ),
+                    cx,
+                );
+            }
+            Err(err) => self.push_toast(ToastKind::Error, format!("Scan failed: {err}"), cx),
+        }
+    }
+
+    pub fn run_sequential_rename(&mut self, cx: &mut Context<Self>) {
+        let paths: Vec<PathBuf> = self
+            .entries
+            .iter()
+            .filter(|e| e.selected)
+            .map(|e| e.path.clone())
+            .collect();
+        if paths.is_empty() {
+            self.push_toast(ToastKind::Info, "Select files to rename.", cx);
+            return;
+        }
+        let plan = plan_sequential_rename(&paths, "anyvert", 1, 3);
+        match apply_rename_plan(&plan) {
+            Ok(applied) => {
+                for item in &applied {
+                    if let Some(entry) = self.entries.iter_mut().find(|e| e.path == item.original) {
+                        entry.path = item.target.clone();
+                        entry.filename = item
+                            .target
+                            .file_name()
+                            .map(|s| s.to_string_lossy().into_owned())
+                            .unwrap_or_default();
+                    }
+                }
+                let n = applied.len();
+                self.last_rename = Some(applied);
+                self.push_toast(
+                    ToastKind::Success,
+                    format!("Renamed {n} file(s) sequentially. Click Undo to revert."),
+                    cx,
+                );
+            }
+            Err(err) => self.push_toast(ToastKind::Error, format!("Rename failed: {err}"), cx),
+        }
+    }
+
+    pub fn undo_last_rename(&mut self, cx: &mut Context<Self>) {
+        let Some(applied) = self.last_rename.take() else {
+            return;
+        };
+        match undo_rename_plan(&applied) {
+            Ok(()) => {
+                for item in &applied {
+                    if let Some(entry) = self.entries.iter_mut().find(|e| e.path == item.target) {
+                        entry.path = item.original.clone();
+                        entry.filename = item
+                            .original
+                            .file_name()
+                            .map(|s| s.to_string_lossy().into_owned())
+                            .unwrap_or_default();
+                    }
+                }
+                self.push_toast(
+                    ToastKind::Info,
+                    format!("Restored {} original filename(s).", applied.len()),
+                    cx,
+                );
+            }
+            Err(err) => self.push_toast(ToastKind::Error, format!("Undo failed: {err}"), cx),
+        }
+    }
+
+    pub fn run_smart_action(&mut self, action_id: &'static str, cx: &mut Context<Self>) {
+        let policy = OutputPolicy {
+            output_dir: self.output_dir.clone(),
+            collision: self.collision,
+            protect_source: true,
+        };
+        let overwrite = self.collision == CollisionPolicy::Overwrite;
+
+        match action_id {
+            "images-convert-webp" => self.apply_global_format(FileFormat::WebP, cx),
             "images-to-pdf" => {
                 let sources: Vec<PathBuf> = self
                     .entries
@@ -207,126 +489,43 @@ impl AnyvertWorkspace {
                     .filter(|e| e.selected && e.detected_format.category() == FormatCategory::Image)
                     .map(|e| e.path.clone())
                     .collect();
-                if sources.len() < 2 {
-                    self.status_message = "Select at least 2 images to combine into PDF.".into();
-                    return;
-                }
-                let policy = OutputPolicy {
-                    output_dir: self.output_dir.clone(),
-                    collision: self.collision,
-                    protect_source: true,
-                };
-                let seed = sources[0].clone();
-                let planned = match plan_output_path(&seed, FileFormat::Pdf, &policy, &[]) {
-                    Ok(p) => p,
-                    Err(err) => {
-                        self.status_message = format!("PDF plan failed: {err}").into();
-                        return;
-                    }
-                };
-                match combine_images_to_pdf(
-                    &sources,
-                    &planned.path,
-                    QUALITY_PRESETS[self.quality_idx],
-                    RESIZE_PRESETS[self.resize_idx],
-                    self.collision == CollisionPolicy::Overwrite,
-                ) {
-                    Ok((size, warnings)) => {
-                        self.store.record_history(HistoryRecord {
-                            timestamp: now_timestamp_display(),
-                            source_path: format!("{} images merged", sources.len()),
-                            output_path: Some(planned.path.display().to_string()),
-                            target_format: "PDF".to_string(),
-                            status: JobStatus::Succeeded,
-                            output_size_bytes: Some(size),
-                            error_message: None,
-                        });
-                        let warn_suffix = if warnings.is_empty() {
-                            String::new()
-                        } else {
-                            format!(" ({} warning(s))", warnings.len())
-                        };
-                        self.status_message = format!(
-                            "Merged {} images → {} ({}){warn_suffix}",
-                            sources.len(),
-                            planned.path.display(),
-                            format_bytes(size)
-                        )
-                        .into();
-                    }
-                    Err(err) => {
-                        self.status_message = format!("Combine PDF failed: {err}").into();
-                    }
-                }
-            }
-            "merge-csv" => {
-                let sources: Vec<PathBuf> = self
-                    .entries
-                    .iter()
-                    .filter(|e| e.selected && e.detected_format == FileFormat::Csv)
-                    .map(|e| e.path.clone())
-                    .collect();
-                let policy = OutputPolicy {
-                    output_dir: self.output_dir.clone(),
-                    collision: self.collision,
-                    protect_source: true,
-                };
                 if let Some(seed) = sources.first()
-                    && let Ok(planned) = plan_output_path(seed, FileFormat::Csv, &policy, &[])
+                    && let Ok(planned) = plan_output_path(seed, FileFormat::Pdf, &policy, &[])
                 {
-                    match merge_csv_files(
+                    match combine_images_to_pdf(
                         &sources,
                         &planned.path,
-                        true,
-                        self.collision == CollisionPolicy::Overwrite,
+                        QUALITY_PRESETS[self.quality_idx],
+                        RESIZE_PRESETS[self.resize_idx],
+                        overwrite,
                     ) {
-                        Ok(size) => {
-                            self.status_message = format!(
-                                "Merged {} CSVs → {} ({})",
-                                sources.len(),
-                                planned.path.display(),
-                                format_bytes(size)
-                            )
-                            .into();
-                        }
-                        Err(err) => self.status_message = format!("CSV merge failed: {err}").into(),
-                    }
-                }
-            }
-            "merge-text" => {
-                let sources: Vec<PathBuf> = self
-                    .entries
-                    .iter()
-                    .filter(|e| {
-                        e.selected
-                            && matches!(e.detected_format, FileFormat::Text | FileFormat::Markdown)
-                    })
-                    .map(|e| e.path.clone())
-                    .collect();
-                let policy = OutputPolicy {
-                    output_dir: self.output_dir.clone(),
-                    collision: self.collision,
-                    protect_source: true,
-                };
-                if let Some(seed) = sources.first()
-                    && let Ok(planned) = plan_output_path(seed, FileFormat::Text, &policy, &[])
-                {
-                    match merge_text_files(
-                        &sources,
-                        &planned.path,
-                        self.collision == CollisionPolicy::Overwrite,
-                    ) {
-                        Ok(size) => {
-                            self.status_message = format!(
-                                "Merged {} text files → {} ({})",
-                                sources.len(),
-                                planned.path.display(),
-                                format_bytes(size)
-                            )
-                            .into();
+                        Ok((size, _)) => {
+                            self.store.record_history(HistoryRecord {
+                                timestamp: now_timestamp_display(),
+                                source_path: format!("{} images combined", sources.len()),
+                                output_path: Some(planned.path.display().to_string()),
+                                target_format: "PDF".to_string(),
+                                status: JobStatus::Succeeded,
+                                output_size_bytes: Some(size),
+                                error_message: None,
+                            });
+                            self.push_toast(
+                                ToastKind::Success,
+                                format!(
+                                    "Combined {} images → {} ({})",
+                                    sources.len(),
+                                    planned
+                                        .path
+                                        .file_name()
+                                        .unwrap_or_default()
+                                        .to_string_lossy(),
+                                    format_bytes(size)
+                                ),
+                                cx,
+                            );
                         }
                         Err(err) => {
-                            self.status_message = format!("Text merge failed: {err}").into()
+                            self.push_toast(ToastKind::Error, format!("PDF failed: {err}"), cx);
                         }
                     }
                 }
@@ -338,29 +537,18 @@ impl AnyvertWorkspace {
                     .filter(|e| e.selected && e.detected_format == FileFormat::Pdf)
                     .map(|e| e.path.clone())
                     .collect();
-                let policy = OutputPolicy {
-                    output_dir: self.output_dir.clone(),
-                    collision: self.collision,
-                    protect_source: true,
-                };
                 if let Some(seed) = sources.first()
                     && let Ok(planned) = plan_output_path(seed, FileFormat::Pdf, &policy, &[])
                 {
-                    match merge_pdfs(
-                        &sources,
-                        &planned.path,
-                        self.collision == CollisionPolicy::Overwrite,
-                    ) {
-                        Ok(size) => {
-                            self.status_message = format!(
-                                "Merged {} PDFs → {} ({})",
-                                sources.len(),
-                                planned.path.display(),
-                                format_bytes(size)
-                            )
-                            .into();
+                    match merge_pdfs(&sources, &planned.path, overwrite) {
+                        Ok(size) => self.push_toast(
+                            ToastKind::Success,
+                            format!("Merged {} PDFs ({}).", sources.len(), format_bytes(size)),
+                            cx,
+                        ),
+                        Err(err) => {
+                            self.push_toast(ToastKind::Error, format!("Merge failed: {err}"), cx);
                         }
-                        Err(err) => self.status_message = format!("PDF merge failed: {err}").into(),
                     }
                 }
             }
@@ -371,20 +559,19 @@ impl AnyvertWorkspace {
                     .filter(|e| e.selected && e.detected_format == FileFormat::Pdf)
                     .map(|e| e.path.clone())
                     .collect();
-                let policy = OutputPolicy {
-                    output_dir: self.output_dir.clone(),
-                    collision: self.collision,
-                    protect_source: true,
-                };
-                let mut ok_n = 0usize;
+                let mut ok = 0usize;
                 for src in sources {
                     if let Ok(planned) = plan_output_path(&src, FileFormat::Pdf, &policy, &[])
                         && strip_pdf_metadata(&src, &planned.path, false).is_ok()
                     {
-                        ok_n += 1;
+                        ok += 1;
                     }
                 }
-                self.status_message = format!("Stripped metadata from {ok_n} PDF(s).").into();
+                self.push_toast(
+                    ToastKind::Success,
+                    format!("Stripped metadata from {ok} PDF(s)."),
+                    cx,
+                );
             }
             "pdf-split" => {
                 let sources: Vec<PathBuf> = self
@@ -393,23 +580,22 @@ impl AnyvertWorkspace {
                     .filter(|e| e.selected && e.detected_format == FileFormat::Pdf)
                     .map(|e| e.path.clone())
                     .collect();
-                let mut total_pages = 0usize;
+                let mut pages = 0usize;
                 for src in sources {
                     let out_dir = self
                         .output_dir
                         .clone()
-                        .unwrap_or_else(|| {
-                            src.parent()
-                                .unwrap_or(std::path::Path::new("."))
-                                .to_path_buf()
-                        })
+                        .unwrap_or_else(|| src.parent().unwrap_or(Path::new(".")).to_path_buf())
                         .join("split_pages");
-                    if let Ok(pages) = split_pdf_pages(&src, &out_dir) {
-                        total_pages += pages.len();
+                    if let Ok(list) = split_pdf_pages(&src, &out_dir) {
+                        pages += list.len();
                     }
                 }
-                self.status_message =
-                    format!("Split PDF(s) into {total_pages} single-page file(s).").into();
+                self.push_toast(
+                    ToastKind::Success,
+                    format!("Split PDF(s) into {pages} single-page file(s)."),
+                    cx,
+                );
             }
             "office-extract-media" => {
                 let sources: Vec<PathBuf> = self
@@ -432,17 +618,76 @@ impl AnyvertWorkspace {
                     let out_dir = self
                         .output_dir
                         .clone()
-                        .unwrap_or_else(|| {
-                            src.parent()
-                                .unwrap_or(std::path::Path::new("."))
-                                .to_path_buf()
-                        })
+                        .unwrap_or_else(|| src.parent().unwrap_or(Path::new(".")).to_path_buf())
                         .join("extracted_media");
                     if let Ok(n) = extract_container_media(&src, &out_dir) {
                         total += n;
                     }
                 }
-                self.status_message = format!("Extracted {total} embedded media file(s).").into();
+                self.push_toast(
+                    ToastKind::Success,
+                    format!("Extracted {total} embedded media file(s)."),
+                    cx,
+                );
+            }
+            "merge-csv" => {
+                let sources: Vec<PathBuf> = self
+                    .entries
+                    .iter()
+                    .filter(|e| e.selected && e.detected_format == FileFormat::Csv)
+                    .map(|e| e.path.clone())
+                    .collect();
+                if let Some(seed) = sources.first()
+                    && let Ok(planned) = plan_output_path(seed, FileFormat::Csv, &policy, &[])
+                {
+                    match merge_csv_files(&sources, &planned.path, true, overwrite) {
+                        Ok(size) => self.push_toast(
+                            ToastKind::Success,
+                            format!("Merged {} CSVs ({}).", sources.len(), format_bytes(size)),
+                            cx,
+                        ),
+                        Err(err) => {
+                            self.push_toast(
+                                ToastKind::Error,
+                                format!("CSV merge failed: {err}"),
+                                cx,
+                            );
+                        }
+                    }
+                }
+            }
+            "merge-text" => {
+                let sources: Vec<PathBuf> = self
+                    .entries
+                    .iter()
+                    .filter(|e| {
+                        e.selected
+                            && matches!(e.detected_format, FileFormat::Text | FileFormat::Markdown)
+                    })
+                    .map(|e| e.path.clone())
+                    .collect();
+                if let Some(seed) = sources.first()
+                    && let Ok(planned) = plan_output_path(seed, FileFormat::Text, &policy, &[])
+                {
+                    match merge_text_files(&sources, &planned.path, overwrite) {
+                        Ok(size) => self.push_toast(
+                            ToastKind::Success,
+                            format!(
+                                "Merged {} text files ({}).",
+                                sources.len(),
+                                format_bytes(size)
+                            ),
+                            cx,
+                        ),
+                        Err(err) => {
+                            self.push_toast(
+                                ToastKind::Error,
+                                format!("Text merge failed: {err}"),
+                                cx,
+                            );
+                        }
+                    }
+                }
             }
             "zip-selected" => {
                 let sources: Vec<PathBuf> = self
@@ -451,24 +696,18 @@ impl AnyvertWorkspace {
                     .filter(|e| e.selected)
                     .map(|e| e.path.clone())
                     .collect();
-                let policy = OutputPolicy {
-                    output_dir: self.output_dir.clone(),
-                    collision: self.collision,
-                    protect_source: true,
-                };
                 if let Some(seed) = sources.first()
                     && let Ok(planned) = plan_output_path(seed, FileFormat::Zip, &policy, &[])
                 {
                     match create_zip(&sources, &planned.path) {
-                        Ok(()) => {
-                            self.status_message = format!(
-                                "Created ZIP with {} file(s) → {}",
-                                sources.len(),
-                                planned.path.display()
-                            )
-                            .into();
+                        Ok(()) => self.push_toast(
+                            ToastKind::Success,
+                            format!("Created ZIP archive with {} file(s).", sources.len()),
+                            cx,
+                        ),
+                        Err(err) => {
+                            self.push_toast(ToastKind::Error, format!("ZIP failed: {err}"), cx);
                         }
-                        Err(err) => self.status_message = format!("ZIP failed: {err}").into(),
                     }
                 }
             }
@@ -477,105 +716,12 @@ impl AnyvertWorkspace {
         cx.notify();
     }
 
-    fn run_find_duplicates(&mut self) {
-        let paths: Vec<PathBuf> = self.entries.iter().map(|e| e.path.clone()).collect();
-        if paths.len() < 2 {
-            self.status_message = "Import at least 2 files to check for duplicates.".into();
-            return;
-        }
-        match find_duplicates(&paths) {
-            Ok(groups) if groups.is_empty() => {
-                self.status_message =
-                    format!("No exact duplicates found across {} file(s).", paths.len()).into();
-            }
-            Ok(groups) => {
-                let mut total_dup_files = 0usize;
-                let mut reclaim = 0u64;
-                for g in &groups {
-                    total_dup_files += g.paths.len() - 1;
-                    reclaim += g.size_bytes * (g.paths.len() as u64 - 1);
-                    for extra in g.paths.iter().skip(1) {
-                        if let Some(entry) = self.entries.iter_mut().find(|e| e.path == *extra) {
-                            entry.selected = false;
-                        }
-                    }
-                }
-                self.status_message = format!(
-                    "Found {} duplicate group(s) ({total_dup_files} extra file(s), ~{}). Extras deselected.",
-                    groups.len(),
-                    format_bytes(reclaim)
-                )
-                .into();
-            }
-            Err(err) => {
-                self.status_message = format!("Duplicate scan failed: {err}").into();
-            }
-        }
-    }
-
-    fn run_sequential_rename(&mut self) {
-        let paths: Vec<PathBuf> = self
-            .entries
-            .iter()
-            .filter(|e| e.selected)
-            .map(|e| e.path.clone())
-            .collect();
-        if paths.is_empty() {
-            self.status_message = "Select files to rename sequentially.".into();
-            return;
-        }
-        let plan = plan_sequential_rename(&paths, "anyvert", 1, 3);
-        match apply_rename_plan(&plan) {
-            Ok(applied) => {
-                for item in &applied {
-                    if let Some(entry) = self.entries.iter_mut().find(|e| e.path == item.original) {
-                        entry.path = item.target.clone();
-                        entry.filename = item
-                            .target
-                            .file_name()
-                            .map(|s| s.to_string_lossy().into_owned())
-                            .unwrap_or_default();
-                    }
-                }
-                let count = applied.len();
-                self.last_rename = Some(applied);
-                self.status_message = format!("Renamed {count} file(s) sequentially.").into();
-            }
-            Err(err) => {
-                self.status_message = format!("Rename failed: {err}").into();
-            }
-        }
-    }
-
-    fn undo_last_rename(&mut self) {
-        let Some(applied) = self.last_rename.take() else {
-            return;
-        };
-        match undo_rename_plan(&applied) {
-            Ok(()) => {
-                for item in &applied {
-                    if let Some(entry) = self.entries.iter_mut().find(|e| e.path == item.target) {
-                        entry.path = item.original.clone();
-                        entry.filename = item
-                            .original
-                            .file_name()
-                            .map(|s| s.to_string_lossy().into_owned())
-                            .unwrap_or_default();
-                    }
-                }
-                self.status_message = format!("Undid rename for {} file(s).", applied.len()).into();
-            }
-            Err(err) => {
-                self.status_message = format!("Undo rename failed: {err}").into();
-            }
-        }
-    }
-
-    fn start_conversion(&mut self, cx: &mut Context<Self>) {
+    pub fn start_conversion(&mut self, cx: &mut Context<Self>) {
         if self.is_running {
             return;
         }
         self.open_format_menu_for = None;
+        self.open_global_menu = false;
 
         let options = ConversionOptions {
             quality: Some(QUALITY_PRESETS[self.quality_idx]),
@@ -591,7 +737,7 @@ impl AnyvertWorkspace {
         let concurrency = CONCURRENCY_PRESETS[self.concurrency_idx];
 
         let mut jobs = Vec::new();
-        let mut skipped_no_target = 0usize;
+        let mut no_target = 0usize;
         for entry in self.entries.iter_mut().filter(|e| e.selected) {
             if let Some(target) = entry.target_format {
                 entry.status = JobStatus::Queued;
@@ -603,16 +749,17 @@ impl AnyvertWorkspace {
                     policy.clone(),
                 ));
             } else {
-                skipped_no_target += 1;
+                no_target += 1;
             }
         }
 
         if jobs.is_empty() {
-            self.status_message = if skipped_no_target > 0 {
-                "No selected files have a compatible output format.".into()
+            let msg = if no_target > 0 {
+                "No selected files have a compatible output format."
             } else {
-                "Select at least one file to convert.".into()
+                "Select at least one file to convert."
             };
+            self.push_toast(ToastKind::Warning, msg, cx);
             cx.notify();
             return;
         }
@@ -622,11 +769,8 @@ impl AnyvertWorkspace {
         self.is_running = true;
         self.progress_done = 0;
         self.progress_total = jobs.len();
-        self.status_message = format!(
-            "Converting {} file(s) with {concurrency} worker(s)...",
-            jobs.len()
-        )
-        .into();
+        self.status_message =
+            format!("Converting {} file(s) ({concurrency} workers)…", jobs.len()).into();
         cx.notify();
 
         let (tx, rx) = mpsc::channel::<ProgressEvent>();
@@ -643,7 +787,6 @@ impl AnyvertWorkspace {
                 cx.background_executor()
                     .timer(Duration::from_millis(40))
                     .await;
-
                 let mut batch = Vec::new();
                 let mut disconnected = false;
                 loop {
@@ -656,22 +799,20 @@ impl AnyvertWorkspace {
                         }
                     }
                 }
-
                 if !batch.is_empty() || disconnected {
                     let keep_going = this
-                        .update(cx, |view, cx| {
-                            for event in batch {
-                                view.apply_progress_event(event);
+                        .update(cx, |app, cx| {
+                            for ev in batch {
+                                app.apply_progress(ev, cx);
                             }
-                            if disconnected && view.is_running {
-                                view.is_running = false;
-                                view.cancel_flag = None;
+                            if disconnected && app.is_running {
+                                app.is_running = false;
+                                app.cancel_flag = None;
                             }
                             cx.notify();
-                            view.is_running
+                            app.is_running
                         })
                         .unwrap_or(false);
-
                     if !keep_going || disconnected {
                         break;
                     }
@@ -681,7 +822,7 @@ impl AnyvertWorkspace {
         .detach();
     }
 
-    fn apply_progress_event(&mut self, event: ProgressEvent) {
+    fn apply_progress(&mut self, event: ProgressEvent, cx: &mut Context<Self>) {
         match event {
             ProgressEvent::BatchStarted { total } => {
                 self.progress_total = total;
@@ -693,7 +834,7 @@ impl AnyvertWorkspace {
                 if let Some(entry) = self.entries.iter_mut().find(|e| e.id == file_id) {
                     entry.status = JobStatus::Running;
                 }
-                self.status_message = format!("Converting {filename}...").into();
+                self.status_message = format!("Converting {filename}…").into();
             }
             ProgressEvent::JobFinished { total, result, .. } => {
                 self.progress_done += 1;
@@ -709,11 +850,7 @@ impl AnyvertWorkspace {
                     entry.output_size_bytes = result.output_size_bytes;
                     entry.error_message = result.error_message.clone();
                     for w in result.warnings {
-                        if !entry
-                            .warnings
-                            .iter()
-                            .any(|existing| existing.code == w.code)
-                        {
+                        if !entry.warnings.iter().any(|ex| ex.code == w.code) {
                             entry.warnings.push(w);
                         }
                     }
@@ -736,793 +873,32 @@ impl AnyvertWorkspace {
             } => {
                 self.is_running = false;
                 self.cancel_flag = None;
-                self.status_message = format!(
-                    "Finished: {succeeded} done, {failed} failed, {skipped} skipped, {cancelled} cancelled."
-                )
-                .into();
+                let summary = format!(
+                    "{succeeded} done · {failed} failed · {skipped} skipped · {cancelled} cancelled"
+                );
+                self.status_message = summary.clone().into();
+                let kind = if failed > 0 {
+                    ToastKind::Error
+                } else if cancelled > 0 || skipped > 0 {
+                    ToastKind::Warning
+                } else {
+                    ToastKind::Success
+                };
+                self.push_toast(kind, format!("Batch complete: {summary}"), cx);
             }
         }
     }
 
-    fn request_cancel(&mut self, cx: &mut Context<Self>) {
+    pub fn request_cancel(&mut self, cx: &mut Context<Self>) {
         if let Some(flag) = &self.cancel_flag {
             flag.store(true, Ordering::Relaxed);
-            self.status_message = "Cancelling after current step...".into();
+            self.status_message = "Cancelling after active step…".into();
             cx.notify();
         }
     }
-
-    fn render_workspace_tab(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let selected_count = self.entries.iter().filter(|e| e.selected).count();
-        let global_options = self.service.global_format_options(&self.entries);
-        let smart_actions = anyvert_app::evaluate_smart_actions(&self.entries);
-        let all_selected = !self.entries.is_empty() && selected_count == self.entries.len();
-
-        let quality = QUALITY_PRESETS[self.quality_idx];
-        let resize_label = RESIZE_PRESETS[self.resize_idx]
-            .map(|w| format!("Max {w}px"))
-            .unwrap_or_else(|| "Original".to_string());
-        let workers = CONCURRENCY_PRESETS[self.concurrency_idx];
-
-        div()
-            .flex()
-            .flex_col()
-            .flex_1()
-            .overflow_hidden()
-            // Toolbar
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .px_5()
-                    .py_2()
-                    .border_b_1()
-                    .border_color(rgb(0x20242e))
-                    .bg(rgb(0x141720))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(rgb(0x9ca3af))
-                                    .child("Set selected:"),
-                            )
-                            .children(if global_options.is_empty() {
-                                vec![
-                                    div()
-                                        .id("global-none")
-                                        .text_xs()
-                                        .text_color(rgb(0x6b7280))
-                                        .child("No compatible targets")
-                                        .into_any_element(),
-                                ]
-                            } else {
-                                global_options
-                                    .into_iter()
-                                    .map(|opt| {
-                                        let fmt = opt.format;
-                                        let label = format!(
-                                            "{} ({}/{})",
-                                            fmt.display_name(),
-                                            opt.compatible_count,
-                                            opt.total_selected
-                                        );
-                                        button(
-                                            SharedString::from(format!(
-                                                "global-fmt-{}",
-                                                fmt.extension()
-                                            )),
-                                            label,
-                                            0x1e293b,
-                                            0x93c5fd,
-                                        )
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.apply_global_format(fmt);
-                                            cx.notify();
-                                        }))
-                                        .into_any_element()
-                                    })
-                                    .collect()
-                            }),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                button("btn-q", format!("Q: {quality}"), 0x202532, 0xd1d5db)
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.quality_idx =
-                                            (this.quality_idx + 1) % QUALITY_PRESETS.len();
-                                        this.save_settings();
-                                        cx.notify();
-                                    })),
-                            )
-                            .child(
-                                button("btn-rsz", resize_label, 0x202532, 0xd1d5db).on_click(
-                                    cx.listener(|this, _, _, cx| {
-                                        this.resize_idx =
-                                            (this.resize_idx + 1) % RESIZE_PRESETS.len();
-                                        this.save_settings();
-                                        cx.notify();
-                                    }),
-                                ),
-                            )
-                            .child(
-                                button(
-                                    "btn-jobs",
-                                    format!("Jobs: {workers}"),
-                                    0x202532,
-                                    0xd1d5db,
-                                )
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.concurrency_idx =
-                                        (this.concurrency_idx + 1) % CONCURRENCY_PRESETS.len();
-                                    this.save_settings();
-                                    cx.notify();
-                                })),
-                            ),
-                    ),
-            )
-            // Table header
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .px_5()
-                    .py_2()
-                    .border_b_1()
-                    .border_color(rgb(0x232733))
-                    .bg(rgb(0x13161e))
-                    .text_xs()
-                    .text_color(rgb(0x9ca3af))
-                    .child(
-                        div()
-                            .id("sel-all")
-                            .w(px(34.0))
-                            .cursor_pointer()
-                            .on_click(cx.listener(move |this, _, _, cx| {
-                                let target = !all_selected;
-                                for e in &mut this.entries {
-                                    e.selected = target;
-                                }
-                                cx.notify();
-                            }))
-                            .child(if all_selected { "[x]" } else { "[ ]" }),
-                    )
-                    .child(div().flex_1().child("Filename"))
-                    .child(div().w(px(110.0)).child("Size"))
-                    .child(div().w(px(120.0)).child("Modified"))
-                    .child(div().w(px(80.0)).child("Detected"))
-                    .child(div().w(px(55.0)).child("Ext"))
-                    .child(div().w(px(115.0)).child("Output"))
-                    .child(div().w(px(115.0)).child("Status")),
-            )
-            // Rows
-            .child(if self.entries.is_empty() {
-                div()
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .items_center()
-                    .justify_center()
-                    .gap_2()
-                    .child(
-                        div()
-                            .text_base()
-                            .text_color(rgb(0x9ca3af))
-                            .child("Drag & drop files here or click Add Files"),
-                    )
-                    .child(
-                        div().text_xs().text_color(rgb(0x6b7280)).child(
-                            "Built-in engines: PNG, JPEG, WebP, GIF, BMP, TIFF, ICO · Images → PDF · CSV/TXT Merge",
-                        ),
-                    )
-                    .into_any_element()
-            } else {
-                div()
-                    .id("file-list")
-                    .flex()
-                    .flex_col()
-                    .flex_1()
-                    .overflow_y_scroll()
-                    .children(self.entries.iter().map(|entry| {
-                        let id = entry.id;
-                        let selected = entry.selected;
-                        let menu_open = self.open_format_menu_for == Some(id);
-                        let compatible = self.service.compatible_outputs(entry.detected_format);
-                        let status_color = match entry.status {
-                            JobStatus::Succeeded => 0x34d399,
-                            JobStatus::Failed => 0xf87171,
-                            JobStatus::Running => 0x60a5fa,
-                            JobStatus::Skipped | JobStatus::Cancelled => 0xfbbf24,
-                            _ => 0x9ca3af,
-                        };
-                        let has_warn = entry
-                            .warnings
-                            .iter()
-                            .any(|w| w.severity == WarningSeverity::Warning);
-                        let target_label = entry
-                            .target_format
-                            .map(|f| f.display_name())
-                            .unwrap_or("—");
-                        let size_text = match entry.output_size_bytes {
-                            Some(out_sz) => format!(
-                                "{} → {}",
-                                format_bytes(entry.size_bytes),
-                                format_bytes(out_sz)
-                            ),
-                            None => format_bytes(entry.size_bytes),
-                        };
-                        let sub_note = entry
-                            .error_message
-                            .clone()
-                            .or_else(|| entry.warnings.first().map(|w| w.message.clone()));
-                        let out_reveal = entry.output_path.clone();
-
-                        div()
-                            .flex()
-                            .flex_col()
-                            .px_5()
-                            .py_2()
-                            .border_b_1()
-                            .border_color(rgb(0x1e222d))
-                            .bg(if selected {
-                                rgb(0x161b26)
-                            } else {
-                                rgb(0x111318)
-                            })
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_row()
-                                    .items_center()
-                                    .text_sm()
-                                    .child(
-                                        div()
-                                            .id(SharedString::from(format!("chk-{id}")))
-                                            .w(px(34.0))
-                                            .cursor_pointer()
-                                            .on_click(cx.listener(move |this, _, _, cx| {
-                                                if let Some(e) =
-                                                    this.entries.iter_mut().find(|e| e.id == id)
-                                                {
-                                                    e.selected = !e.selected;
-                                                    cx.notify();
-                                                }
-                                            }))
-                                            .child(if selected { "[x]" } else { "[ ]" }),
-                                    )
-                                    .child(
-                                        div()
-                                            .flex_1()
-                                            .text_color(if has_warn {
-                                                rgb(0xfcd34d)
-                                            } else {
-                                                rgb(0xe8eaed)
-                                            })
-                                            .child(if has_warn {
-                                                format!("{} [!]", entry.filename)
-                                            } else {
-                                                entry.filename.clone()
-                                            }),
-                                    )
-                                    .child(
-                                        div()
-                                            .w(px(110.0))
-                                            .text_xs()
-                                            .text_color(rgb(0x9ca3af))
-                                            .child(size_text),
-                                    )
-                                    .child(
-                                        div()
-                                            .w(px(120.0))
-                                            .text_xs()
-                                            .text_color(rgb(0x9ca3af))
-                                            .child(entry.modified_display.clone()),
-                                    )
-                                    .child(
-                                        div()
-                                            .w(px(80.0))
-                                            .text_xs()
-                                            .text_color(if entry.extension_matches {
-                                                rgb(0x93c5fd)
-                                            } else {
-                                                rgb(0xfbbf24)
-                                            })
-                                            .child(entry.detected_format.display_name()),
-                                    )
-                                    .child(
-                                        div()
-                                            .w(px(55.0))
-                                            .text_xs()
-                                            .text_color(rgb(0x9ca3af))
-                                            .child(format!(".{}", entry.extension)),
-                                    )
-                                    .child(
-                                        div().w(px(115.0)).child(
-                                            button(
-                                                SharedString::from(format!("fmt-{id}")),
-                                                format!("{target_label} ▾"),
-                                                0x23293a,
-                                                0xe8eaed,
-                                            )
-                                            .on_click(cx.listener(move |this, _, _, cx| {
-                                                this.open_format_menu_for =
-                                                    if this.open_format_menu_for == Some(id) {
-                                                        None
-                                                    } else {
-                                                        Some(id)
-                                                    };
-                                                cx.notify();
-                                            })),
-                                        ),
-                                    )
-                                    .child(
-                                        div()
-                                            .flex()
-                                            .flex_row()
-                                            .items_center()
-                                            .gap_2()
-                                            .w(px(115.0))
-                                            .child(
-                                                div()
-                                                    .text_xs()
-                                                    .text_color(rgb(status_color))
-                                                    .child(entry.status.label()),
-                                            )
-                                            .children(out_reveal.into_iter().map(|path| {
-                                                button(
-                                                    SharedString::from(format!("rev-{id}")),
-                                                    "Show",
-                                                    0x1f2937,
-                                                    0x93c5fd,
-                                                )
-                                                .on_click(cx.listener(move |_this, _, _, _cx| {
-                                                    let _ = reveal_in_explorer(&path);
-                                                }))
-                                            })),
-                                    ),
-                            )
-                            // Per-row dropdown format popover
-                            .children(if menu_open && !compatible.is_empty() {
-                                vec![
-                                    div()
-                                        .flex()
-                                        .flex_row()
-                                        .flex_wrap()
-                                        .gap_1()
-                                        .pl(px(34.0))
-                                        .pt_1p5()
-                                        .children(compatible.into_iter().map(|fmt| {
-                                            let is_curr = entry.target_format == Some(fmt);
-                                            button(
-                                                SharedString::from(format!(
-                                                    "pick-{id}-{}",
-                                                    fmt.extension()
-                                                )),
-                                                fmt.display_name(),
-                                                if is_curr { 0x2563eb } else { 0x1e2536 },
-                                                0xffffff,
-                                            )
-                                            .on_click(cx.listener(move |this, _, _, cx| {
-                                                this.set_entry_format(id, fmt);
-                                                cx.notify();
-                                            }))
-                                        })),
-                                ]
-                            } else {
-                                Vec::new()
-                            })
-                            .children(sub_note.into_iter().map(|note| {
-                                div()
-                                    .pl(px(34.0))
-                                    .pt_0p5()
-                                    .text_xs()
-                                    .text_color(if entry.error_message.is_some() {
-                                        rgb(0xf87171)
-                                    } else {
-                                        rgb(0xfbbf24)
-                                    })
-                                    .child(note)
-                            }))
-                    }))
-                    .into_any_element()
-            })
-            // Smart Actions + Sequential Rename strip
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .flex_wrap()
-                    .items_center()
-                    .justify_between()
-                    .gap_2()
-                    .px_5()
-                    .py_1p5()
-                    .border_t_1()
-                    .border_color(rgb(0x20242e))
-                    .bg(rgb(0x13161e))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .flex_wrap()
-                            .items_center()
-                            .gap_2()
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(rgb(0x9ca3af))
-                                    .child("Smart Actions:"),
-                            )
-                            .children(smart_actions.into_iter().map(|act| {
-                                let act_id = act.id;
-                                if act.available {
-                                    button(
-                                        SharedString::from(format!("sa-{act_id}")),
-                                        act.label,
-                                        0x1e293b,
-                                        0x93c5fd,
-                                    )
-                                    .on_click(cx.listener(move |this, _, _, cx| {
-                                        this.run_smart_action(act_id, cx);
-                                    }))
-                                    .into_any_element()
-                                } else {
-                                    div()
-                                        .px_2()
-                                        .py_0p5()
-                                        .rounded_sm()
-                                        .bg(rgb(0x1a1e28))
-                                        .text_xs()
-                                        .text_color(rgb(0x6b7280))
-                                        .child(format!(
-                                            "{} ({})",
-                                            act.label,
-                                            act.requirement_note.unwrap_or("Unavailable")
-                                        ))
-                                        .into_any_element()
-                                }
-                            })),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .gap_2()
-                            .child(
-                                button("btn-dedup", "Find Dupes", 0x202532, 0xd1d5db).on_click(
-                                    cx.listener(|this, _, _, cx| {
-                                        this.run_find_duplicates();
-                                        cx.notify();
-                                    }),
-                                ),
-                            )
-                            .child(
-                                button("btn-seq-ren", "Rename 001..", 0x202532, 0xd1d5db)
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.run_sequential_rename();
-                                        cx.notify();
-                                    })),
-                            )
-                            .children(self.last_rename.as_ref().map(|_| {
-                                button("btn-undo-ren", "Undo Rename", 0x3b2a1a, 0xfcd34d).on_click(
-                                    cx.listener(|this, _, _, cx| {
-                                        this.undo_last_rename();
-                                        cx.notify();
-                                    }),
-                                )
-                            })),
-                    ),
-            )
-    }
-
-    fn render_engines_tab(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let descriptors = self.service.engine_descriptors();
-        div()
-            .id("engines-tab")
-            .flex()
-            .flex_col()
-            .flex_1()
-            .overflow_y_scroll()
-            .p_5()
-            .gap_3()
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .child(
-                        div()
-                            .text_base()
-                            .text_color(rgb(0xffffff))
-                            .child("Engine Registry & External Tools"),
-                    )
-                    .child(
-                        button("btn-rescan-eng", "Rescan System", 0x2563eb, 0xffffff).on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.service.refresh_engines();
-                                this.external_tools = discover_all_external_tools();
-                                this.status_message =
-                                    "Rescanned PATH and standard install folders.".into();
-                                cx.notify();
-                            }),
-                        ),
-                    ),
-            )
-            .children(descriptors.into_iter().map(|desc| {
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_1()
-                    .p_3()
-                    .rounded_md()
-                    .bg(rgb(0x161922))
-                    .border_1()
-                    .border_color(rgb(0x262a34))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .justify_between()
-                            .child(
-                                div()
-                                    .text_sm()
-                                    .text_color(rgb(0xffffff))
-                                    .child(format!("{} ({})", desc.name, desc.version)),
-                            )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(if desc.available {
-                                        rgb(0x34d399)
-                                    } else {
-                                        rgb(0xfbbf24)
-                                    })
-                                    .child(if desc.available {
-                                        "Available"
-                                    } else {
-                                        "Not detected"
-                                    }),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(rgb(0x9ca3af))
-                            .child(format!("License: {}", desc.license)),
-                    )
-                    .children(
-                        desc.limitations
-                            .into_iter()
-                            .map(|lim| div().text_xs().text_color(rgb(0x6b7280)).child(lim)),
-                    )
-            }))
-            .child(
-                div()
-                    .pt_2()
-                    .text_sm()
-                    .text_color(rgb(0xd1d5db))
-                    .child("Optional Unbundled CLI Install Commands"),
-            )
-            .children(self.external_tools.iter().map(|tool| {
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_0p5()
-                    .p_3()
-                    .rounded_md()
-                    .bg(rgb(0x141720))
-                    .border_1()
-                    .border_color(rgb(0x20242e))
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .justify_between()
-                            .child(div().text_xs().text_color(rgb(0xe8eaed)).child(tool.name))
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(if tool.executable.is_some() {
-                                        rgb(0x34d399)
-                                    } else {
-                                        rgb(0x9ca3af)
-                                    })
-                                    .child(
-                                        tool.executable
-                                            .as_ref()
-                                            .map(|p| p.display().to_string())
-                                            .unwrap_or_else(|| tool.install_hint.to_string()),
-                                    ),
-                            ),
-                    )
-                    .child(div().text_xs().text_color(rgb(0x6b7280)).child(tool.notes))
-            }))
-    }
-
-    fn render_history_tab(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        div()
-            .id("history-tab")
-            .flex()
-            .flex_col()
-            .flex_1()
-            .overflow_y_scroll()
-            .p_5()
-            .gap_2()
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .justify_between()
-                    .items_center()
-                    .child(
-                        div()
-                            .text_base()
-                            .text_color(rgb(0xffffff))
-                            .child(format!("Conversion History ({})", self.store.history.len())),
-                    )
-                    .child(
-                        button("btn-clr-hist", "Clear History", 0x262b38, 0xd1d5db).on_click(
-                            cx.listener(|this, _, _, cx| {
-                                let _ = this.store.clear_history();
-                                this.status_message = "Cleared conversion history.".into();
-                                cx.notify();
-                            }),
-                        ),
-                    ),
-            )
-            .children(if self.store.history.is_empty() {
-                vec![
-                    div()
-                        .id("hist-empty")
-                        .text_sm()
-                        .text_color(rgb(0x6b7280))
-                        .child("No conversions recorded yet.")
-                        .into_any_element(),
-                ]
-            } else {
-                self.store
-                    .history
-                    .iter()
-                    .enumerate()
-                    .map(|(i, rec)| {
-                        let out_opt = rec.output_path.clone().map(PathBuf::from);
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .justify_between()
-                            .p_2()
-                            .rounded_sm()
-                            .bg(rgb(0x161922))
-                            .text_xs()
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .gap_0p5()
-                                    .child(div().text_color(rgb(0xe8eaed)).child(format!(
-                                        "{} → {}",
-                                        rec.source_path, rec.target_format
-                                    )))
-                                    .child(div().text_color(rgb(0x6b7280)).child(format!(
-                                            "{} · {}{}",
-                                            rec.timestamp,
-                                            rec.status.label(),
-                                            rec.output_size_bytes
-                                                .map(|s| format!(" · {}", format_bytes(s)))
-                                                .unwrap_or_default()
-                                        ))),
-                            )
-                            .children(out_opt.into_iter().map(|p| {
-                                button(
-                                    SharedString::from(format!("hrev-{i}")),
-                                    "Show",
-                                    0x1f2937,
-                                    0x93c5fd,
-                                )
-                                .on_click(cx.listener(
-                                    move |_this, _, _, _cx| {
-                                        let _ = reveal_in_explorer(&p);
-                                    },
-                                ))
-                            }))
-                            .into_any_element()
-                    })
-                    .collect()
-            })
-    }
-
-    fn render_settings_tab(&self, cx: &mut Context<Self>) -> impl IntoElement {
-        let collision_label = match self.collision {
-            CollisionPolicy::AutoRename => "Auto-rename (Safe Default)",
-            CollisionPolicy::Skip => "Skip Existing",
-            CollisionPolicy::Overwrite => "Overwrite (Source Protected)",
-        };
-        let out_text = self
-            .output_dir
-            .as_ref()
-            .map(|p| p.display().to_string())
-            .unwrap_or_else(|| "Same folder as source file".to_string());
-
-        div()
-            .flex()
-            .flex_col()
-            .flex_1()
-            .p_5()
-            .gap_4()
-            .child(
-                div()
-                    .text_base()
-                    .text_color(rgb(0xffffff))
-                    .child("Settings (Saved Locally)"),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .p_3()
-                    .rounded_md()
-                    .bg(rgb(0x161922))
-                    .child(div().text_sm().child(format!("Output folder: {out_text}")))
-                    .child(
-                        button("btn-reset-out", "Use Source Folder", 0x262b38, 0xd1d5db).on_click(
-                            cx.listener(|this, _, _, cx| {
-                                this.output_dir = None;
-                                this.save_settings();
-                                cx.notify();
-                            }),
-                        ),
-                    ),
-            )
-            .child(
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .p_3()
-                    .rounded_md()
-                    .bg(rgb(0x161922))
-                    .child(div().text_sm().child(format!("Conflict policy: {collision_label}")))
-                    .child(
-                        button("btn-cyc-col", "Toggle", 0x262b38, 0xd1d5db).on_click(cx.listener(
-                            |this, _, _, cx| {
-                                this.collision = match this.collision {
-                                    CollisionPolicy::AutoRename => CollisionPolicy::Skip,
-                                    CollisionPolicy::Skip => CollisionPolicy::AutoRename,
-                                    CollisionPolicy::Overwrite => CollisionPolicy::AutoRename,
-                                };
-                                this.save_settings();
-                                cx.notify();
-                            },
-                        )),
-                    ),
-            )
-            .child(
-                div()
-                    .text_xs()
-                    .text_color(rgb(0x9ca3af))
-                    .child("Explorer integration is opt-in only. Run scripts\\install-context-menu.ps1 manually to enable SendTo or per-user Explorer menu."),
-            )
-    }
 }
 
-impl Render for AnyvertWorkspace {
+impl Render for AnyvertApp {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
         let active_engines = self
             .service
@@ -1530,7 +906,10 @@ impl Render for AnyvertWorkspace {
             .iter()
             .filter(|e| e.available)
             .count();
+        let queue_count = self.entries.len();
         let selected_count = self.entries.iter().filter(|e| e.selected).count();
+        let hist_count = self.store.history.len();
+
         let output_label = self
             .output_dir
             .as_ref()
@@ -1542,223 +921,364 @@ impl Render for AnyvertWorkspace {
             0.0
         };
 
-        let body = match self.tab {
-            ActiveTab::Workspace => self.render_workspace_tab(cx).into_any_element(),
-            ActiveTab::Engines => self.render_engines_tab(cx).into_any_element(),
-            ActiveTab::History => self.render_history_tab(cx).into_any_element(),
-            ActiveTab::Settings => self.render_settings_tab(cx).into_any_element(),
+        let content = match self.page {
+            ActivePage::Workspace => {
+                views::workspace::render_workspace_view(self, cx).into_any_element()
+            }
+            ActivePage::Engines => views::engines::render_engines_view(self, cx).into_any_element(),
+            ActivePage::History => views::history::render_history_view(self, cx).into_any_element(),
+            ActivePage::Settings => {
+                views::settings::render_settings_view(self, cx).into_any_element()
+            }
         };
 
         div()
             .id("anyvert-root")
             .flex()
-            .flex_col()
+            .flex_row()
             .size_full()
-            .bg(rgb(0x111318))
-            .text_color(rgb(0xe8eaed))
+            .bg(colors::bg_canvas())
+            .text_color(colors::text_primary())
             .on_drop::<ExternalPaths>(cx.listener(|this, paths: &ExternalPaths, _, cx| {
-                this.tab = ActiveTab::Workspace;
-                this.import_paths(paths.paths());
+                this.page = ActivePage::Workspace;
+                let added = this.import_paths(paths.paths());
+                if added > 0 {
+                    this.push_toast(
+                        ToastKind::Info,
+                        format!("Dropped {added} file(s) into queue."),
+                        cx,
+                    );
+                }
                 cx.notify();
             }))
-            // Header
+            .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| {
+                let key = event.keystroke.key.as_str();
+                let ctrl = event.keystroke.modifiers.control;
+                let shift = event.keystroke.modifiers.shift;
+                if ctrl && shift && key.eq_ignore_ascii_case("o") {
+                    this.prompt_add_folder(cx);
+                } else if ctrl && key.eq_ignore_ascii_case("o") {
+                    this.prompt_add_files(cx);
+                } else if ctrl
+                    && key.eq_ignore_ascii_case("a")
+                    && this.page == ActivePage::Workspace
+                {
+                    let all_sel =
+                        !this.entries.is_empty() && this.entries.iter().all(|e| e.selected);
+                    for e in &mut this.entries {
+                        e.selected = !all_sel;
+                    }
+                    cx.notify();
+                } else if ctrl && key == "enter" && this.page == ActivePage::Workspace {
+                    this.start_conversion(cx);
+                } else if key == "escape" {
+                    if this.open_format_menu_for.is_some() || this.open_global_menu {
+                        this.open_format_menu_for = None;
+                        this.open_global_menu = false;
+                        cx.notify();
+                    } else if this.is_running {
+                        this.request_cancel(cx);
+                    }
+                } else if key == "delete" && this.page == ActivePage::Workspace && !this.is_running
+                {
+                    this.remove_selected();
+                    cx.notify();
+                }
+            }))
+            // Left Fluent Sidebar Navigation Rail
             .child(
                 div()
+                    .w(metrics::SIDEBAR_WIDTH)
+                    .flex_none()
+                    .h_full()
                     .flex()
-                    .flex_row()
-                    .items_center()
+                    .flex_col()
                     .justify_between()
-                    .px_5()
-                    .py_3()
-                    .border_b_1()
-                    .border_color(rgb(0x262a34))
-                    .bg(rgb(0x161922))
+                    .p_3()
+                    .bg(colors::bg_sidebar())
+                    .border_r_1()
+                    .border_color(colors::border_subtle())
                     .child(
                         div()
                             .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap_3()
-                            .child(div().text_lg().text_color(rgb(0xffffff)).child("Anyvert"))
+                            .flex_col()
+                            .gap_4()
+                            // Brand mark
                             .child(
                                 div()
                                     .px_2()
-                                    .py_0p5()
-                                    .rounded_sm()
-                                    .bg(rgb(0x232a3b))
-                                    .text_xs()
-                                    .text_color(rgb(0x93c5fd))
-                                    .child(format!("Local-First · {active_engines} engine(s)")),
+                                    .pt_1()
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap_2p5()
+                                    .child(
+                                        div()
+                                            .size(px(30.0))
+                                            .flex()
+                                            .items_center()
+                                            .justify_center()
+                                            .rounded(metrics::RADIUS_MD)
+                                            .bg(colors::accent())
+                                            .child(icons::icon(
+                                                icons::BRAND_LAYERS,
+                                                metrics::ICON_MD,
+                                                gpui::rgb(0xffffff),
+                                            )),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .flex_col()
+                                            .child(
+                                                div()
+                                                    .text_sm()
+                                                    .font_weight(FontWeight::SEMIBOLD)
+                                                    .text_color(colors::text_primary())
+                                                    .child("Anyvert"),
+                                            )
+                                            .child(
+                                                div()
+                                                    .text_xs()
+                                                    .text_color(colors::text_muted())
+                                                    .child("Local File Utility"),
+                                            ),
+                                    ),
                             )
-                            .child(
-                                div().flex().flex_row().gap_1().children(
-                                    [
-                                        (ActiveTab::Workspace, "Workspace", "tab-ws"),
-                                        (ActiveTab::Engines, "Engines", "tab-eng"),
-                                        (ActiveTab::History, "History", "tab-hist"),
-                                        (ActiveTab::Settings, "Settings", "tab-set"),
-                                    ]
-                                    .into_iter()
-                                    .map(|(tab, label, id)| {
-                                        let active = self.tab == tab;
-                                        button(
-                                            id,
-                                            label,
-                                            if active { 0x2563eb } else { 0x202532 },
-                                            if active { 0xffffff } else { 0x9ca3af },
-                                        )
-                                        .on_click(
-                                            cx.listener(move |this, _, _, cx| {
-                                                this.tab = tab;
-                                                cx.notify();
-                                            }),
-                                        )
-                                    }),
-                                ),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .gap_2()
-                            .child(
-                                button("btn-add-files", "Add Files", 0x2563eb, 0xffffff).on_click(
-                                    cx.listener(|_this, _, _, cx| {
-                                        let rx = cx.prompt_for_paths(PathPromptOptions {
-                                            files: true,
-                                            directories: false,
-                                            multiple: true,
-                                            prompt: Some("Select files to convert".into()),
-                                        });
-                                        cx.spawn(async move |this, cx| {
-                                            if let Ok(Ok(Some(paths))) = rx.await {
-                                                let _ = this.update(cx, |view, cx| {
-                                                    view.tab = ActiveTab::Workspace;
-                                                    view.import_paths(&paths);
-                                                    cx.notify();
-                                                });
-                                            }
-                                        })
-                                        .detach();
-                                    }),
-                                ),
-                            )
-                            .child(
-                                button("btn-out-dir", "Output Folder", 0x262b38, 0xe8eaed)
-                                    .on_click(cx.listener(|_this, _, _, cx| {
-                                        let rx = cx.prompt_for_paths(PathPromptOptions {
-                                            files: false,
-                                            directories: true,
-                                            multiple: false,
-                                            prompt: Some("Choose output folder".into()),
-                                        });
-                                        cx.spawn(async move |this, cx| {
-                                            if let Ok(Ok(Some(paths))) = rx.await
-                                                && let Some(dir) = paths.into_iter().next()
-                                            {
-                                                let _ = this.update(cx, |view, cx| {
-                                                    view.output_dir = Some(dir);
-                                                    view.save_settings();
-                                                    cx.notify();
-                                                });
-                                            }
-                                        })
-                                        .detach();
-                                    })),
-                            )
-                            .child(button("btn-clear", "Clear", 0x262b38, 0x9ca3af).on_click(
-                                cx.listener(|this, _, _, cx| {
-                                    if !this.is_running {
-                                        this.entries.clear();
-                                        this.open_format_menu_for = None;
-                                        this.progress_done = 0;
-                                        this.progress_total = 0;
-                                        this.status_message =
-                                            "Cleared. Drop files or click Add Files.".into();
-                                        cx.notify();
-                                    }
-                                }),
-                            )),
-                    ),
-            )
-            // Main tab body
-            .child(body)
-            // Footer
-            .child(
-                div()
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .px_5()
-                    .py_3()
-                    .border_t_1()
-                    .border_color(rgb(0x262a34))
-                    .bg(rgb(0x161922))
-                    .child(
-                        div()
-                            .w_full()
-                            .h(px(4.0))
-                            .rounded_sm()
-                            .bg(rgb(0x262b38))
-                            .child(
-                                div()
-                                    .h_full()
-                                    .rounded_sm()
-                                    .bg(rgb(0x10b981))
-                                    .w(gpui::relative(progress_pct)),
-                            ),
-                    )
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .justify_between()
+                            // Navigation
                             .child(
                                 div()
                                     .flex()
                                     .flex_col()
-                                    .gap_0p5()
+                                    .gap_1()
                                     .child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(rgb(0xd1d5db))
-                                            .child(self.status_message.clone()),
+                                        nav_item(
+                                            "nav-ws",
+                                            "Workspace",
+                                            icons::FILES,
+                                            self.page == ActivePage::Workspace,
+                                            (queue_count > 0).then(|| queue_count.to_string()),
+                                        )
+                                        .on_click(
+                                            cx.listener(|this, _, _, cx| {
+                                                this.page = ActivePage::Workspace;
+                                                cx.notify();
+                                            }),
+                                        ),
                                     )
                                     .child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(rgb(0x6b7280))
-                                            .child(format!("Output: {output_label}")),
+                                        nav_item(
+                                            "nav-eng",
+                                            "Engines",
+                                            icons::CPU,
+                                            self.page == ActivePage::Engines,
+                                            Some(active_engines.to_string()),
+                                        )
+                                        .on_click(
+                                            cx.listener(|this, _, _, cx| {
+                                                this.page = ActivePage::Engines;
+                                                cx.notify();
+                                            }),
+                                        ),
+                                    )
+                                    .child(
+                                        nav_item(
+                                            "nav-hist",
+                                            "History",
+                                            icons::CLOCK,
+                                            self.page == ActivePage::History,
+                                            (hist_count > 0).then(|| hist_count.to_string()),
+                                        )
+                                        .on_click(
+                                            cx.listener(|this, _, _, cx| {
+                                                this.page = ActivePage::History;
+                                                this.confirm_clear_history = false;
+                                                cx.notify();
+                                            }),
+                                        ),
+                                    )
+                                    .child(
+                                        nav_item(
+                                            "nav-set",
+                                            "Settings",
+                                            icons::SLIDERS,
+                                            self.page == ActivePage::Settings,
+                                            None,
+                                        )
+                                        .on_click(
+                                            cx.listener(|this, _, _, cx| {
+                                                this.page = ActivePage::Settings;
+                                                cx.notify();
+                                            }),
+                                        ),
                                     ),
-                            )
+                            ),
+                    )
+                    // Sidebar bottom local-first indicator
+                    .child(
+                        div()
+                            .p_2p5()
+                            .flex()
+                            .flex_col()
+                            .gap_1()
+                            .rounded(metrics::RADIUS_MD)
+                            .bg(colors::bg_surface())
+                            .border_1()
+                            .border_color(colors::border_subtle())
                             .child(
                                 div()
                                     .flex()
                                     .flex_row()
-                                    .gap_2()
-                                    .children(if self.is_running {
-                                        vec![
-                                            button("btn-cancel", "Cancel", 0xb91c1c, 0xffffff)
-                                                .on_click(cx.listener(|this, _, _, cx| {
-                                                    this.request_cancel(cx);
-                                                }))
-                                                .into_any_element(),
-                                        ]
-                                    } else {
-                                        vec![
-                                            button(
-                                                "btn-convert",
-                                                format!("Convert ({selected_count})"),
-                                                0x10b981,
-                                                0x062016,
+                                    .items_center()
+                                    .gap_1p5()
+                                    .child(
+                                        div().size(px(6.0)).rounded(px(3.0)).bg(colors::success()),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(colors::text_primary())
+                                            .child("Offline & Private"),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(colors::text_muted())
+                                    .child(format!("{active_engines} engines active")),
+                            ),
+                    ),
+            )
+            // Main Content Column
+            .child(
+                div()
+                    .flex()
+                    .flex_col()
+                    .flex_1()
+                    .h_full()
+                    .overflow_hidden()
+                    // Optional Toast overlay strip
+                    .children(self.toast.as_ref().map(|t| {
+                        div()
+                            .px_5()
+                            .pt_3()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_2()
+                            .child(div().flex_1().child(toast_banner(t)))
+                            .child(
+                                icon_btn("toast-dismiss", icons::X_CLOSE).on_click(cx.listener(
+                                    |this, _, _, cx| {
+                                        this.toast = None;
+                                        cx.notify();
+                                    },
+                                )),
+                            )
+                    }))
+                    // Active page
+                    .child(content)
+                    // Persistent Execution Dock Footer
+                    .child(
+                        div()
+                            .flex()
+                            .flex_col()
+                            .bg(colors::bg_sidebar())
+                            .border_t_1()
+                            .border_color(colors::border_subtle())
+                            // Top hairline progress bar
+                            .child(div().w_full().h(px(3.0)).bg(colors::bg_control()).children(
+                                (self.is_running || self.progress_done > 0).then(|| {
+                                    div().h_full().w(gpui::relative(progress_pct)).bg(
+                                        if self.is_running {
+                                            colors::accent()
+                                        } else {
+                                            colors::success()
+                                        },
+                                    )
+                                }),
+                            ))
+                            .child(
+                                div()
+                                    .px_5()
+                                    .py_2p5()
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .justify_between()
+                                    .gap_4()
+                                    // Status & output folder chip
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .flex_row()
+                                            .items_center()
+                                            .gap_3()
+                                            .flex_1()
+                                            .overflow_hidden()
+                                            .child(
+                                                div()
+                                                    .id("footer-out-chip")
+                                                    .h(px(26.0))
+                                                    .px_2()
+                                                    .flex()
+                                                    .flex_row()
+                                                    .items_center()
+                                                    .gap_1p5()
+                                                    .rounded(metrics::RADIUS_SM)
+                                                    .bg(colors::bg_surface())
+                                                    .border_1()
+                                                    .border_color(colors::border_subtle())
+                                                    .cursor_pointer()
+                                                    .hover(|s| {
+                                                        s.border_color(colors::border_strong())
+                                                    })
+                                                    .on_click(cx.listener(|this, _, _, cx| {
+                                                        this.prompt_output_folder(cx);
+                                                    }))
+                                                    .child(icons::icon(
+                                                        icons::FOLDER,
+                                                        metrics::ICON_XS,
+                                                        colors::text_secondary(),
+                                                    ))
+                                                    .child(
+                                                        div()
+                                                            .text_xs()
+                                                            .text_color(colors::text_secondary())
+                                                            .truncate()
+                                                            .child(output_label),
+                                                    ),
                                             )
+                                            .child(
+                                                div()
+                                                    .text_xs()
+                                                    .text_color(colors::text_muted())
+                                                    .truncate()
+                                                    .child(self.status_message.clone()),
+                                            ),
+                                    )
+                                    // Primary CTA / Cancel
+                                    .child(if self.is_running {
+                                        danger_btn("dock-cancel", "Cancel", Some(icons::X_CLOSE))
                                             .on_click(cx.listener(|this, _, _, cx| {
-                                                this.start_conversion(cx);
+                                                this.request_cancel(cx);
                                             }))
-                                            .into_any_element(),
-                                        ]
+                                            .into_any_element()
+                                    } else {
+                                        primary_btn(
+                                            "dock-convert",
+                                            if selected_count > 0 {
+                                                format!("Convert ({selected_count})")
+                                            } else {
+                                                "Convert".to_string()
+                                            },
+                                            Some(icons::PLAY),
+                                        )
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.start_conversion(cx);
+                                        }))
+                                        .into_any_element()
                                     }),
                             ),
                     ),
@@ -1766,26 +1286,27 @@ impl Render for AnyvertWorkspace {
     }
 }
 
-fn button(
-    id: impl Into<gpui::ElementId>,
-    label: impl Into<SharedString>,
-    bg_hex: u32,
-    fg_hex: u32,
-) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id(id)
-        .px_3()
-        .py_1()
-        .rounded_md()
-        .bg(rgb(bg_hex))
-        .text_xs()
-        .text_color(rgb(fg_hex))
-        .cursor_pointer()
-        .child(label.into())
+fn collect_folder_files(dir: &Path, out: &mut Vec<PathBuf>, limit: usize) {
+    if out.len() >= limit {
+        return;
+    }
+    let Ok(entries) = std::fs::read_dir(dir) else {
+        return;
+    };
+    for entry in entries.flatten() {
+        if out.len() >= limit {
+            break;
+        }
+        let path = entry.path();
+        if path.is_file() {
+            out.push(path);
+        } else if path.is_dir() {
+            collect_folder_files(&path, out, limit);
+        }
+    }
 }
 
 fn main() {
-    // Coalesce multi-file Explorer launches into the already-running instance via named pipe.
     let cli_paths: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
     if !cli_paths.is_empty() && try_forward_to_running_instance(&cli_paths) {
         return;
@@ -1795,18 +1316,22 @@ fn main() {
     start_ipc_server(ipc_tx);
 
     gpui_platform::application().run(move |cx: &mut App| {
-        let bounds = Bounds::centered(None, size(px(1080.0), px(680.0)), cx);
-        let ipc_rx = ipc_rx;
+        let bounds = Bounds::centered(None, size(px(1120.0), px(720.0)), cx);
         cx.open_window(
             WindowOptions {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
+                window_min_size: Some(size(px(860.0), px(560.0))),
+                titlebar: Some(TitlebarOptions {
+                    title: Some("Anyvert".into()),
+                    ..Default::default()
+                }),
                 ..Default::default()
             },
             |_, cx| {
                 cx.new(|cx| {
-                    let ws = AnyvertWorkspace::new(ipc_rx);
-                    ws.start_ipc_polling(cx);
-                    ws
+                    let app = AnyvertApp::new(ipc_rx);
+                    app.start_ipc_polling(cx);
+                    app
                 })
             },
         )
