@@ -2,6 +2,35 @@
 
 All notable changes to Anyvert will be documented in this file.
 
+## [0.4.0] - 2026-12-29 (Phases 1–3, RAR Read, Icon, License & Per-File Settings)
+
+### Added
+- **Independent Per-File Conversion Settings (`anyvert-core`, `anyvert-app`, `anyvert-ui`)**: Added `BatchDefaults`, `ConversionConfig`, `SessionQueueItem`, and per-file overrides (`quality`, `width`, `rotate_deg`, `flip_horizontal`, `flip_vertical`, `audio_bit_depth`, `sheet_index`, `subtitle_shift_ms`, `compression_level`, `pdf_landscape`, `strip_metadata`, `collision`). Clicking a queue card focuses it independently of batch checkboxes; customized rows show a `Custom` pill; `File Settings` displays only format-relevant controls plus `Reset file`, `Apply to N similar`, and `Reset all`. Per-file overrides persist in `%LOCALAPPDATA%\Anyvert\session.json` and `HistoryRecord::options_summary`.
+- **RAR4/RAR5 & CBR Read Support (`unrar 0.5.8`)**: Statically compiled UnRAR integration (linked via Windows `advapi32.lib`, zero external executables) supporting `RAR` extract/list/verify/repack to `ZIP`, `7Z`, `TAR`, `TAR.GZ`, `TAR.XZ`, and `CBR → PDF`. Honestly marked `can_read: true, can_write: false`.
+- **Custom Windows Application Icon & Version Info**: Added multi-resolution `assets/anyvert.ico` (`256/128/64/48/32/16` px rendered from `assets/anyvert.svg` via AnyVert itself) embedded into `anyvert-ui.exe` with `VERSIONINFO` (`0.4.0.0`).
+- **License**: Added `LICENSE` and switched all 7 workspace crates to `PolyForm-Noncommercial-1.0.0`.
+- **Directed-Edge Compatibility Engine (`anyvert-core` + `anyvert-registry`)**: Explicit `ConversionEdgeDescriptor` graph with `OperationSemantic`, `ConversionFidelity`, and `FormatCapabilities`. Generates `docs/FORMAT_COMPATIBILITY.md` and `docs/format_matrix.json` (**78 formats, 488 directed edges, 9 engines**).
+- **Automated Contract & Parallel Tests**: Added tests verifying every declared conversion edge resolves cleanly and parallel batches respect independent per-file options.
+- **Image & Vector Upgrades (`rust-image` + `rust-vector-pdf`)**: Added `DDS` (read), `Farbfeld` (R/W), `SVGZ`, true vector-preserving `SVG/SVGZ → PDF` (`usvg`), animated `GIF → GIF` frame preservation, rotate/flip/background-flatten options, and `inspect_image_metadata`.
+- **Archive & Stream Upgrades (`rust-archive`)**: Added `TAR.XZ`, single-stream `GZIP`/`XZ`/`LZMA`/`Brotli` (`lzma-rust2`, `brotli`), `CBT → PDF`, `Images → CBZ`, archive compression-level overrides (`ZIP`/`GZIP`/`TAR.GZ`), `list_archive_entries`, `verify_archive_integrity`, and `quick-xml` entity-aware container text extraction.
+- **Audio Upgrades (`rust-audio`)**: Added `M4A`, `AIFF`, `MKV`/`WebM` audio track decoding, 24-bit WAV output, and `inspect_audio`.
+- **Data, Spreadsheet, Markup & Subtitle Upgrades (`rust-data-markup`)**: RFC 4180 multiline CSV/TSV parser; `YAML`, `XML`, `JSON5`, `INI` interop; `HTML → MD/TXT`; legacy `XLS` OLE2 detection + multi-sheet export (`list_spreadsheet_sheets`); `SBV`, `LRC`, `ASS`, `SSA` subtitle interop with timestamp shift & FPS scaling; `encoding_rs` transcoding.
+- **PDF & Office Writer Upgrades (`rust-office-writer` + `pdf_engine`)**: `Markdown/TXT → PDF` (A4 Portrait/Landscape Helvetica PDF 1.4), `rotate_pdf_pages`, `extract_pdf_text`, and `/Info` metadata inspection.
+- **E-book & RTF Engine (`rust-ebook-doc`)**: `FB2 → TXT/MD/HTML/EPUB`, `MD/TXT/HTML → EPUB 3`, `RTF → TXT`, and `inspect_epub` with DRM detection.
+- **3D Mesh, GIS & Font Tools (`rust-mesh3d` + `rust-gis`)**: `STL` (ASCII/binary) ↔ `OBJ` ↔ `OFF` + `inspect_mesh`; `GeoJSON` ↔ `GPX` ↔ `KML` ↔ `KMZ` (WGS84) + `inspect_gis`; `TTF`/`OTF`/`TTC` metadata inspection via `ttf-parser`.
+- **Full CLI Parity**: Added `matrix`, `inspect-deep`, `pdf-inspect`, `pdf-merge`, `pdf-split`, `pdf-rotate`, `pdf-strip-meta`, `pdf-extract-images`, `pdf-extract-text`, `office-extract-media`, `archive-list`, `archive-verify`, `cbz-create`, `chunk-split`, `chunk-join`, and transform/audio/sheet/subtitle flags on `convert`.
+- **Architecture & Coverage Docs**: Added `docs/CONVERSION_COVERAGE.md`, `docs/CONVERSION_ARCHITECTURE.md`, `docs/FORMAT_COMPATIBILITY.md`, and `docs/format_matrix.json`.
+
+### Fixed
+- Fixed Windows `CBZ`/`CBT → PDF` `Access is denied` staging collision (`NamedTempFile` overwrite).
+- Fixed UTF-8 BOM handling in `GeoJSON`, `GPX`, `KML`, and `FB2` parsers (PowerShell 5.1 / Notepad exports).
+- Fixed 10 previously failing over-declared registry pairs (`TOML → {TOML, JSONL, CSV, TSV}`, `JSONL → {JSONL, TOML}`, and archive self-repack pairs).
+- Fixed `Base64 → Base64` so it validates and normalizes instead of decoding.
+- Fixed `.m4a` extension mapping and legacy `.xls` OLE2 CFBF magic-byte detection.
+- Fixed `strip_image_metadata` to inspect magic bytes instead of trusting file extensions.
+- Fixed `extract_container_media` to resolve duplicate media filenames without overwriting.
+- Fixed non-ASCII em-dash rendering in Windows `VERSIONINFO` `FileDescription`.
+
 ## [0.3.0] - 2026-12-28 (100% Self-Contained Native Engines)
 
 ### Added

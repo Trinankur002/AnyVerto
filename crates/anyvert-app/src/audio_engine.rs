@@ -1,11 +1,13 @@
 use anyvert_core::{
-    AnyvertError, CapabilityArity, ConversionJob, ConversionWarning, EngineCapability,
-    EngineDescriptor, FileFormat, Operation, Result, to_extended_length_path,
+    AnyvertError, CapabilityArity, ConversionEdgeDescriptor, ConversionFidelity, ConversionJob,
+    ConversionWarning, EngineCapability, EngineDescriptor, FileFormat, Operation,
+    OperationSemantic, Result, to_extended_length_path,
 };
 use anyvert_registry::ConversionEngine;
 use flacenc::bitsink::ByteSink;
 use flacenc::component::BitRepr;
 use flacenc::error::Verify;
+use serde::{Deserialize, Serialize};
 use std::fs::File;
 use std::path::Path;
 use symphonia::core::audio::{Audio, GenericAudioBufferRef};
@@ -15,11 +17,19 @@ use symphonia::core::formats::FormatOptions;
 use symphonia::core::formats::probe::Hint;
 use symphonia::core::io::MediaSourceStream;
 use symphonia::core::meta::MetadataOptions;
-use symphonia::core::units::TimeBase;
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct AudioInfo {
+    pub codec: String,
+    pub sample_rate: u32,
+    pub channels: usize,
+    pub duration_secs: Option<f64>,
+    pub tags: Vec<(String, String)>,
+}
 
 /// Pure-Rust native audio engine:
-/// Decodes MP3, WAV, FLAC, OGG, and MP4/M4A audio via `symphonia 0.6.1`,
-/// encodes WAV via `hound` and lossless FLAC via `flacenc`.
+/// Decodes MP3, WAV, FLAC, OGG, M4A, AIFF, and MP4/MKV/WebM audio tracks via `symphonia 0.6.1`,
+/// encodes 16/24-bit WAV via `hound` and lossless FLAC via `flacenc`.
 pub struct NativeAudioEngine;
 
 impl NativeAudioEngine {
@@ -41,9 +51,52 @@ impl ConversionEngine for NativeAudioEngine {
             FileFormat::Wav,
             FileFormat::Flac,
             FileFormat::Ogg,
+            FileFormat::M4a,
+            FileFormat::Aiff,
             FileFormat::Mp4,
+            FileFormat::Mkv,
+            FileFormat::Webm,
         ];
         let outputs = vec![FileFormat::Wav, FileFormat::Flac];
+        let mut edges = Vec::new();
+        for &src in &inputs {
+            let is_video = matches!(src, FileFormat::Mp4 | FileFormat::Mkv | FileFormat::Webm);
+            for &dst in &outputs {
+                let lossless_in =
+                    matches!(src, FileFormat::Wav | FileFormat::Flac | FileFormat::Aiff);
+                edges.push(ConversionEdgeDescriptor {
+                    source: src,
+                    target: dst,
+                    semantic: OperationSemantic::Transcode,
+                    fidelity: if lossless_in {
+                        ConversionFidelity::Lossless
+                    } else {
+                        ConversionFidelity::WithLimitations
+                    },
+                    notes: Some(if is_video {
+                        "Extracts and decodes primary audio stream".to_string()
+                    } else if dst == FileFormat::Wav {
+                        "Exports 16-bit or 24-bit PCM WAV".to_string()
+                    } else {
+                        "Exports lossless 16-bit FLAC".to_string()
+                    }),
+                });
+            }
+        }
+        let extract_inputs = vec![FileFormat::Mp4, FileFormat::Mkv, FileFormat::Webm];
+        let extract_edges = extract_inputs
+            .iter()
+            .flat_map(|&src| {
+                outputs.iter().map(move |&dst| ConversionEdgeDescriptor {
+                    source: src,
+                    target: dst,
+                    semantic: OperationSemantic::Transcode,
+                    fidelity: ConversionFidelity::WithLimitations,
+                    notes: Some("Extracts primary audio track".to_string()),
+                })
+            })
+            .collect();
+
         EngineDescriptor {
             id: "rust-audio".to_string(),
             name: "Native Audio Engine (symphonia + hound + flacenc)".to_string(),
@@ -59,26 +112,28 @@ impl ConversionEngine for NativeAudioEngine {
                     operation: Operation::Convert,
                     input_formats: inputs,
                     output_formats: outputs.clone(),
+                    edges,
                     arity: CapabilityArity::Batch,
                     supports_resize: false,
                     supports_quality: false,
                     limitations: vec![
-                        "Exports uncompressed PCM WAV or lossless FLAC in pure Rust.".to_string(),
-                        "MP4 inputs extract and decode the default audio track.".to_string(),
+                        "Exports uncompressed PCM WAV (16/24-bit) or lossless FLAC in pure Rust.".to_string(),
+                        "MP4/MKV/WebM inputs extract and decode the default audio track.".to_string(),
                     ],
                 },
                 EngineCapability {
                     operation: Operation::Extract,
-                    input_formats: vec![FileFormat::Mp4],
+                    input_formats: extract_inputs,
                     output_formats: outputs,
+                    edges: extract_edges,
                     arity: CapabilityArity::Single,
                     supports_resize: false,
                     supports_quality: false,
-                    limitations: vec!["Extracts primary audio stream from MP4 container.".to_string()],
+                    limitations: vec!["Extracts primary audio stream from video containers.".to_string()],
                 },
             ],
             limitations: vec![
-                "100% pure Rust — zero external applications required. Lossy MP3/AAC encoding is not yet included."
+                "100% pure Rust — zero external applications required. Lossy MP3/AAC/Opus encoding is planned."
                     .to_string(),
             ],
         }
@@ -89,6 +144,7 @@ impl ConversionEngine for NativeAudioEngine {
         job: &ConversionJob,
         staging_path: &Path,
     ) -> Result<Vec<ConversionWarning>> {
+        let bit_depth = job.options.audio_bit_depth.unwrap_or(16);
         let (samples, channels, sample_rate) = decode_audio_to_i16(&job.source_path)?;
         if samples.is_empty() {
             return Err(AnyvertError::EmptyOutput {
@@ -96,9 +152,24 @@ impl ConversionEngine for NativeAudioEngine {
             });
         }
 
+        let mut warnings = Vec::new();
         match job.target_format {
-            FileFormat::Wav => write_wav(&samples, channels, sample_rate, staging_path)?,
-            FileFormat::Flac => write_flac(&samples, channels, sample_rate, staging_path)?,
+            FileFormat::Wav => {
+                if bit_depth == 24 {
+                    write_wav_24(&samples, channels, sample_rate, staging_path)?;
+                } else {
+                    write_wav(&samples, channels, sample_rate, staging_path)?;
+                }
+            }
+            FileFormat::Flac => {
+                if bit_depth == 24 {
+                    warnings.push(ConversionWarning::info(
+                        "flac_16bit_only",
+                        "Built-in FLAC writer exports 16-bit samples.",
+                    ));
+                }
+                write_flac(&samples, channels, sample_rate, staging_path)?;
+            }
             other => {
                 return Err(AnyvertError::UnsupportedConversion {
                     from: job.source_format.display_name().to_string(),
@@ -107,8 +178,74 @@ impl ConversionEngine for NativeAudioEngine {
                 });
             }
         }
-        Ok(Vec::new())
+        Ok(warnings)
     }
+}
+
+/// Inspects container/codec parameters and metadata tags without decoding the entire stream.
+pub fn inspect_audio(path: &Path) -> Result<AudioInfo> {
+    let ext_path = to_extended_length_path(path);
+    let file = File::open(&ext_path).map_err(|e| AnyvertError::io(path, e))?;
+    let mss = MediaSourceStream::new(Box::new(file), Default::default());
+
+    let mut hint = Hint::new();
+    if let Some(ext) = path.extension().and_then(|e| e.to_str()) {
+        hint.with_extension(ext);
+    }
+
+    let mut format = symphonia::default::get_probe()
+        .probe(
+            &hint,
+            mss,
+            FormatOptions::default(),
+            MetadataOptions::default(),
+        )
+        .map_err(|e| AnyvertError::ImageError {
+            path: path.to_path_buf(),
+            message: format!("failed to probe audio container: {e}"),
+        })?;
+
+    let mut tags = Vec::new();
+    if let Some(meta) = format.metadata().current() {
+        for tag in &meta.media.tags {
+            tags.push((tag.raw.key.clone(), format!("{}", tag.raw.value)));
+        }
+    }
+
+    let track = format
+        .default_track(symphonia::core::formats::TrackType::Audio)
+        .ok_or_else(|| AnyvertError::ImageError {
+            path: path.to_path_buf(),
+            message: "no audio track found in file".to_string(),
+        })?;
+
+    let audio_params = track
+        .codec_params
+        .as_ref()
+        .and_then(|p| p.audio())
+        .ok_or_else(|| AnyvertError::ImageError {
+            path: path.to_path_buf(),
+            message: "track has no audio codec parameters".to_string(),
+        })?;
+
+    let sample_rate = audio_params.sample_rate.unwrap_or(0);
+    let channels = audio_params
+        .channels
+        .as_ref()
+        .map(|c| c.count())
+        .unwrap_or(1);
+    let duration_secs = match (track.num_frames, sample_rate) {
+        (Some(frames), sr) if sr > 0 => Some(frames as f64 / sr as f64),
+        _ => None,
+    };
+
+    Ok(AudioInfo {
+        codec: format!("{:?}", audio_params.codec),
+        sample_rate,
+        channels,
+        duration_secs,
+        tags,
+    })
 }
 
 /// Decodes the first audio track of `path` into interleaved `i16` PCM samples.
@@ -166,7 +303,6 @@ pub fn decode_audio_to_i16(path: &Path) -> Result<(Vec<i16>, usize, u32)> {
         .unwrap_or(1)
         .max(1);
     let mut sample_rate = audio_params.sample_rate.unwrap_or(44_100);
-    let _tb: Option<TimeBase> = track.time_base;
 
     loop {
         let packet = match format.next_packet() {
@@ -255,7 +391,12 @@ fn append_generic_as_i16(buf: GenericAudioBufferRef<'_>, out: &mut Vec<i16>) {
     }
 }
 
-fn write_wav(samples: &[i16], channels: usize, sample_rate: u32, path: &Path) -> Result<()> {
+pub(crate) fn write_wav(
+    samples: &[i16],
+    channels: usize,
+    sample_rate: u32,
+    path: &Path,
+) -> Result<()> {
     let spec = hound::WavSpec {
         channels: channels as u16,
         sample_rate,
@@ -270,6 +411,33 @@ fn write_wav(samples: &[i16], channels: usize, sample_rate: u32, path: &Path) ->
     for &s in samples {
         writer
             .write_sample(s)
+            .map_err(|e| AnyvertError::ImageError {
+                path: path.to_path_buf(),
+                message: e.to_string(),
+            })?;
+    }
+    writer.finalize().map_err(|e| AnyvertError::ImageError {
+        path: path.to_path_buf(),
+        message: e.to_string(),
+    })?;
+    Ok(())
+}
+
+fn write_wav_24(samples: &[i16], channels: usize, sample_rate: u32, path: &Path) -> Result<()> {
+    let spec = hound::WavSpec {
+        channels: channels as u16,
+        sample_rate,
+        bits_per_sample: 24,
+        sample_format: hound::SampleFormat::Int,
+    };
+    let mut writer =
+        hound::WavWriter::create(path, spec).map_err(|e| AnyvertError::ImageError {
+            path: path.to_path_buf(),
+            message: format!("failed to create 24-bit WAV: {e}"),
+        })?;
+    for &s in samples {
+        writer
+            .write_sample((s as i32) << 8)
             .map_err(|e| AnyvertError::ImageError {
                 path: path.to_path_buf(),
                 message: e.to_string(),
@@ -297,8 +465,6 @@ fn write_flac(samples: &[i16], channels: usize, sample_rate: u32, path: &Path) -
             path: path.to_path_buf(),
             message: format!("FLAC encode failed: {e:?}"),
         })?;
-    // Match reference libflac behavior: fixed-blocksize streams declare equal
-    // min/max block sizes in STREAMINFO (the trailing frame is allowed to be shorter).
     flac_stream
         .stream_info_mut()
         .set_block_sizes(config.block_size, config.block_size)
@@ -322,9 +488,10 @@ mod tests {
     use super::*;
 
     #[test]
-    fn decodes_wav_and_encodes_lossless_flac_round_trip() {
+    fn decodes_wav_inspects_and_encodes_lossless_flac_round_trip() {
         let dir = tempfile::tempdir().unwrap();
         let wav = dir.path().join("tone.wav");
+        let wav24 = dir.path().join("tone24.wav");
         let flac = dir.path().join("tone.flac");
 
         let samples: Vec<i16> = (0..4410)
@@ -332,10 +499,17 @@ mod tests {
             .collect();
         write_wav(&samples, 1, 44_100, &wav).unwrap();
 
+        let info = inspect_audio(&wav).unwrap();
+        assert_eq!(info.sample_rate, 44_100);
+        assert_eq!(info.channels, 1);
+
         let (dec, ch, rate) = decode_audio_to_i16(&wav).unwrap();
         assert_eq!(ch, 1);
         assert_eq!(rate, 44_100);
         assert_eq!(dec.len(), samples.len());
+
+        write_wav_24(&dec, ch, rate, &wav24).unwrap();
+        assert!(wav24.exists());
 
         write_flac(&dec, ch, rate, &flac).unwrap();
         let raw = std::fs::read(&flac).unwrap();

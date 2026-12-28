@@ -8,6 +8,7 @@ use gpui::{Context, FontWeight, IntoElement, div, prelude::*, px};
 
 pub fn render_engines_view(app: &AnyvertApp, _cx: &mut Context<AnyvertApp>) -> impl IntoElement {
     let descriptors = app.service.engine_descriptors();
+    let matrix = app.service.registry().compatibility_matrix();
     let count = descriptors.len();
 
     div()
@@ -43,7 +44,8 @@ pub fn render_engines_view(app: &AnyvertApp, _cx: &mut Context<AnyvertApp>) -> i
                         .text_xs()
                         .text_color(colors::text_secondary())
                         .child(format!(
-                            "{count} self-contained pure-Rust engine(s) · zero external applications required"
+                            "{count} self-contained pure-Rust engines · {} formats · {} directed conversion paths · zero external apps",
+                            matrix.total_formats, matrix.total_convert_edges
                         )),
                 ),
         )
@@ -242,11 +244,11 @@ pub fn render_engines_view(app: &AnyvertApp, _cx: &mut Context<AnyvertApp>) -> i
 
 fn engine_icon(id: &str) -> &'static [u8] {
     match id {
-        "rust-image" => icons::IMAGE,
+        "rust-image" | "rust-vector-pdf" => icons::IMAGE,
         "rust-audio" => icons::MUSIC,
         "rust-archive" => icons::ARCHIVE,
-        "rust-office-writer" => icons::FILES,
-        "rust-data-markup" => icons::DATABASE,
+        "rust-office-writer" | "rust-ebook-doc" => icons::FILES,
+        "rust-data-markup" | "rust-mesh3d" | "rust-gis" => icons::DATABASE,
         _ => icons::CPU,
     }
 }

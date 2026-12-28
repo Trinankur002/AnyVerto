@@ -1,14 +1,19 @@
 use anyvert_core::{AnyvertError, AtomicStage, Result, to_extended_length_path};
 use lopdf::{Document, Object, ObjectId};
+use serde::{Deserialize, Serialize};
 use std::collections::BTreeMap;
 use std::fs;
 use std::path::{Path, PathBuf};
 
-#[derive(Debug, Clone)]
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PdfInfo {
     pub page_count: usize,
     pub is_encrypted: bool,
     pub version: String,
+    pub title: Option<String>,
+    pub author: Option<String>,
+    pub subject: Option<String>,
+    pub creator: Option<String>,
 }
 
 pub fn inspect_pdf(path: &Path) -> Result<PdfInfo> {
@@ -17,11 +22,79 @@ pub fn inspect_pdf(path: &Path) -> Result<PdfInfo> {
             path: path.to_path_buf(),
             message: format!("failed to read PDF: {e}"),
         })?;
+    let info_val = |key: &[u8]| -> Option<String> {
+        let info_id = doc.trailer.get(b"Info").ok()?.as_reference().ok()?;
+        let dict = doc.get_object(info_id).ok()?.as_dict().ok()?;
+        let obj = dict.get(key).ok()?;
+        match obj {
+            Object::String(bytes, _) => Some(String::from_utf8_lossy(bytes).into_owned()),
+            _ => None,
+        }
+    };
+    let version = doc.version.clone();
     Ok(PdfInfo {
         page_count: doc.get_pages().len(),
         is_encrypted: doc.is_encrypted(),
-        version: doc.version,
+        version,
+        title: info_val(b"Title"),
+        author: info_val(b"Author"),
+        subject: info_val(b"Subject"),
+        creator: info_val(b"Creator"),
     })
+}
+
+/// Rotates all pages of a PDF clockwise by `degrees` (must be a multiple of 90).
+pub fn rotate_pdf_pages(
+    source: &Path,
+    destination: &Path,
+    degrees: i64,
+    allow_overwrite: bool,
+) -> Result<u64> {
+    let step = degrees.rem_euclid(360);
+    if step % 90 != 0 {
+        return Err(AnyvertError::InvalidOption {
+            name: "degrees".to_string(),
+            reason: format!("rotation must be a multiple of 90 (got {degrees})"),
+        });
+    }
+    let mut doc =
+        Document::load(to_extended_length_path(source)).map_err(|e| AnyvertError::ImageError {
+            path: source.to_path_buf(),
+            message: format!("failed to load PDF: {e}"),
+        })?;
+    let page_ids: Vec<ObjectId> = doc.get_pages().into_values().collect();
+    for id in page_ids {
+        if let Ok(Object::Dictionary(dict)) = doc.get_object_mut(id) {
+            let current = dict
+                .get(b"Rotate")
+                .ok()
+                .and_then(|o| o.as_i64().ok())
+                .unwrap_or(0);
+            dict.set("Rotate", (current + step).rem_euclid(360));
+        }
+    }
+    let stage = AtomicStage::create(destination)?;
+    doc.save(stage.temp_path())
+        .map_err(|e| AnyvertError::ImageError {
+            path: destination.to_path_buf(),
+            message: format!("failed to save rotated PDF: {e}"),
+        })?;
+    stage.commit(allow_overwrite)
+}
+
+/// Best-effort plain text extraction from a PDF via `lopdf`.
+pub fn extract_pdf_text(source: &Path) -> Result<String> {
+    let doc =
+        Document::load(to_extended_length_path(source)).map_err(|e| AnyvertError::ImageError {
+            path: source.to_path_buf(),
+            message: format!("failed to load PDF: {e}"),
+        })?;
+    let page_nums: Vec<u32> = doc.get_pages().keys().copied().collect();
+    doc.extract_text(&page_nums)
+        .map_err(|e| AnyvertError::ImageError {
+            path: source.to_path_buf(),
+            message: format!("failed to extract PDF text: {e}"),
+        })
 }
 
 /// Merges multiple PDFs into a single PDF atomically using pure-Rust `lopdf`.

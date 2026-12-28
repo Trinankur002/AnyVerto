@@ -2,15 +2,17 @@
 name = "anyvert-app"
 version = "0.1.0"
 edition = "2024"
-license = "MIT OR Apache-2.0"
+license = "PolyForm-Noncommercial-1.0.0"
 
 [dependencies]
 anyvert-core = { path = "../anyvert-core" }
 anyvert-detect = { path = "../anyvert-detect" }
 anyvert-registry = { path = "../anyvert-registry" }
 base64 = { workspace = true }
+brotli = { workspace = true }
 calamine = { workspace = true }
 docx-rs = { workspace = true }
+encoding_rs = { workspace = true }
 flacenc = { workspace = true }
 flate2 = { workspace = true }
 hound = { workspace = true }
@@ -18,9 +20,12 @@ image = { workspace = true }
 jiff = { workspace = true }
 little_exif = { workspace = true }
 lopdf = { workspace = true }
+lzma-rust2 = { workspace = true }
 oxipng = { workspace = true }
 pulldown-cmark = { workspace = true }
+quick-xml = { workspace = true }
 resvg = { workspace = true }
+roxmltree = { workspace = true }
 rust_xlsxwriter = { workspace = true }
 serde = { workspace = true }
 serde_json = { workspace = true }
@@ -30,5 +35,7 @@ tar = { workspace = true }
 tempfile = { workspace = true }
 tiny-skia = { workspace = true }
 toml = { workspace = true }
+ttf-parser = { workspace = true }
+unrar = { workspace = true }
 usvg = { workspace = true }
 zip = { workspace = true }

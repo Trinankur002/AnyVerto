@@ -1,6 +1,7 @@
 use anyvert_core::{
-    AnyvertError, CapabilityArity, ConversionJob, ConversionWarning, EngineCapability,
-    EngineDescriptor, FileFormat, Operation, Result, to_extended_length_path,
+    AnyvertError, CapabilityArity, ConversionEdgeDescriptor, ConversionFidelity, ConversionJob,
+    ConversionWarning, EngineCapability, EngineDescriptor, FileFormat, Operation,
+    OperationSemantic, Result, to_extended_length_path,
 };
 use anyvert_registry::ConversionEngine;
 use docx_rs::{Docx, Paragraph, Run};
@@ -8,11 +9,13 @@ use pulldown_cmark::{Event, HeadingLevel, Options as MdOptions, Parser, Tag, Tag
 use rust_xlsxwriter::{Format as XlsxFormat, Workbook};
 use serde_json::Value;
 use std::fs::{self, File};
+use std::io::{BufWriter, Write};
 use std::path::Path;
 
-/// Pure-Rust native Office writer engine:
+/// Pure-Rust native Office & structural PDF writer engine:
 /// - `CSV / TSV / JSON -> XLSX` (via `rust_xlsxwriter`)
 /// - `Markdown / TXT -> DOCX` (via `docx-rs`)
+/// - `Markdown / TXT -> PDF` (built-in structural PDF 1.4 writer)
 ///
 /// Zero LibreOffice or Pandoc required.
 pub struct NativeOfficeWriter;
@@ -31,10 +34,54 @@ impl Default for NativeOfficeWriter {
 
 impl ConversionEngine for NativeOfficeWriter {
     fn descriptor(&self) -> EngineDescriptor {
+        let sheet_inputs = vec![FileFormat::Csv, FileFormat::Tsv, FileFormat::Json];
+        let sheet_edges = sheet_inputs
+            .iter()
+            .map(|&src| ConversionEdgeDescriptor {
+                source: src,
+                target: FileFormat::Xlsx,
+                semantic: OperationSemantic::StructuralConvert,
+                fidelity: ConversionFidelity::Structural,
+                notes: Some("Bold header row, numeric typing, auto-fit columns".to_string()),
+            })
+            .collect();
+
+        let doc_inputs = vec![FileFormat::Markdown, FileFormat::Text];
+        let doc_edges = vec![
+            ConversionEdgeDescriptor {
+                source: FileFormat::Markdown,
+                target: FileFormat::Docx,
+                semantic: OperationSemantic::StructuralConvert,
+                fidelity: ConversionFidelity::Structural,
+                notes: Some("Headings, paragraphs, bullets, bold/italic".to_string()),
+            },
+            ConversionEdgeDescriptor {
+                source: FileFormat::Text,
+                target: FileFormat::Docx,
+                semantic: OperationSemantic::StructuralConvert,
+                fidelity: ConversionFidelity::Structural,
+                notes: Some("Line-by-line DOCX paragraphs".to_string()),
+            },
+            ConversionEdgeDescriptor {
+                source: FileFormat::Markdown,
+                target: FileFormat::Pdf,
+                semantic: OperationSemantic::DocumentRender,
+                fidelity: ConversionFidelity::Structural,
+                notes: Some("Structural PDF 1.4 with Helvetica pagination".to_string()),
+            },
+            ConversionEdgeDescriptor {
+                source: FileFormat::Text,
+                target: FileFormat::Pdf,
+                semantic: OperationSemantic::DocumentRender,
+                fidelity: ConversionFidelity::Structural,
+                notes: Some("Paginated plain-text PDF 1.4".to_string()),
+            },
+        ];
+
         EngineDescriptor {
             id: "rust-office-writer".to_string(),
-            name: "Native Office Writer (rust_xlsxwriter + docx-rs)".to_string(),
-            version: "0.1.0".to_string(),
+            name: "Native Office & PDF Writer (rust_xlsxwriter + docx-rs + PDF 1.4)".to_string(),
+            version: "0.2.0".to_string(),
             license: "MIT OR Apache-2.0".to_string(),
             external_dependencies: Vec::new(),
             supports_batch: true,
@@ -44,8 +91,9 @@ impl ConversionEngine for NativeOfficeWriter {
             capabilities: vec![
                 EngineCapability {
                     operation: Operation::Convert,
-                    input_formats: vec![FileFormat::Csv, FileFormat::Tsv, FileFormat::Json],
+                    input_formats: sheet_inputs,
                     output_formats: vec![FileFormat::Xlsx],
+                    edges: sheet_edges,
                     arity: CapabilityArity::Batch,
                     supports_resize: false,
                     supports_quality: false,
@@ -55,13 +103,14 @@ impl ConversionEngine for NativeOfficeWriter {
                 },
                 EngineCapability {
                     operation: Operation::Convert,
-                    input_formats: vec![FileFormat::Markdown, FileFormat::Text],
-                    output_formats: vec![FileFormat::Docx],
+                    input_formats: doc_inputs,
+                    output_formats: vec![FileFormat::Docx, FileFormat::Pdf],
+                    edges: doc_edges,
                     arity: CapabilityArity::Batch,
                     supports_resize: false,
                     supports_quality: false,
                     limitations: vec![
-                        "Exports clean structural DOCX (headings, paragraphs, bold/italic)."
+                        "Exports clean structural DOCX and paginated Helvetica PDF 1.4."
                             .to_string(),
                     ],
                 },
@@ -98,6 +147,16 @@ impl ConversionEngine for NativeOfficeWriter {
             (FileFormat::Text, FileFormat::Docx) => {
                 write_plain_text_docx(&text, staging_path)?;
             }
+            (FileFormat::Markdown, FileFormat::Pdf) => {
+                write_markdown_pdf_with_orientation(
+                    &text,
+                    staging_path,
+                    job.options.pdf_landscape,
+                )?;
+            }
+            (FileFormat::Text, FileFormat::Pdf) => {
+                write_text_pdf_with_orientation(&text, staging_path, job.options.pdf_landscape)?;
+            }
             (from, to) => {
                 return Err(AnyvertError::UnsupportedConversion {
                     from: from.display_name().to_string(),
@@ -108,6 +167,253 @@ impl ConversionEngine for NativeOfficeWriter {
         }
         Ok(Vec::new())
     }
+}
+
+/// Renders Markdown to a clean, paginated PDF 1.4 document using built-in Type1 Helvetica fonts.
+pub fn write_markdown_pdf(md: &str, dest: &Path) -> Result<()> {
+    write_markdown_pdf_with_orientation(md, dest, false)
+}
+
+/// Renders Markdown to a paginated PDF 1.4 document with portrait or landscape A4 pages.
+pub fn write_markdown_pdf_with_orientation(md: &str, dest: &Path, landscape: bool) -> Result<()> {
+    let mut blocks: Vec<(f32, bool, String)> = Vec::new();
+    let parser = Parser::new_ext(md, MdOptions::ENABLE_STRIKETHROUGH);
+    let mut current = String::new();
+    let mut font_size = 11.0f32;
+    let mut bold = false;
+
+    for event in parser {
+        match event {
+            Event::Start(Tag::Heading { level, .. }) => {
+                current.clear();
+                bold = true;
+                font_size = match level {
+                    HeadingLevel::H1 => 20.0,
+                    HeadingLevel::H2 => 16.0,
+                    HeadingLevel::H3 => 13.5,
+                    _ => 12.0,
+                };
+            }
+            Event::Start(Tag::Paragraph) => {
+                current.clear();
+                bold = false;
+                font_size = 11.0;
+            }
+            Event::Start(Tag::Item) => {
+                current.clear();
+                current.push_str("- ");
+                bold = false;
+                font_size = 11.0;
+            }
+            Event::Text(t) | Event::Code(t) => current.push_str(&t),
+            Event::SoftBreak | Event::HardBreak => current.push(' '),
+            Event::End(TagEnd::Heading(_))
+            | Event::End(TagEnd::Paragraph)
+            | Event::End(TagEnd::Item) => {
+                blocks.push((font_size, bold, std::mem::take(&mut current)));
+                font_size = 11.0;
+                bold = false;
+            }
+            _ => {}
+        }
+    }
+    if !current.is_empty() {
+        blocks.push((font_size, bold, current));
+    }
+    write_pdf_blocks(&blocks, dest, landscape)
+}
+
+/// Renders plain UTF-8 text (ASCII/Latin-1 mapped safely) to a paginated PDF 1.4 document.
+pub fn write_text_pdf(text: &str, dest: &Path) -> Result<()> {
+    write_text_pdf_with_orientation(text, dest, false)
+}
+
+/// Renders plain UTF-8 text to a paginated PDF 1.4 document with portrait or landscape A4 pages.
+pub fn write_text_pdf_with_orientation(text: &str, dest: &Path, landscape: bool) -> Result<()> {
+    let blocks: Vec<(f32, bool, String)> =
+        text.lines().map(|l| (10.5, false, l.to_string())).collect();
+    write_pdf_blocks(&blocks, dest, landscape)
+}
+
+fn write_pdf_blocks(blocks: &[(f32, bool, String)], dest: &Path, landscape: bool) -> Result<()> {
+    let (page_w, page_h) = if landscape {
+        (842.0f32, 595.0f32)
+    } else {
+        (595.0f32, 842.0f32)
+    };
+    const MARGIN: f32 = 54.0;
+    let usable_w: f32 = page_w - MARGIN * 2.0;
+
+    let mut pages: Vec<String> = Vec::new();
+    let mut stream = String::new();
+    let mut y = page_h - MARGIN;
+
+    for (size, bold, text) in blocks {
+        let chars_per_line = ((usable_w / (size * 0.52)) as usize).max(16);
+        let wrapped = wrap_text(text, chars_per_line);
+        let leading = size * 1.38;
+        let font_ref = if *bold { "/F2" } else { "/F1" };
+        for line in wrapped {
+            if y - leading < MARGIN {
+                pages.push(std::mem::take(&mut stream));
+                y = page_h - MARGIN;
+            }
+            let escaped = escape_pdf_text(&line);
+            stream.push_str(&format!(
+                "BT {font_ref} {size:.1} Tf {MARGIN:.1} {y:.1} Td ({escaped}) Tj ET\n"
+            ));
+            y -= leading;
+        }
+        y -= size * 0.45;
+    }
+    if !stream.is_empty() || pages.is_empty() {
+        pages.push(stream);
+    }
+
+    let file = File::create(dest).map_err(|e| AnyvertError::io(dest, e))?;
+    let mut w = BufWriter::new(file);
+    write_text_pdf_doc(&mut w, &pages, page_w, page_h).map_err(|e| AnyvertError::io(dest, e))?;
+    w.flush().map_err(|e| AnyvertError::io(dest, e))?;
+    Ok(())
+}
+
+fn wrap_text(text: &str, max_chars: usize) -> Vec<String> {
+    if text.is_empty() {
+        return vec![String::new()];
+    }
+    let mut lines = Vec::new();
+    let mut cur = String::new();
+    for word in text.split_whitespace() {
+        if cur.is_empty() {
+            cur.push_str(word);
+        } else if cur.len() + 1 + word.len() <= max_chars {
+            cur.push(' ');
+            cur.push_str(word);
+        } else {
+            lines.push(std::mem::take(&mut cur));
+            cur.push_str(word);
+        }
+    }
+    if !cur.is_empty() {
+        lines.push(cur);
+    }
+    lines
+}
+
+fn escape_pdf_text(s: &str) -> String {
+    let mut out = String::with_capacity(s.len());
+    for c in s.chars() {
+        match c {
+            '\\' => out.push_str("\\\\"),
+            '(' => out.push_str("\\("),
+            ')' => out.push_str("\\)"),
+            c if c.is_ascii() && !c.is_ascii_control() => out.push(c),
+            '—' | '–' => out.push('-'),
+            '“' | '”' => out.push('"'),
+            '‘' | '’' => out.push('\''),
+            '•' => out.push('*'),
+            _ => out.push('?'),
+        }
+    }
+    out
+}
+
+fn write_text_pdf_doc<W: Write>(
+    w: &mut W,
+    pages: &[String],
+    page_w: f32,
+    page_h: f32,
+) -> std::io::Result<()> {
+    // 1=Catalog, 2=Pages, 3=Helvetica, 4=Helvetica-Bold
+    // per page i: page = 5+i*2, content = 6+i*2
+    let total_objs = 4 + pages.len() * 2;
+    let mut offsets = vec![0usize; total_objs + 1];
+    let mut pos = 0usize;
+    let write_b = |w: &mut W, pos: &mut usize, data: &[u8]| -> std::io::Result<()> {
+        w.write_all(data)?;
+        *pos += data.len();
+        Ok(())
+    };
+
+    write_b(w, &mut pos, b"%PDF-1.4\n%\xE2\xE3\xCF\xD3\n")?;
+    offsets[1] = pos;
+    write_b(
+        w,
+        &mut pos,
+        b"1 0 obj\n<< /Type /Catalog /Pages 2 0 R >>\nendobj\n",
+    )?;
+
+    let kids: Vec<String> = (0..pages.len())
+        .map(|i| format!("{} 0 R", 5 + i * 2))
+        .collect();
+    offsets[2] = pos;
+    write_b(
+        w,
+        &mut pos,
+        format!(
+            "2 0 obj\n<< /Type /Pages /Kids [{}] /Count {} >>\nendobj\n",
+            kids.join(" "),
+            pages.len()
+        )
+        .as_bytes(),
+    )?;
+
+    offsets[3] = pos;
+    write_b(
+        w,
+        &mut pos,
+        b"3 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica >>\nendobj\n",
+    )?;
+    offsets[4] = pos;
+    write_b(
+        w,
+        &mut pos,
+        b"4 0 obj\n<< /Type /Font /Subtype /Type1 /BaseFont /Helvetica-Bold >>\nendobj\n",
+    )?;
+
+    for (i, content) in pages.iter().enumerate() {
+        let p_id = 5 + i * 2;
+        let c_id = 6 + i * 2;
+        offsets[p_id] = pos;
+        write_b(
+            w,
+            &mut pos,
+            format!(
+                "{p_id} 0 obj\n<< /Type /Page /Parent 2 0 R /MediaBox [0 0 {page_w:.0} {page_h:.0}] /Resources << /Font << /F1 3 0 R /F2 4 0 R >> >> /Contents {c_id} 0 R >>\nendobj\n"
+            )
+            .as_bytes(),
+        )?;
+        offsets[c_id] = pos;
+        write_b(
+            w,
+            &mut pos,
+            format!(
+                "{c_id} 0 obj\n<< /Length {} >>\nstream\n{content}endstream\nendobj\n",
+                content.len()
+            )
+            .as_bytes(),
+        )?;
+    }
+
+    let xref = pos;
+    write_b(
+        w,
+        &mut pos,
+        format!("xref\n0 {}\n0000000000 65535 f \n", total_objs + 1).as_bytes(),
+    )?;
+    for off in offsets.iter().skip(1) {
+        write_b(w, &mut pos, format!("{off:010} 00000 n \n").as_bytes())?;
+    }
+    write_b(
+        w,
+        &mut pos,
+        format!(
+            "trailer\n<< /Size {} /Root 1 0 R >>\nstartxref\n{xref}\n%%EOF\n",
+            total_objs + 1
+        )
+        .as_bytes(),
+    )?;
+    Ok(())
 }
 
 fn write_xlsx_rows(rows: &[Vec<String>], dest: &Path) -> Result<()> {
@@ -239,33 +545,7 @@ fn write_markdown_docx(md: &str, dest: &Path) -> Result<()> {
 }
 
 fn parse_delimited(input: &str, delim: char) -> Vec<Vec<String>> {
-    let mut rows = Vec::new();
-    for line in input.lines() {
-        if line.is_empty() {
-            continue;
-        }
-        let mut fields = Vec::new();
-        let mut current = String::new();
-        let mut in_quotes = false;
-        let mut chars = line.chars().peekable();
-        while let Some(c) = chars.next() {
-            if c == '"' {
-                if in_quotes && chars.peek() == Some(&'"') {
-                    current.push('"');
-                    chars.next();
-                } else {
-                    in_quotes = !in_quotes;
-                }
-            } else if c == delim && !in_quotes {
-                fields.push(std::mem::take(&mut current));
-            } else {
-                current.push(c);
-            }
-        }
-        fields.push(current);
-        rows.push(fields);
-    }
-    rows
+    crate::data_markup_engine::parse_csv_rfc4180(input, delim)
 }
 
 fn json_to_rows(src: &Path, input: &str) -> Result<Vec<Vec<String>>> {
@@ -309,7 +589,7 @@ mod tests {
     use super::*;
 
     #[test]
-    fn writes_xlsx_and_docx_natively() {
+    fn writes_xlsx_docx_and_pdf_natively() {
         let dir = tempfile::tempdir().unwrap();
         let xlsx = dir.path().join("out.xlsx");
         write_xlsx_rows(
@@ -326,5 +606,15 @@ mod tests {
         write_markdown_docx("# Title\n\nHello **world**!\n\n- item 1\n", &docx).unwrap();
         let bytes = fs::read(&docx).unwrap();
         assert!(bytes.starts_with(b"PK\x03\x04"));
+
+        let pdf = dir.path().join("doc.pdf");
+        write_markdown_pdf(
+            "# Report\n\nParagraph text with — dash.\n\n- Bullet one\n",
+            &pdf,
+        )
+        .unwrap();
+        let pdf_bytes = fs::read(&pdf).unwrap();
+        assert!(pdf_bytes.starts_with(b"%PDF-1.4"));
+        assert!(pdf_bytes.windows(5).any(|w| w == b"%%EOF"));
     }
 }

@@ -4,11 +4,11 @@ mod theme;
 mod views;
 
 use anyvert_app::{
-    AnyvertService, HistoryRecord, LocalStore, RenameItem, apply_rename_plan,
-    combine_images_to_pdf, create_zip, extract_container_media, find_duplicates, merge_csv_files,
-    merge_pdfs, merge_text_files, now_timestamp_display, optimize_png_lossless,
-    plan_sequential_rename, split_pdf_pages, strip_image_metadata, strip_pdf_metadata,
-    undo_rename_plan,
+    AnyvertService, HistoryRecord, LocalStore, RenameItem, SessionQueueItem, apply_rename_plan,
+    combine_images_to_pdf, create_zip, extract_container_media, find_duplicates,
+    list_spreadsheet_sheets, merge_csv_files, merge_pdfs, merge_text_files, now_timestamp_display,
+    optimize_png_lossless, plan_sequential_rename, split_pdf_pages, strip_image_metadata,
+    strip_pdf_metadata, undo_rename_plan,
 };
 use anyvert_core::{
     CollisionPolicy, ConversionOptions, FileEntry, FileFormat, FormatCategory, JobStatus,
@@ -24,6 +24,7 @@ use gpui::{
     WindowOptions, div, linear_color_stop, linear_gradient, prelude::*, px, size,
 };
 use std::cell::Cell;
+use std::collections::HashMap;
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -54,6 +55,9 @@ pub struct AnyvertApp {
     pub service: AnyvertService,
     pub store: LocalStore,
     pub entries: Vec<FileEntry>,
+    pub active_entry_id: Option<u64>,
+    pub per_file_options: HashMap<u64, ConversionOptions>,
+    pub sheet_cache: HashMap<u64, Vec<String>>,
     pub output_dir: Option<PathBuf>,
     pub collision: CollisionPolicy,
     pub quality: u8,
@@ -95,6 +99,9 @@ impl AnyvertApp {
             collision: store.settings.collision,
             store,
             entries: Vec::new(),
+            active_entry_id: None,
+            per_file_options: HashMap::new(),
+            sheet_cache: HashMap::new(),
             quality,
             resize_idx,
             workers,
@@ -120,6 +127,28 @@ impl AnyvertApp {
         let args: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
         if !args.is_empty() {
             app.import_paths(&args);
+        } else {
+            let saved = app.store.load_session();
+            for item in saved {
+                if let Ok(mut entry) = app.service.import_file(&item.path) {
+                    let id = entry.id;
+                    entry.selected = item.selected;
+                    if let Some(tf) = item.target_format {
+                        entry.target_format = Some(tf);
+                    }
+                    app.entries.push(entry);
+                    if let Some(opts) = item.options {
+                        app.per_file_options.insert(id, opts);
+                    }
+                    if app.active_entry_id.is_none() {
+                        app.focus_entry(id);
+                    }
+                }
+            }
+            if !app.entries.is_empty() {
+                app.status_message =
+                    format!("Restored {} file(s) from last session", app.entries.len()).into();
+            }
         }
 
         app
@@ -132,11 +161,123 @@ impl AnyvertApp {
         self.open_collision_menu = false;
     }
 
+    pub fn default_conversion_options(&self) -> ConversionOptions {
+        ConversionOptions {
+            quality: Some(self.quality),
+            width: RESIZE_PRESETS[self.resize_idx].0,
+            height: None,
+            preserve_aspect: true,
+            ..Default::default()
+        }
+    }
+
+    pub fn effective_options(&self, file_id: u64) -> ConversionOptions {
+        self.per_file_options
+            .get(&file_id)
+            .cloned()
+            .unwrap_or_else(|| self.default_conversion_options())
+    }
+
+    pub fn has_custom_options(&self, file_id: u64) -> bool {
+        self.per_file_options.contains_key(&file_id)
+    }
+
+    pub fn focus_entry(&mut self, file_id: u64) {
+        self.active_entry_id = Some(file_id);
+        if let Some(entry) = self.entries.iter().find(|e| e.id == file_id)
+            && matches!(
+                entry.detected_format,
+                FileFormat::Xlsx | FileFormat::Xls | FileFormat::Ods
+            )
+            && !self.sheet_cache.contains_key(&file_id)
+        {
+            let sheets = list_spreadsheet_sheets(&entry.path).unwrap_or_default();
+            self.sheet_cache.insert(file_id, sheets);
+        }
+    }
+
+    pub fn save_session(&self) {
+        let items: Vec<SessionQueueItem> = self
+            .entries
+            .iter()
+            .map(|e| SessionQueueItem {
+                path: e.path.clone(),
+                selected: e.selected,
+                target_format: e.target_format,
+                options: self.per_file_options.get(&e.id).cloned(),
+            })
+            .collect();
+        let _ = self.store.save_session(&items);
+    }
+
+    pub fn edit_active_options(&mut self, f: impl FnOnce(&mut ConversionOptions)) {
+        let Some(id) = self.active_entry_id else {
+            return;
+        };
+        let base = self.default_conversion_options();
+        let opts = self.per_file_options.entry(id).or_insert(base);
+        f(opts);
+        self.save_session();
+    }
+
+    pub fn reset_active_options(&mut self) {
+        if let Some(id) = self.active_entry_id {
+            self.per_file_options.remove(&id);
+            self.save_session();
+        }
+    }
+
+    pub fn reset_all_options(&mut self, cx: &mut Context<Self>) {
+        let count = self.per_file_options.len();
+        self.per_file_options.clear();
+        self.save_session();
+        self.push_toast(
+            ToastKind::Info,
+            format!("Reset custom settings on {count} file(s) to default."),
+            cx,
+        );
+    }
+
+    pub fn apply_active_options_to_same_category(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.active_entry_id else {
+            return;
+        };
+        let Some(active) = self.entries.iter().find(|e| e.id == id) else {
+            return;
+        };
+        let cat = active.detected_format.category();
+        let opts = self.effective_options(id);
+        let mut applied = 0usize;
+        let ids: Vec<u64> = self
+            .entries
+            .iter()
+            .filter(|e| e.selected && e.detected_format.category() == cat && e.id != id)
+            .map(|e| e.id)
+            .collect();
+        for target_id in ids {
+            self.per_file_options.insert(target_id, opts.clone());
+            applied += 1;
+        }
+        self.push_toast(
+            ToastKind::Success,
+            format!(
+                "Copied settings to {applied} other {} file(s).",
+                cat.display_name()
+            ),
+            cx,
+        );
+    }
+
     pub fn update_slider_from_ratio(&mut self, slider: ActiveSlider, ratio: f32) {
         let r = ratio.clamp(0.0, 1.0);
         match slider {
             ActiveSlider::Quality => {
-                self.quality = (1.0 + r * 99.0).round() as u8;
+                let q = (1.0 + r * 99.0).round() as u8;
+                if self.active_entry_id.is_some() {
+                    self.edit_active_options(|opts| opts.quality = Some(q));
+                } else {
+                    self.quality = q;
+                }
             }
             ActiveSlider::Workers => {
                 self.workers = (1.0 + r * 7.0).round() as usize;
@@ -312,7 +453,11 @@ impl AnyvertApp {
             }
             match self.service.import_file(path) {
                 Ok(entry) => {
+                    let id = entry.id;
                     self.entries.push(entry);
+                    if self.active_entry_id.is_none() {
+                        self.focus_entry(id);
+                    }
                     added += 1;
                 }
                 Err(_) => {
@@ -333,6 +478,11 @@ impl AnyvertApp {
 
     pub fn remove_entry(&mut self, id: u64) {
         self.entries.retain(|e| e.id != id);
+        self.per_file_options.remove(&id);
+        self.sheet_cache.remove(&id);
+        if self.active_entry_id == Some(id) {
+            self.active_entry_id = self.entries.first().map(|e| e.id);
+        }
         if self.open_format_menu_for == Some(id) {
             self.open_format_menu_for = None;
         }
@@ -341,7 +491,22 @@ impl AnyvertApp {
 
     pub fn remove_selected(&mut self) {
         let before = self.entries.len();
+        let removed_ids: Vec<u64> = self
+            .entries
+            .iter()
+            .filter(|e| e.selected)
+            .map(|e| e.id)
+            .collect();
         self.entries.retain(|e| !e.selected);
+        for id in removed_ids {
+            self.per_file_options.remove(&id);
+            self.sheet_cache.remove(&id);
+        }
+        if let Some(aid) = self.active_entry_id
+            && !self.entries.iter().any(|e| e.id == aid)
+        {
+            self.active_entry_id = self.entries.first().map(|e| e.id);
+        }
         let removed = before - self.entries.len();
         self.open_format_menu_for = None;
         self.status_message = format!("Removed {removed} file(s)").into();
@@ -349,6 +514,9 @@ impl AnyvertApp {
 
     pub fn clear_entries(&mut self, cx: &mut Context<Self>) {
         self.entries.clear();
+        self.active_entry_id = None;
+        self.per_file_options.clear();
+        self.sheet_cache.clear();
         self.open_format_menu_for = None;
         self.open_global_menu = false;
         self.progress_done = 0;
@@ -534,6 +702,7 @@ impl AnyvertApp {
                                 status: JobStatus::Succeeded,
                                 output_size_bytes: Some(size),
                                 error_message: None,
+                                options_summary: None,
                             });
                             self.push_toast(
                                 ToastKind::Success,
@@ -811,12 +980,6 @@ impl AnyvertApp {
         }
         self.close_all_menus();
 
-        let options = ConversionOptions {
-            quality: Some(self.quality),
-            width: RESIZE_PRESETS[self.resize_idx].0,
-            height: None,
-            preserve_aspect: true,
-        };
         let policy = OutputPolicy {
             output_dir: self.output_dir.clone(),
             collision: self.collision,
@@ -824,28 +987,44 @@ impl AnyvertApp {
         };
         let concurrency = self.workers;
 
+        let default_opts = self.default_conversion_options();
         let mut jobs = Vec::new();
         let mut no_target = 0usize;
+        let mut unsupported = 0usize;
         for entry in self.entries.iter_mut().filter(|e| e.selected) {
             if let Some(target) = entry.target_format {
+                if let Err(err) = self.service.registry().resolve_engine(
+                    anyvert_core::Operation::Convert,
+                    entry.detected_format,
+                    target,
+                ) {
+                    entry.status = JobStatus::Failed;
+                    entry.error_message = Some(err.to_string());
+                    unsupported += 1;
+                    continue;
+                }
                 entry.status = JobStatus::Queued;
                 entry.error_message = None;
-                jobs.push(AnyvertService::build_job(
-                    entry,
-                    target,
-                    options.clone(),
-                    policy.clone(),
-                ));
+                let opts = self
+                    .per_file_options
+                    .get(&entry.id)
+                    .cloned()
+                    .unwrap_or_else(|| default_opts.clone());
+                let mut job_policy = policy.clone();
+                job_policy.collision = opts.resolve_collision(self.collision);
+                jobs.push(AnyvertService::build_job(entry, target, opts, job_policy));
             } else {
                 no_target += 1;
             }
         }
 
         if jobs.is_empty() {
-            let msg = if no_target > 0 {
-                "No selected files have a compatible output format."
+            let msg = if unsupported > 0 {
+                format!("{unsupported} selected file(s) have an unsupported conversion pair.")
+            } else if no_target > 0 {
+                "No selected files have a compatible output format.".to_string()
             } else {
-                "Select at least one file to convert."
+                "Select at least one file to convert.".to_string()
             };
             self.push_toast(ToastKind::Warning, msg, cx);
             cx.notify();
@@ -943,6 +1122,11 @@ impl AnyvertApp {
                         }
                     }
                 }
+                let opt_summary = self
+                    .per_file_options
+                    .get(&result.file_id)
+                    .map(ConversionOptions::summary)
+                    .filter(|s| !s.is_empty());
                 self.store.record_history(HistoryRecord {
                     timestamp: now_timestamp_display(),
                     source_path: result.source_path.display().to_string(),
@@ -951,6 +1135,7 @@ impl AnyvertApp {
                     status: result.status,
                     output_size_bytes: result.output_size_bytes,
                     error_message: result.error_message,
+                    options_summary: opt_summary,
                 });
             }
             ProgressEvent::BatchFinished {

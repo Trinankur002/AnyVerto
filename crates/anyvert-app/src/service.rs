@@ -10,7 +10,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crate::{
-    DataMarkupEngine, NativeAudioEngine, NativeOfficeWriter, PureArchiveEngine, RasterImageEngine,
+    DataMarkupEngine, EbookDocumentEngine, GisVectorEngine, Mesh3dEngine, NativeAudioEngine,
+    NativeOfficeWriter, PureArchiveEngine, RasterImageEngine, VectorPdfEngine,
 };
 
 #[derive(Debug, Clone, Default)]
@@ -28,6 +29,18 @@ pub struct AnyvertService {
     next_id: u64,
 }
 
+fn register_builtin_engines(registry: &mut EngineRegistry) {
+    registry.register(Arc::new(RasterImageEngine::new()));
+    registry.register(Arc::new(VectorPdfEngine::new()));
+    registry.register(Arc::new(DataMarkupEngine::new()));
+    registry.register(Arc::new(PureArchiveEngine::new()));
+    registry.register(Arc::new(NativeAudioEngine::new()));
+    registry.register(Arc::new(NativeOfficeWriter::new()));
+    registry.register(Arc::new(EbookDocumentEngine::new()));
+    registry.register(Arc::new(Mesh3dEngine::new()));
+    registry.register(Arc::new(GisVectorEngine::new()));
+}
+
 impl Default for AnyvertService {
     fn default() -> Self {
         Self::new()
@@ -37,11 +50,7 @@ impl Default for AnyvertService {
 impl AnyvertService {
     pub fn new() -> Self {
         let mut registry = EngineRegistry::new();
-        registry.register(Arc::new(RasterImageEngine::new()));
-        registry.register(Arc::new(DataMarkupEngine::new()));
-        registry.register(Arc::new(PureArchiveEngine::new()));
-        registry.register(Arc::new(NativeAudioEngine::new()));
-        registry.register(Arc::new(NativeOfficeWriter::new()));
+        register_builtin_engines(&mut registry);
         Self {
             registry,
             config: AppConfig::default(),
@@ -64,11 +73,7 @@ impl AnyvertService {
     /// Rebuilds the built-in capability registry.
     pub fn refresh_engines(&mut self) {
         let mut registry = EngineRegistry::new();
-        registry.register(Arc::new(RasterImageEngine::new()));
-        registry.register(Arc::new(DataMarkupEngine::new()));
-        registry.register(Arc::new(PureArchiveEngine::new()));
-        registry.register(Arc::new(NativeAudioEngine::new()));
-        registry.register(Arc::new(NativeOfficeWriter::new()));
+        register_builtin_engines(&mut registry);
         self.registry = registry;
     }
 
@@ -272,12 +277,14 @@ impl AnyvertService {
         };
 
         // Atomically reserve the destination path across parallel worker threads.
+        let mut effective_policy = job.output_policy.clone();
+        effective_policy.collision = job.options.resolve_collision(job.output_policy.collision);
         let planned = {
             let mut guard = reserved_outputs.lock().unwrap();
             match plan_output_path(
                 &job.source_path,
                 job.target_format,
-                &job.output_policy,
+                &effective_policy,
                 &guard,
             ) {
                 Ok(p) => {
@@ -361,18 +368,31 @@ impl AnyvertService {
             };
         }
 
-        let allow_overwrite = job.output_policy.collision == CollisionPolicy::Overwrite;
+        let allow_overwrite = effective_policy.collision == CollisionPolicy::Overwrite;
         match stage.commit(allow_overwrite) {
-            Ok(size) => ConversionResult {
-                file_id: job.file_id,
-                source_path: job.source_path.clone(),
-                output_path: Some(planned.path),
-                status: JobStatus::Succeeded,
-                output_size_bytes: Some(size),
-                warnings,
-                error_message: None,
-                renamed_from_collision: planned.renamed_from_collision,
-            },
+            Ok(mut size) => {
+                // Apply per-file metadata stripping on supported image outputs.
+                if job.options.strip_metadata
+                    && matches!(
+                        job.target_format,
+                        FileFormat::Jpeg | FileFormat::Png | FileFormat::WebP | FileFormat::Tiff
+                    )
+                    && let Ok(clean_size) =
+                        crate::strip_image_metadata(&planned.path, &planned.path, true)
+                {
+                    size = clean_size;
+                }
+                ConversionResult {
+                    file_id: job.file_id,
+                    source_path: job.source_path.clone(),
+                    output_path: Some(planned.path),
+                    status: JobStatus::Succeeded,
+                    output_size_bytes: Some(size),
+                    warnings,
+                    error_message: None,
+                    renamed_from_collision: planned.renamed_from_collision,
+                }
+            }
             Err(err) => ConversionResult {
                 file_id: job.file_id,
                 source_path: job.source_path.clone(),
@@ -450,6 +470,7 @@ mod tests {
                 width: Some(12),
                 height: None,
                 preserve_aspect: true,
+                ..Default::default()
             },
             OutputPolicy {
                 output_dir: Some(out_dir.clone()),
@@ -637,5 +658,148 @@ mod tests {
         assert_eq!(summary.cancelled, 1);
         assert_eq!(summary.succeeded, 0);
         assert!(!out_dir.exists());
+    }
+
+    #[test]
+    fn every_declared_convert_edge_resolves_and_matrix_is_consistent() {
+        let svc = AnyvertService::new();
+        let reg = svc.registry();
+        let matrix = reg.compatibility_matrix();
+        assert!(matrix.total_convert_edges > 300);
+        assert_eq!(matrix.engines.len(), 9);
+        for edge in &matrix.edges {
+            assert!(
+                reg.resolve_engine(Operation::Convert, edge.source, edge.target)
+                    .is_ok(),
+                "edge {} -> {} did not resolve",
+                edge.source,
+                edge.target
+            );
+        }
+        // Verify SVG -> PDF vector edge and STL -> OBJ edge exist and resolve to the right engines.
+        let svg_pdf = reg
+            .edge_info(Operation::Convert, FileFormat::Svg, FileFormat::Pdf)
+            .expect("SVG -> PDF edge missing");
+        assert_eq!(svg_pdf.engine_id, "rust-vector-pdf");
+        let stl_obj = reg
+            .edge_info(Operation::Convert, FileFormat::Stl, FileFormat::Obj)
+            .expect("STL -> OBJ edge missing");
+        assert_eq!(stl_obj.engine_id, "rust-mesh3d");
+        // Verify TOML -> CSV and self-repack ZIP -> ZIP now actually execute!
+        let dir = tempfile::tempdir().unwrap();
+        let toml_path = dir.path().join("cfg.toml");
+        fs::write(&toml_path, "name = \"AnyVert\"\nrole = \"toolbox\"\n").unwrap();
+        let mut mut_svc = AnyvertService::new();
+        let e = mut_svc.import_file(&toml_path).unwrap();
+        let cancel = AtomicBool::new(false);
+        let sum = mut_svc.execute_batch(
+            &[AnyvertService::build_job(
+                &e,
+                FileFormat::Csv,
+                ConversionOptions::default(),
+                OutputPolicy::default(),
+            )],
+            &cancel,
+            |_| {},
+        );
+        assert_eq!(sum.succeeded, 1);
+
+        let f = dir.path().join("a.txt");
+        fs::write(&f, b"hello").unwrap();
+        let z = dir.path().join("a.zip");
+        crate::create_zip(&[f], &z).unwrap();
+        let ze = mut_svc.import_file(&z).unwrap();
+        let zsum = mut_svc.execute_batch(
+            &[AnyvertService::build_job(
+                &ze,
+                FileFormat::Zip,
+                ConversionOptions::default(),
+                OutputPolicy {
+                    collision: CollisionPolicy::AutoRename,
+                    ..Default::default()
+                },
+            )],
+            &cancel,
+            |_| {},
+        );
+        assert_eq!(zsum.succeeded, 1);
+
+        // Base64 -> Base64 normalizes instead of decoding!
+        let b64 = dir.path().join("data.b64");
+        fs::write(&b64, "SGVsbG8g\nV29ybGQ=").unwrap();
+        let be = mut_svc.import_file(&b64).unwrap();
+        let bsum = mut_svc.execute_batch(
+            &[AnyvertService::build_job(
+                &be,
+                FileFormat::Base64,
+                ConversionOptions::default(),
+                OutputPolicy {
+                    collision: CollisionPolicy::AutoRename,
+                    ..Default::default()
+                },
+            )],
+            &cancel,
+            |_| {},
+        );
+        assert_eq!(bsum.succeeded, 1);
+        let b_out = fs::read_to_string(bsum.results[0].output_path.as_ref().unwrap()).unwrap();
+        assert_eq!(b_out, "SGVsbG8gV29ybGQ=");
+    }
+
+    #[test]
+    fn parallel_batch_respects_independent_per_file_options() {
+        let dir = tempfile::tempdir().unwrap();
+        let src_a = dir.path().join("a.png");
+        let src_b = dir.path().join("b.png");
+        let out_dir = dir.path().join("out");
+        write_sample_png(&src_a, false);
+        write_sample_png(&src_b, false);
+
+        let mut svc = AnyvertService::new();
+        let ea = svc.import_file(&src_a).unwrap();
+        let eb = svc.import_file(&src_b).unwrap();
+        let policy = OutputPolicy {
+            output_dir: Some(out_dir),
+            collision: CollisionPolicy::AutoRename,
+            protect_source: true,
+        };
+
+        // File A: resize to 12px wide, rotate 90 deg -> 8x12
+        // File B: original size (24x16), unrotated -> 24x16
+        let jobs = vec![
+            AnyvertService::build_job(
+                &ea,
+                FileFormat::Jpeg,
+                ConversionOptions {
+                    quality: Some(60),
+                    width: Some(12),
+                    rotate_deg: Some(90),
+                    ..Default::default()
+                },
+                policy.clone(),
+            ),
+            AnyvertService::build_job(
+                &eb,
+                FileFormat::Png,
+                ConversionOptions {
+                    quality: Some(100),
+                    width: None,
+                    rotate_deg: None,
+                    ..Default::default()
+                },
+                policy,
+            ),
+        ];
+
+        let cancel = AtomicBool::new(false);
+        let summary = svc.execute_batch_parallel(&jobs, 2, &cancel, |_| {});
+        assert_eq!(summary.succeeded, 2);
+
+        let res_a = summary.results.iter().find(|r| r.file_id == ea.id).unwrap();
+        let res_b = summary.results.iter().find(|r| r.file_id == eb.id).unwrap();
+        let img_a = image::open(res_a.output_path.as_ref().unwrap()).unwrap();
+        let img_b = image::open(res_b.output_path.as_ref().unwrap()).unwrap();
+        assert_eq!((img_a.width(), img_a.height()), (8, 12));
+        assert_eq!((img_b.width(), img_b.height()), (24, 16));
     }
 }

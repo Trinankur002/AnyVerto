@@ -1,4 +1,7 @@
-use crate::{ConversionOptions, ConversionWarning, FileFormat, Operation, OutputPolicy};
+use crate::{
+    ConversionFidelity, ConversionOptions, ConversionWarning, FileFormat, Operation,
+    OperationSemantic, OutputPolicy,
+};
 use serde::{Deserialize, Serialize};
 use std::path::PathBuf;
 
@@ -60,10 +63,24 @@ pub enum CapabilityArity {
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConversionEdgeDescriptor {
+    pub source: FileFormat,
+    pub target: FileFormat,
+    pub semantic: OperationSemantic,
+    pub fidelity: ConversionFidelity,
+    #[serde(default)]
+    pub notes: Option<String>,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct EngineCapability {
     pub operation: Operation,
     pub input_formats: Vec<FileFormat>,
     pub output_formats: Vec<FileFormat>,
+    /// Optional explicit directed edges. When non-empty, the registry uses these instead of
+    /// assuming the full Cartesian product `input_formats × output_formats`.
+    #[serde(default)]
+    pub edges: Vec<ConversionEdgeDescriptor>,
     pub arity: CapabilityArity,
     pub supports_resize: bool,
     pub supports_quality: bool,

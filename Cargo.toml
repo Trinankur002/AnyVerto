@@ -12,30 +12,38 @@ members = [
 
 [workspace.dependencies]
 base64 = "=0.23.1"
+brotli = "=8.0.4"
 calamine = "=0.41.0"
 docx-rs = "=0.4.22"
+embed-resource = "=3.0.12"
+encoding_rs = "=0.8.44"
 flacenc = "=0.5.1"
 flate2 = "=1.2.0"
 gpui = "=0.3.0"
 gpui_platform = "=0.3.0"
 hound = "=3.5.1"
-image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "tiff", "ico", "qoi", "tga", "pnm", "hdr", "exr"] }
+image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "tiff", "ico", "qoi", "tga", "pnm", "hdr", "exr", "dds", "ff"] }
 jiff = "=0.2.46"
 little_exif = "=0.6.23"
 lopdf = { version = "=0.48.0", default-features = false, features = ["jiff"] }
+lzma-rust2 = "=0.27.0"
 oxipng = { version = "=10.2.1", default-features = false, features = ["parallel", "zopfli"] }
 pulldown-cmark = { version = "=0.13.6", default-features = false, features = ["html"] }
+quick-xml = "=0.42.0"
 resvg = "=0.49.0"
+roxmltree = "=0.21.3"
 rust_xlsxwriter = "=0.107.0"
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
 sevenz-rust2 = { version = "=0.30.0", default-features = false, features = ["compress", "util"] }
-symphonia = { version = "=0.6.1", features = ["mp3", "aac", "isomp4"] }
+symphonia = { version = "=0.6.1", features = ["mp3", "aac", "isomp4", "aiff"] }
 tar = "=0.4.47"
 tempfile = "=3.27.0"
 thiserror = "=2.0.27"
 tiny-skia = "=0.12.0"
 toml = "=1.2.3"
+ttf-parser = "=0.25.1"
+unrar = "=0.5.8"
 usvg = "=0.49.0"
 windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Pipes", "Win32_System_Threading", "Win32_Security"] }
 zip = { version = "=9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }

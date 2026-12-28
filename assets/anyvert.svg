@@ -1,0 +1,41 @@
+<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 256 256" width="256" height="256">
+  <defs>
+    <linearGradient id="bg" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#1b2234"/>
+      <stop offset="100%" stop-color="#0d111a"/>
+    </linearGradient>
+    <linearGradient id="accent" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#7c9eff"/>
+      <stop offset="50%" stop-color="#4f7cff"/>
+      <stop offset="100%" stop-color="#3558d6"/>
+    </linearGradient>
+    <linearGradient id="accentTop" x1="0" y1="0" x2="1" y2="1">
+      <stop offset="0%" stop-color="#9cb6ff"/>
+      <stop offset="100%" stop-color="#5d86ff"/>
+    </linearGradient>
+    <linearGradient id="ring" x1="0" y1="0" x2="0" y2="1">
+      <stop offset="0%" stop-color="#ffffff" stop-opacity="0.22"/>
+      <stop offset="100%" stop-color="#4f7cff" stop-opacity="0.18"/>
+    </linearGradient>
+  </defs>
+
+  <!-- Rounded Windows 11 Obsidian squircle -->
+  <rect x="12" y="12" width="232" height="232" rx="54" fill="url(#bg)"/>
+  <rect x="14" y="14" width="228" height="228" rx="52" fill="none" stroke="url(#ring)" stroke-width="3"/>
+
+  <!-- Subtle indigo ambient disc -->
+  <circle cx="128" cy="128" r="78" fill="#4f7cff" fill-opacity="0.12"/>
+
+  <!-- Centerpiece: AnyVert stacked conversion layers (matching BRAND_LAYERS) -->
+  <!-- Bottom layer -->
+  <path d="M56 164 L128 200 L200 164" fill="none" stroke="#4f7cff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" opacity="0.65"/>
+
+  <!-- Middle layer -->
+  <path d="M56 130 L128 166 L200 130" fill="none" stroke="url(#accent)" stroke-width="16" stroke-linecap="round" stroke-linejoin="round"/>
+
+  <!-- Top solid diamond plane -->
+  <polygon points="128,54 200,90 128,126 56,90" fill="url(#accentTop)" stroke="#e6eeff" stroke-width="4" stroke-linejoin="round"/>
+
+  <!-- Minimal top highlight facet -->
+  <polygon points="128,64 176,88 128,112 80,88" fill="#ffffff" fill-opacity="0.18"/>
+</svg>

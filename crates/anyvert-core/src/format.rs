@@ -13,6 +13,36 @@ pub enum FormatCategory {
     Unknown,
 }
 
+impl FormatCategory {
+    pub const fn display_name(self) -> &'static str {
+        match self {
+            Self::Image => "Image & Vector",
+            Self::Audio => "Audio",
+            Self::Video => "Video",
+            Self::Document => "Document & E-book",
+            Self::Archive => "Archive & Compression",
+            Self::Data => "Data, Dev & Specialized",
+            Self::Unknown => "Unknown",
+        }
+    }
+}
+
+/// Static capability metadata for a format across AnyVert's self-contained engines.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
+pub struct FormatCapabilities {
+    pub can_read: bool,
+    pub can_write: bool,
+    pub can_inspect: bool,
+    pub can_preview: bool,
+    pub can_batch: bool,
+    pub preserves_metadata: bool,
+    pub preserves_animation: bool,
+    pub preserves_transparency: bool,
+    pub multipage_or_multitrack: bool,
+    pub domain: &'static str,
+    pub notes: &'static str,
+}
+
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FileFormat {
@@ -29,21 +59,33 @@ pub enum FileFormat {
     Pnm,
     Hdr,
     Exr,
+    Dds,
+    Farbfeld,
     Svg,
+    Svgz,
     // Documents & Office
     Pdf,
     Docx,
     Pptx,
     Odt,
+    Rtf,
     Epub,
+    Fb2,
     Xlsx,
+    Xls,
     Ods,
-    // Archives
+    // Archives & compression
     Zip,
     Cbz,
+    Cbt,
+    Cbr,
     Tar,
     TarGz,
+    TarXz,
     Gzip,
+    Xz,
+    Lzma,
+    Brotli,
     Zstd,
     SevenZip,
     Rar,
@@ -52,26 +94,130 @@ pub enum FileFormat {
     Wav,
     Flac,
     Ogg,
+    M4a,
+    Aiff,
     Mp4,
     Mkv,
     Webm,
     // Subtitles
     Srt,
     Vtt,
+    Sbv,
+    Lrc,
+    Ass,
+    Ssa,
     // Text / structured data / encoding
     Csv,
     Tsv,
     Json,
     Jsonl,
+    Json5,
     Toml,
+    Yaml,
+    Xml,
+    Ini,
     Text,
     Markdown,
     Html,
     Base64,
+    // 3D meshes
+    Stl,
+    Obj,
+    Off,
+    // GIS / geospatial
+    GeoJson,
+    Gpx,
+    Kml,
+    Kmz,
+    // Fonts (inspect-only)
+    Ttf,
+    Otf,
+    Ttc,
     Unknown,
 }
 
 impl FileFormat {
+    pub const ALL: &'static [Self] = &[
+        Self::Png,
+        Self::Jpeg,
+        Self::WebP,
+        Self::Gif,
+        Self::Bmp,
+        Self::Tiff,
+        Self::Ico,
+        Self::Qoi,
+        Self::Tga,
+        Self::Pnm,
+        Self::Hdr,
+        Self::Exr,
+        Self::Dds,
+        Self::Farbfeld,
+        Self::Svg,
+        Self::Svgz,
+        Self::Pdf,
+        Self::Docx,
+        Self::Pptx,
+        Self::Odt,
+        Self::Rtf,
+        Self::Epub,
+        Self::Fb2,
+        Self::Xlsx,
+        Self::Xls,
+        Self::Ods,
+        Self::Zip,
+        Self::Cbz,
+        Self::Cbt,
+        Self::Cbr,
+        Self::Tar,
+        Self::TarGz,
+        Self::TarXz,
+        Self::Gzip,
+        Self::Xz,
+        Self::Lzma,
+        Self::Brotli,
+        Self::Zstd,
+        Self::SevenZip,
+        Self::Rar,
+        Self::Mp3,
+        Self::Wav,
+        Self::Flac,
+        Self::Ogg,
+        Self::M4a,
+        Self::Aiff,
+        Self::Mp4,
+        Self::Mkv,
+        Self::Webm,
+        Self::Srt,
+        Self::Vtt,
+        Self::Sbv,
+        Self::Lrc,
+        Self::Ass,
+        Self::Ssa,
+        Self::Csv,
+        Self::Tsv,
+        Self::Json,
+        Self::Jsonl,
+        Self::Json5,
+        Self::Toml,
+        Self::Yaml,
+        Self::Xml,
+        Self::Ini,
+        Self::Text,
+        Self::Markdown,
+        Self::Html,
+        Self::Base64,
+        Self::Stl,
+        Self::Obj,
+        Self::Off,
+        Self::GeoJson,
+        Self::Gpx,
+        Self::Kml,
+        Self::Kmz,
+        Self::Ttf,
+        Self::Otf,
+        Self::Ttc,
+    ];
+
     pub const fn category(self) -> FormatCategory {
         match self {
             Self::Png
@@ -86,34 +232,547 @@ impl FileFormat {
             | Self::Pnm
             | Self::Hdr
             | Self::Exr
-            | Self::Svg => FormatCategory::Image,
-            Self::Pdf | Self::Docx | Self::Pptx | Self::Odt | Self::Epub => {
-                FormatCategory::Document
-            }
+            | Self::Dds
+            | Self::Farbfeld
+            | Self::Svg
+            | Self::Svgz => FormatCategory::Image,
+            Self::Pdf
+            | Self::Docx
+            | Self::Pptx
+            | Self::Odt
+            | Self::Rtf
+            | Self::Epub
+            | Self::Fb2 => FormatCategory::Document,
             Self::Zip
             | Self::Cbz
+            | Self::Cbt
+            | Self::Cbr
             | Self::Tar
             | Self::TarGz
+            | Self::TarXz
             | Self::Gzip
+            | Self::Xz
+            | Self::Lzma
+            | Self::Brotli
             | Self::Zstd
             | Self::SevenZip
             | Self::Rar => FormatCategory::Archive,
-            Self::Mp3 | Self::Wav | Self::Flac | Self::Ogg => FormatCategory::Audio,
+            Self::Mp3 | Self::Wav | Self::Flac | Self::Ogg | Self::M4a | Self::Aiff => {
+                FormatCategory::Audio
+            }
             Self::Mp4 | Self::Mkv | Self::Webm => FormatCategory::Video,
             Self::Xlsx
+            | Self::Xls
             | Self::Ods
             | Self::Csv
             | Self::Tsv
             | Self::Json
             | Self::Jsonl
+            | Self::Json5
             | Self::Toml
+            | Self::Yaml
+            | Self::Xml
+            | Self::Ini
             | Self::Text
             | Self::Markdown
             | Self::Html
             | Self::Srt
             | Self::Vtt
-            | Self::Base64 => FormatCategory::Data,
+            | Self::Sbv
+            | Self::Lrc
+            | Self::Ass
+            | Self::Ssa
+            | Self::Base64
+            | Self::Stl
+            | Self::Obj
+            | Self::Off
+            | Self::GeoJson
+            | Self::Gpx
+            | Self::Kml
+            | Self::Kmz
+            | Self::Ttf
+            | Self::Otf
+            | Self::Ttc => FormatCategory::Data,
             Self::Unknown => FormatCategory::Unknown,
+        }
+    }
+
+    pub const fn domain_label(self) -> &'static str {
+        match self {
+            Self::Png
+            | Self::Jpeg
+            | Self::WebP
+            | Self::Gif
+            | Self::Bmp
+            | Self::Tiff
+            | Self::Ico
+            | Self::Qoi
+            | Self::Tga
+            | Self::Pnm
+            | Self::Hdr
+            | Self::Exr
+            | Self::Dds
+            | Self::Farbfeld => "Raster Image",
+            Self::Svg | Self::Svgz => "Vector Graphics",
+            Self::Pdf | Self::Docx | Self::Pptx | Self::Odt | Self::Rtf => "Document",
+            Self::Epub | Self::Fb2 | Self::Cbz | Self::Cbt | Self::Cbr => "E-book & Comic",
+            Self::Xlsx | Self::Xls | Self::Ods => "Spreadsheet",
+            Self::Zip
+            | Self::Tar
+            | Self::TarGz
+            | Self::TarXz
+            | Self::Gzip
+            | Self::Xz
+            | Self::Lzma
+            | Self::Brotli
+            | Self::Zstd
+            | Self::SevenZip
+            | Self::Rar => "Archive & Compression",
+            Self::Mp3 | Self::Wav | Self::Flac | Self::Ogg | Self::M4a | Self::Aiff => "Audio",
+            Self::Mp4 | Self::Mkv | Self::Webm => "Video Container",
+            Self::Srt | Self::Vtt | Self::Sbv | Self::Lrc | Self::Ass | Self::Ssa => "Subtitle",
+            Self::Csv
+            | Self::Tsv
+            | Self::Json
+            | Self::Jsonl
+            | Self::Json5
+            | Self::Toml
+            | Self::Yaml
+            | Self::Xml
+            | Self::Ini
+            | Self::Text
+            | Self::Markdown
+            | Self::Html
+            | Self::Base64 => "Data & Markup",
+            Self::Stl | Self::Obj | Self::Off => "3D Mesh",
+            Self::GeoJson | Self::Gpx | Self::Kml | Self::Kmz => "GIS & Geospatial",
+            Self::Ttf | Self::Otf | Self::Ttc => "Font",
+            Self::Unknown => "Unknown",
+        }
+    }
+
+    pub const fn capabilities(self) -> FormatCapabilities {
+        let domain = self.domain_label();
+        match self {
+            Self::Png | Self::Tiff | Self::Qoi | Self::Tga | Self::Farbfeld => FormatCapabilities {
+                can_read: true,
+                can_write: true,
+                can_inspect: matches!(self, Self::Png | Self::Tiff),
+                can_preview: true,
+                can_batch: true,
+                preserves_metadata: false,
+                preserves_animation: false,
+                preserves_transparency: true,
+                multipage_or_multitrack: matches!(self, Self::Tiff),
+                domain,
+                notes: "Full pure-Rust raster read/write.",
+            },
+            Self::WebP => FormatCapabilities {
+                can_read: true,
+                can_write: true,
+                can_inspect: true,
+                can_preview: true,
+                can_batch: true,
+                preserves_metadata: false,
+                preserves_animation: false,
+                preserves_transparency: true,
+                multipage_or_multitrack: false,
+                domain,
+                notes: "Built-in encoder writes lossless WebP.",
+            },
+            Self::Gif => FormatCapabilities {
+                can_read: true,
+                can_write: true,
+                can_inspect: false,
+                can_preview: true,
+                can_batch: true,
+                preserves_metadata: false,
+                preserves_animation: true,
+                preserves_transparency: true,
+                multipage_or_multitrack: true,
+                domain,
+                notes: "GIF -> GIF preserves animation frames when no resize/lossy step conflicts.",
+            },
+            Self::Ico => FormatCapabilities {
+                can_read: true,
+                can_write: true,
+                can_inspect: false,
+                can_preview: true,
+                can_batch: true,
+                preserves_metadata: false,
+                preserves_animation: false,
+                preserves_transparency: true,
+                multipage_or_multitrack: false,
+                domain,
+                notes: "Output capped at 256x256 px.",
+            },
+            Self::Jpeg | Self::Bmp | Self::Pnm | Self::Hdr => FormatCapabilities {
+                can_read: true,
+                can_write: true,
+                can_inspect: matches!(self, Self::Jpeg),
+                can_preview: true,
+                can_batch: true,
+                preserves_metadata: false,
+                preserves_animation: false,
+                preserves_transparency: false,
+                multipage_or_multitrack: false,
+                domain,
+                notes: "Alpha flattened onto configured background color (default white).",
+            },
+            Self::Exr => FormatCapabilities {
+                can_read: true,
+                can_write: true,
+                can_inspect: false,
+                can_preview: false,
+                can_batch: true,
+                preserves_metadata: false,
+                preserves_animation: false,
+                preserves_transparency: true,
+                multipage_or_multitrack: false,
+                domain,
+                notes: "OpenEXR 32-bit float RGBA.",
+            },
+            Self::Dds => FormatCapabilities {
+                can_read: true,
+                can_write: false,
+                can_inspect: false,
+                can_preview: false,
+                can_batch: true,
+                preserves_metadata: false,
+                preserves_animation: false,
+                preserves_transparency: true,
+                multipage_or_multitrack: false,
+                domain,
+                notes: "Read-only DirectDraw Surface decoding via image-rs.",
+            },
+            Self::Svg | Self::Svgz => FormatCapabilities {
+                can_read: true,
+                can_write: false,
+                can_inspect: true,
+                can_preview: true,
+                can_batch: true,
+                preserves_metadata: false,
+                preserves_animation: false,
+                preserves_transparency: true,
+                multipage_or_multitrack: false,
+                domain,
+                notes: "Rasterizes to 13 raster formats or exports vector paths to PDF.",
+            },
+            Self::Pdf => FormatCapabilities {
+                can_read: true,
+                can_write: true,
+                can_inspect: true,
+                can_preview: false,
+                can_batch: true,
+                preserves_metadata: false,
+                preserves_animation: false,
+                preserves_transparency: false,
+                multipage_or_multitrack: true,
+                domain,
+                notes: "Merge, split, rotate, inspect, strip metadata, extract JPEG; built from images/CBZ/CBT/SVG/MD.",
+            },
+            Self::Docx => FormatCapabilities {
+                can_read: true,
+                can_write: true,
+                can_inspect: true,
+                can_preview: false,
+                can_batch: true,
+                preserves_metadata: false,
+                preserves_animation: false,
+                preserves_transparency: false,
+                multipage_or_multitrack: false,
+                domain,
+                notes: "Structural DOCX write (headings/paragraphs/styles) and text/media extraction.",
+            },
+            Self::Pptx | Self::Odt | Self::Rtf => FormatCapabilities {
+                can_read: true,
+                can_write: false,
+                can_inspect: true,
+                can_preview: false,
+                can_batch: true,
+                preserves_metadata: false,
+                preserves_animation: false,
+                preserves_transparency: false,
+                multipage_or_multitrack: false,
+                domain,
+                notes: "Text (and embedded media for PPTX/ODT) extraction only.",
+            },
+            Self::Epub => FormatCapabilities {
+                can_read: true,
+                can_write: true,
+                can_inspect: true,
+                can_preview: false,
+                can_batch: true,
+                preserves_metadata: false,
+                preserves_animation: false,
+                preserves_transparency: false,
+                multipage_or_multitrack: true,
+                domain,
+                notes: "Non-DRM EPUB metadata/spine inspect, text extract, and MD/TXT/HTML/FB2 -> EPUB3.",
+            },
+            Self::Fb2 => FormatCapabilities {
+                can_read: true,
+                can_write: false,
+                can_inspect: true,
+                can_preview: false,
+                can_batch: true,
+                preserves_metadata: false,
+                preserves_animation: false,
+                preserves_transparency: false,
+                multipage_or_multitrack: false,
+                domain,
+                notes: "FictionBook XML read -> TXT, HTML, Markdown, EPUB.",
+            },
+            Self::Xlsx => FormatCapabilities {
+                can_read: true,
+                can_write: true,
+                can_inspect: true,
+                can_preview: false,
+                can_batch: true,
+                preserves_metadata: false,
+                preserves_animation: false,
+                preserves_transparency: false,
+                multipage_or_multitrack: true,
+                domain,
+                notes: "Multi-sheet read via calamine; single-sheet write via rust_xlsxwriter.",
+            },
+            Self::Xls | Self::Ods => FormatCapabilities {
+                can_read: true,
+                can_write: false,
+                can_inspect: true,
+                can_preview: false,
+                can_batch: true,
+                preserves_metadata: false,
+                preserves_animation: false,
+                preserves_transparency: false,
+                multipage_or_multitrack: true,
+                domain,
+                notes: "Read-only workbook extraction via calamine.",
+            },
+            Self::Cbz => FormatCapabilities {
+                can_read: true,
+                can_write: true,
+                can_inspect: true,
+                can_preview: false,
+                can_batch: true,
+                preserves_metadata: false,
+                preserves_animation: false,
+                preserves_transparency: false,
+                multipage_or_multitrack: true,
+                domain,
+                notes: "Comic ZIP: convert to PDF, extract, inspect, or bundle images into CBZ.",
+            },
+            Self::Cbt => FormatCapabilities {
+                can_read: true,
+                can_write: false,
+                can_inspect: true,
+                can_preview: false,
+                can_batch: true,
+                preserves_metadata: false,
+                preserves_animation: false,
+                preserves_transparency: false,
+                multipage_or_multitrack: true,
+                domain,
+                notes: "Comic TAR: convert to PDF, extract, and inspect.",
+            },
+            Self::Zip | Self::SevenZip | Self::Tar | Self::TarGz | Self::TarXz => {
+                FormatCapabilities {
+                    can_read: true,
+                    can_write: true,
+                    can_inspect: true,
+                    can_preview: false,
+                    can_batch: true,
+                    preserves_metadata: false,
+                    preserves_animation: false,
+                    preserves_transparency: false,
+                    multipage_or_multitrack: true,
+                    domain,
+                    notes: "Zip-Slip guarded create/extract/repack/list/verify.",
+                }
+            }
+            Self::Gzip | Self::Xz | Self::Lzma | Self::Brotli => FormatCapabilities {
+                can_read: true,
+                can_write: true,
+                can_inspect: false,
+                can_preview: false,
+                can_batch: true,
+                preserves_metadata: false,
+                preserves_animation: false,
+                preserves_transparency: false,
+                multipage_or_multitrack: false,
+                domain,
+                notes: "Single-stream lossless compression/decompression.",
+            },
+            Self::Cbr => FormatCapabilities {
+                can_read: true,
+                can_write: false,
+                can_inspect: true,
+                can_preview: false,
+                can_batch: true,
+                preserves_metadata: false,
+                preserves_animation: false,
+                preserves_transparency: false,
+                multipage_or_multitrack: true,
+                domain,
+                notes: "Read-only Comic RAR (via statically compiled UnRAR): convert to PDF, extract, and list.",
+            },
+            Self::Rar => FormatCapabilities {
+                can_read: true,
+                can_write: false,
+                can_inspect: true,
+                can_preview: false,
+                can_batch: true,
+                preserves_metadata: false,
+                preserves_animation: false,
+                preserves_transparency: false,
+                multipage_or_multitrack: true,
+                domain,
+                notes: "Read-only RAR4/RAR5 (via statically compiled UnRAR): extract, list, verify, or repack to ZIP/7Z/TAR/TAR.GZ/TAR.XZ. RAR creation is proprietary.",
+            },
+            Self::Zstd => FormatCapabilities {
+                can_read: false,
+                can_write: false,
+                can_inspect: false,
+                can_preview: false,
+                can_batch: false,
+                preserves_metadata: false,
+                preserves_animation: false,
+                preserves_transparency: false,
+                multipage_or_multitrack: false,
+                domain,
+                notes: "Detected by magic bytes; codec not bundled yet.",
+            },
+            Self::Wav | Self::Flac => FormatCapabilities {
+                can_read: true,
+                can_write: true,
+                can_inspect: true,
+                can_preview: false,
+                can_batch: true,
+                preserves_metadata: false,
+                preserves_animation: false,
+                preserves_transparency: false,
+                multipage_or_multitrack: false,
+                domain,
+                notes: "Pure-Rust decode/encode (16/24-bit WAV, lossless FLAC).",
+            },
+            Self::Mp3 | Self::Ogg | Self::M4a | Self::Aiff => FormatCapabilities {
+                can_read: true,
+                can_write: false,
+                can_inspect: true,
+                can_preview: false,
+                can_batch: true,
+                preserves_metadata: false,
+                preserves_animation: false,
+                preserves_transparency: false,
+                multipage_or_multitrack: false,
+                domain,
+                notes: "Pure-Rust decode to WAV/FLAC via symphonia; lossy encode planned.",
+            },
+            Self::Mp4 | Self::Mkv | Self::Webm => FormatCapabilities {
+                can_read: true,
+                can_write: false,
+                can_inspect: true,
+                can_preview: false,
+                can_batch: true,
+                preserves_metadata: false,
+                preserves_animation: false,
+                preserves_transparency: false,
+                multipage_or_multitrack: true,
+                domain,
+                notes: "Extracts primary audio stream to WAV/FLAC via symphonia; video transcode is Phase 4.",
+            },
+            Self::Srt | Self::Vtt | Self::Sbv | Self::Lrc | Self::Ass | Self::Ssa => {
+                FormatCapabilities {
+                    can_read: true,
+                    can_write: true,
+                    can_inspect: true,
+                    can_preview: false,
+                    can_batch: true,
+                    preserves_metadata: false,
+                    preserves_animation: false,
+                    preserves_transparency: false,
+                    multipage_or_multitrack: false,
+                    domain,
+                    notes: "Pure-Rust timed text conversion with optional timestamp shift & FPS scale.",
+                }
+            }
+            Self::Csv
+            | Self::Tsv
+            | Self::Json
+            | Self::Jsonl
+            | Self::Json5
+            | Self::Toml
+            | Self::Yaml
+            | Self::Xml
+            | Self::Ini
+            | Self::Text
+            | Self::Markdown
+            | Self::Html
+            | Self::Base64 => FormatCapabilities {
+                can_read: true,
+                can_write: true,
+                can_inspect: true,
+                can_preview: false,
+                can_batch: true,
+                preserves_metadata: false,
+                preserves_animation: false,
+                preserves_transparency: false,
+                multipage_or_multitrack: false,
+                domain,
+                notes: "Pure-Rust structured data/markup conversion.",
+            },
+            Self::Stl | Self::Obj | Self::Off => FormatCapabilities {
+                can_read: true,
+                can_write: true,
+                can_inspect: true,
+                can_preview: false,
+                can_batch: true,
+                preserves_metadata: false,
+                preserves_animation: false,
+                preserves_transparency: false,
+                multipage_or_multitrack: false,
+                domain,
+                notes: "Pure-Rust triangle mesh conversion; materials/textures dropped on STL/OFF.",
+            },
+            Self::GeoJson | Self::Gpx | Self::Kml | Self::Kmz => FormatCapabilities {
+                can_read: true,
+                can_write: true,
+                can_inspect: true,
+                can_preview: false,
+                can_batch: true,
+                preserves_metadata: false,
+                preserves_animation: false,
+                preserves_transparency: false,
+                multipage_or_multitrack: false,
+                domain,
+                notes: "WGS84 (EPSG:4326) geospatial vector conversion.",
+            },
+            Self::Ttf | Self::Otf | Self::Ttc => FormatCapabilities {
+                can_read: true,
+                can_write: false,
+                can_inspect: true,
+                can_preview: false,
+                can_batch: true,
+                preserves_metadata: true,
+                preserves_animation: false,
+                preserves_transparency: false,
+                multipage_or_multitrack: matches!(self, Self::Ttc),
+                domain,
+                notes: "Inspect-only font metadata, glyph count, tables, and fsType embedding flags.",
+            },
+            Self::Unknown => FormatCapabilities {
+                can_read: false,
+                can_write: false,
+                can_inspect: false,
+                can_preview: false,
+                can_batch: false,
+                preserves_metadata: false,
+                preserves_animation: false,
+                preserves_transparency: false,
+                multipage_or_multitrack: false,
+                domain,
+                notes: "Unrecognized format.",
+            },
         }
     }
 
@@ -131,19 +790,31 @@ impl FileFormat {
             Self::Pnm => "ppm",
             Self::Hdr => "hdr",
             Self::Exr => "exr",
+            Self::Dds => "dds",
+            Self::Farbfeld => "ff",
             Self::Svg => "svg",
+            Self::Svgz => "svgz",
             Self::Pdf => "pdf",
             Self::Docx => "docx",
             Self::Pptx => "pptx",
             Self::Odt => "odt",
+            Self::Rtf => "rtf",
             Self::Epub => "epub",
+            Self::Fb2 => "fb2",
             Self::Xlsx => "xlsx",
+            Self::Xls => "xls",
             Self::Ods => "ods",
             Self::Zip => "zip",
             Self::Cbz => "cbz",
+            Self::Cbt => "cbt",
+            Self::Cbr => "cbr",
             Self::Tar => "tar",
             Self::TarGz => "tar.gz",
+            Self::TarXz => "tar.xz",
             Self::Gzip => "gz",
+            Self::Xz => "xz",
+            Self::Lzma => "lzma",
+            Self::Brotli => "br",
             Self::Zstd => "zst",
             Self::SevenZip => "7z",
             Self::Rar => "rar",
@@ -151,20 +822,40 @@ impl FileFormat {
             Self::Wav => "wav",
             Self::Flac => "flac",
             Self::Ogg => "ogg",
+            Self::M4a => "m4a",
+            Self::Aiff => "aiff",
             Self::Mp4 => "mp4",
             Self::Mkv => "mkv",
             Self::Webm => "webm",
             Self::Srt => "srt",
             Self::Vtt => "vtt",
+            Self::Sbv => "sbv",
+            Self::Lrc => "lrc",
+            Self::Ass => "ass",
+            Self::Ssa => "ssa",
             Self::Csv => "csv",
             Self::Tsv => "tsv",
             Self::Json => "json",
             Self::Jsonl => "jsonl",
+            Self::Json5 => "json5",
             Self::Toml => "toml",
+            Self::Yaml => "yaml",
+            Self::Xml => "xml",
+            Self::Ini => "ini",
             Self::Text => "txt",
             Self::Markdown => "md",
             Self::Html => "html",
             Self::Base64 => "b64",
+            Self::Stl => "stl",
+            Self::Obj => "obj",
+            Self::Off => "off",
+            Self::GeoJson => "geojson",
+            Self::Gpx => "gpx",
+            Self::Kml => "kml",
+            Self::Kmz => "kmz",
+            Self::Ttf => "ttf",
+            Self::Otf => "otf",
+            Self::Ttc => "ttc",
             Self::Unknown => "",
         }
     }
@@ -183,19 +874,31 @@ impl FileFormat {
             Self::Pnm => "PNM",
             Self::Hdr => "HDR",
             Self::Exr => "EXR",
+            Self::Dds => "DDS",
+            Self::Farbfeld => "Farbfeld",
             Self::Svg => "SVG",
+            Self::Svgz => "SVGZ",
             Self::Pdf => "PDF",
             Self::Docx => "DOCX",
             Self::Pptx => "PPTX",
             Self::Odt => "ODT",
+            Self::Rtf => "RTF",
             Self::Epub => "EPUB",
+            Self::Fb2 => "FB2",
             Self::Xlsx => "XLSX",
+            Self::Xls => "XLS",
             Self::Ods => "ODS",
             Self::Zip => "ZIP",
             Self::Cbz => "CBZ",
+            Self::Cbt => "CBT",
+            Self::Cbr => "CBR",
             Self::Tar => "TAR",
             Self::TarGz => "TAR.GZ",
+            Self::TarXz => "TAR.XZ",
             Self::Gzip => "GZIP",
+            Self::Xz => "XZ",
+            Self::Lzma => "LZMA",
+            Self::Brotli => "Brotli",
             Self::Zstd => "ZSTD",
             Self::SevenZip => "7Z",
             Self::Rar => "RAR",
@@ -203,20 +906,40 @@ impl FileFormat {
             Self::Wav => "WAV",
             Self::Flac => "FLAC",
             Self::Ogg => "OGG",
+            Self::M4a => "M4A",
+            Self::Aiff => "AIFF",
             Self::Mp4 => "MP4",
             Self::Mkv => "MKV",
             Self::Webm => "WebM",
             Self::Srt => "SRT",
             Self::Vtt => "VTT",
+            Self::Sbv => "SBV",
+            Self::Lrc => "LRC",
+            Self::Ass => "ASS",
+            Self::Ssa => "SSA",
             Self::Csv => "CSV",
             Self::Tsv => "TSV",
             Self::Json => "JSON",
             Self::Jsonl => "JSONL",
+            Self::Json5 => "JSON5",
             Self::Toml => "TOML",
+            Self::Yaml => "YAML",
+            Self::Xml => "XML",
+            Self::Ini => "INI",
             Self::Text => "TXT",
             Self::Markdown => "Markdown",
             Self::Html => "HTML",
             Self::Base64 => "Base64",
+            Self::Stl => "STL",
+            Self::Obj => "OBJ",
+            Self::Off => "OFF",
+            Self::GeoJson => "GeoJSON",
+            Self::Gpx => "GPX",
+            Self::Kml => "KML",
+            Self::Kmz => "KMZ",
+            Self::Ttf => "TTF",
+            Self::Otf => "OTF",
+            Self::Ttc => "TTC",
             Self::Unknown => "Unknown",
         }
     }
@@ -235,7 +958,9 @@ impl FileFormat {
             Self::Pnm => Some("image/x-portable-anymap"),
             Self::Hdr => Some("image/vnd.radiance"),
             Self::Exr => Some("image/aces"),
-            Self::Svg => Some("image/svg+xml"),
+            Self::Dds => Some("image/vnd.ms-dds"),
+            Self::Farbfeld => Some("image/x-farbfeld"),
+            Self::Svg | Self::Svgz => Some("image/svg+xml"),
             Self::Pdf => Some("application/pdf"),
             Self::Docx => {
                 Some("application/vnd.openxmlformats-officedocument.wordprocessingml.document")
@@ -244,13 +969,21 @@ impl FileFormat {
                 Some("application/vnd.openxmlformats-officedocument.presentationml.presentation")
             }
             Self::Odt => Some("application/vnd.oasis.opendocument.text"),
+            Self::Rtf => Some("application/rtf"),
             Self::Epub => Some("application/epub+zip"),
+            Self::Fb2 => Some("application/x-fictionbook+xml"),
             Self::Xlsx => Some("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+            Self::Xls => Some("application/vnd.ms-excel"),
             Self::Ods => Some("application/vnd.oasis.opendocument.spreadsheet"),
             Self::Zip => Some("application/zip"),
             Self::Cbz => Some("application/vnd.comicbook+zip"),
+            Self::Cbt => Some("application/x-cbt"),
+            Self::Cbr => Some("application/vnd.comicbook-rar"),
             Self::Tar => Some("application/x-tar"),
             Self::TarGz | Self::Gzip => Some("application/gzip"),
+            Self::TarXz | Self::Xz => Some("application/x-xz"),
+            Self::Lzma => Some("application/x-lzma"),
+            Self::Brotli => Some("application/x-brotli"),
             Self::Zstd => Some("application/zstd"),
             Self::SevenZip => Some("application/x-7z-compressed"),
             Self::Rar => Some("application/vnd.rar"),
@@ -258,20 +991,39 @@ impl FileFormat {
             Self::Wav => Some("audio/wav"),
             Self::Flac => Some("audio/flac"),
             Self::Ogg => Some("audio/ogg"),
+            Self::M4a => Some("audio/mp4"),
+            Self::Aiff => Some("audio/aiff"),
             Self::Mp4 => Some("video/mp4"),
             Self::Mkv => Some("video/x-matroska"),
             Self::Webm => Some("video/webm"),
             Self::Srt => Some("application/x-subrip"),
             Self::Vtt => Some("text/vtt"),
+            Self::Sbv => Some("text/plain"),
+            Self::Lrc => Some("text/plain"),
+            Self::Ass | Self::Ssa => Some("text/x-ssa"),
             Self::Csv => Some("text/csv"),
             Self::Tsv => Some("text/tab-separated-values"),
             Self::Json => Some("application/json"),
             Self::Jsonl => Some("application/x-ndjson"),
+            Self::Json5 => Some("application/json5"),
             Self::Toml => Some("application/toml"),
+            Self::Yaml => Some("application/yaml"),
+            Self::Xml => Some("application/xml"),
+            Self::Ini => Some("text/plain"),
             Self::Text => Some("text/plain"),
             Self::Markdown => Some("text/markdown"),
             Self::Html => Some("text/html"),
             Self::Base64 => Some("text/plain"),
+            Self::Stl => Some("model/stl"),
+            Self::Obj => Some("model/obj"),
+            Self::Off => Some("model/off"),
+            Self::GeoJson => Some("application/geo+json"),
+            Self::Gpx => Some("application/gpx+xml"),
+            Self::Kml => Some("application/vnd.google-earth.kml+xml"),
+            Self::Kmz => Some("application/vnd.google-earth.kmz"),
+            Self::Ttf => Some("font/ttf"),
+            Self::Otf => Some("font/otf"),
+            Self::Ttc => Some("font/collection"),
             Self::Unknown => None,
         }
     }
@@ -288,7 +1040,10 @@ impl FileFormat {
                 | Self::Qoi
                 | Self::Tga
                 | Self::Exr
+                | Self::Dds
+                | Self::Farbfeld
                 | Self::Svg
+                | Self::Svgz
         )
     }
 
@@ -308,43 +1063,75 @@ impl FileFormat {
             "ico" => Self::Ico,
             "qoi" => Self::Qoi,
             "tga" => Self::Tga,
-            "ppm" | "pgm" | "pbm" | "pnm" => Self::Pnm,
+            "ppm" | "pgm" | "pbm" | "pnm" | "pam" => Self::Pnm,
             "hdr" => Self::Hdr,
             "exr" => Self::Exr,
+            "dds" => Self::Dds,
+            "ff" | "farbfeld" => Self::Farbfeld,
             "svg" => Self::Svg,
+            "svgz" => Self::Svgz,
             "pdf" => Self::Pdf,
             "docx" => Self::Docx,
             "pptx" => Self::Pptx,
             "odt" => Self::Odt,
+            "rtf" => Self::Rtf,
             "epub" => Self::Epub,
-            "xlsx" | "xlsm" | "xlsb" | "xls" => Self::Xlsx,
+            "fb2" => Self::Fb2,
+            "xlsx" | "xlsm" | "xlsb" => Self::Xlsx,
+            "xls" => Self::Xls,
             "ods" => Self::Ods,
             "zip" => Self::Zip,
             "cbz" => Self::Cbz,
+            "cbt" => Self::Cbt,
+            "cbr" => Self::Cbr,
             "tar" => Self::Tar,
             "tgz" | "tar.gz" => Self::TarGz,
+            "txz" | "tar.xz" => Self::TarXz,
             "gz" | "gzip" => Self::Gzip,
+            "xz" => Self::Xz,
+            "lzma" => Self::Lzma,
+            "br" | "brotli" => Self::Brotli,
             "zst" | "zstd" => Self::Zstd,
             "7z" => Self::SevenZip,
             "rar" => Self::Rar,
             "mp3" => Self::Mp3,
-            "wav" => Self::Wav,
+            "wav" | "wave" => Self::Wav,
             "flac" => Self::Flac,
             "ogg" | "oga" => Self::Ogg,
+            "m4a" | "m4b" | "aac" => Self::M4a,
+            "aif" | "aiff" | "aifc" => Self::Aiff,
             "mp4" | "m4v" => Self::Mp4,
             "mkv" => Self::Mkv,
             "webm" => Self::Webm,
             "srt" => Self::Srt,
             "vtt" => Self::Vtt,
+            "sbv" => Self::Sbv,
+            "lrc" => Self::Lrc,
+            "ass" => Self::Ass,
+            "ssa" => Self::Ssa,
             "csv" => Self::Csv,
             "tsv" => Self::Tsv,
             "json" => Self::Json,
             "jsonl" | "ndjson" => Self::Jsonl,
+            "json5" => Self::Json5,
             "toml" => Self::Toml,
+            "yaml" | "yml" => Self::Yaml,
+            "xml" => Self::Xml,
+            "ini" | "cfg" => Self::Ini,
             "txt" | "log" => Self::Text,
             "md" | "markdown" => Self::Markdown,
-            "html" | "htm" => Self::Html,
+            "html" | "htm" | "xhtml" => Self::Html,
             "b64" | "base64" => Self::Base64,
+            "stl" => Self::Stl,
+            "obj" => Self::Obj,
+            "off" => Self::Off,
+            "geojson" => Self::GeoJson,
+            "gpx" => Self::Gpx,
+            "kml" => Self::Kml,
+            "kmz" => Self::Kmz,
+            "ttf" => Self::Ttf,
+            "otf" => Self::Otf,
+            "ttc" | "otc" => Self::Ttc,
             _ => Self::Unknown,
         }
     }
@@ -363,6 +1150,8 @@ impl FileFormat {
             "image/x-portable-anymap" => Self::Pnm,
             "image/vnd.radiance" => Self::Hdr,
             "image/aces" => Self::Exr,
+            "image/vnd.ms-dds" => Self::Dds,
+            "image/x-farbfeld" => Self::Farbfeld,
             "image/svg+xml" => Self::Svg,
             "application/pdf" => Self::Pdf,
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document" => Self::Docx,
@@ -370,13 +1159,21 @@ impl FileFormat {
                 Self::Pptx
             }
             "application/vnd.oasis.opendocument.text" => Self::Odt,
+            "application/rtf" | "text/rtf" => Self::Rtf,
             "application/epub+zip" => Self::Epub,
+            "application/x-fictionbook+xml" => Self::Fb2,
             "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" => Self::Xlsx,
+            "application/vnd.ms-excel" => Self::Xls,
             "application/vnd.oasis.opendocument.spreadsheet" => Self::Ods,
             "application/zip" => Self::Zip,
             "application/vnd.comicbook+zip" => Self::Cbz,
+            "application/x-cbt" => Self::Cbt,
+            "application/vnd.comicbook-rar" => Self::Cbr,
             "application/x-tar" => Self::Tar,
             "application/gzip" => Self::Gzip,
+            "application/x-xz" => Self::Xz,
+            "application/x-lzma" => Self::Lzma,
+            "application/x-brotli" => Self::Brotli,
             "application/zstd" => Self::Zstd,
             "application/x-7z-compressed" => Self::SevenZip,
             "application/vnd.rar" | "application/x-rar-compressed" => Self::Rar,
@@ -384,19 +1181,35 @@ impl FileFormat {
             "audio/wav" | "audio/x-wav" => Self::Wav,
             "audio/flac" => Self::Flac,
             "audio/ogg" => Self::Ogg,
+            "audio/mp4" | "audio/x-m4a" => Self::M4a,
+            "audio/aiff" | "audio/x-aiff" => Self::Aiff,
             "video/mp4" => Self::Mp4,
             "video/x-matroska" => Self::Mkv,
             "video/webm" => Self::Webm,
             "application/x-subrip" => Self::Srt,
             "text/vtt" => Self::Vtt,
+            "text/x-ssa" => Self::Ass,
             "text/csv" => Self::Csv,
             "text/tab-separated-values" => Self::Tsv,
             "application/json" => Self::Json,
             "application/x-ndjson" => Self::Jsonl,
+            "application/json5" => Self::Json5,
             "application/toml" => Self::Toml,
+            "application/yaml" | "text/yaml" => Self::Yaml,
+            "application/xml" | "text/xml" => Self::Xml,
             "text/plain" => Self::Text,
             "text/markdown" => Self::Markdown,
             "text/html" => Self::Html,
+            "model/stl" => Self::Stl,
+            "model/obj" => Self::Obj,
+            "model/off" => Self::Off,
+            "application/geo+json" => Self::GeoJson,
+            "application/gpx+xml" => Self::Gpx,
+            "application/vnd.google-earth.kml+xml" => Self::Kml,
+            "application/vnd.google-earth.kmz" => Self::Kmz,
+            "font/ttf" => Self::Ttf,
+            "font/otf" => Self::Otf,
+            "font/collection" => Self::Ttc,
             _ => Self::Unknown,
         }
     }

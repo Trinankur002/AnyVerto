@@ -1,11 +1,17 @@
 use anyvert_core::{
-    AnyvertError, AtomicStage, CapabilityArity, ConversionJob, ConversionWarning, EngineCapability,
-    EngineDescriptor, FileFormat, Operation, Result, to_extended_length_path,
+    AnyvertError, AtomicStage, CapabilityArity, ConversionEdgeDescriptor, ConversionFidelity,
+    ConversionJob, ConversionWarning, EngineCapability, EngineDescriptor, FileFormat, Operation,
+    OperationSemantic, Result, to_extended_length_path,
 };
 use anyvert_registry::ConversionEngine;
 use flate2::Compression;
 use flate2::read::GzDecoder;
 use flate2::write::GzEncoder;
+use lzma_rust2::{LzmaReader, LzmaWriter, XzReader, XzWriter};
+use quick_xml::Reader as XmlReader;
+use quick_xml::events::Event as XmlEvent;
+use serde::{Deserialize, Serialize};
+use std::collections::HashSet;
 use std::fs::{self, File};
 use std::io::{self, Read, Write};
 use std::path::{Component, Path, PathBuf};
@@ -14,8 +20,25 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::combine_images_to_pdf;
 
-/// Pure-Rust engine for ZIP, 7Z, TAR, TAR.GZ, CBZ -> PDF, and Office/EPUB text extraction.
-/// Zero external `7z.exe` or `pandoc.exe` required.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ArchiveEntryInfo {
+    pub name: String,
+    pub size_bytes: u64,
+    pub compressed_bytes: Option<u64>,
+    pub is_dir: bool,
+}
+
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ArchiveIntegrityReport {
+    pub format: String,
+    pub entry_count: usize,
+    pub total_uncompressed_bytes: u64,
+    pub valid: bool,
+    pub error: Option<String>,
+}
+
+/// Pure-Rust engine for ZIP, 7Z, TAR, TAR.GZ, TAR.XZ, single-stream GZIP/XZ/LZMA/Brotli,
+/// CBZ/CBT -> PDF, and Office/EPUB text extraction. Zero external `7z.exe` or `pandoc.exe` required.
 pub struct PureArchiveEngine;
 
 impl PureArchiveEngine {
@@ -32,11 +55,120 @@ impl Default for PureArchiveEngine {
 
 impl ConversionEngine for PureArchiveEngine {
     fn descriptor(&self) -> EngineDescriptor {
+        let archive_inputs = [
+            FileFormat::Zip,
+            FileFormat::SevenZip,
+            FileFormat::Tar,
+            FileFormat::TarGz,
+            FileFormat::TarXz,
+            FileFormat::Rar,
+        ];
+        let archive_outputs = [
+            FileFormat::Zip,
+            FileFormat::SevenZip,
+            FileFormat::Tar,
+            FileFormat::TarGz,
+            FileFormat::TarXz,
+        ];
+        let mut repack_edges = Vec::new();
+        for &src in &archive_inputs {
+            for &dst in &archive_outputs {
+                repack_edges.push(ConversionEdgeDescriptor {
+                    source: src,
+                    target: dst,
+                    semantic: OperationSemantic::ArchiveRepack,
+                    fidelity: ConversionFidelity::WithLimitations,
+                    notes: Some(if src == FileFormat::Rar {
+                        "Read-only RAR4/RAR5 extract via UnRAR, repacked safely".to_string()
+                    } else if src == dst {
+                        "Repacks archive safely".to_string()
+                    } else {
+                        "Extracts to temp staging and re-archives (Zip-Slip guarded)".to_string()
+                    }),
+                });
+            }
+        }
+
+        let extract_inputs = vec![
+            FileFormat::Docx,
+            FileFormat::Pptx,
+            FileFormat::Odt,
+            FileFormat::Epub,
+        ];
+        let extract_edges = extract_inputs
+            .iter()
+            .map(|&src| ConversionEdgeDescriptor {
+                source: src,
+                target: FileFormat::Text,
+                semantic: OperationSemantic::TextExtract,
+                fidelity: ConversionFidelity::ExtractOnly,
+                notes: Some("Extracts plain text from ZIP/XML container via quick-xml".to_string()),
+            })
+            .collect();
+
+        let comic_inputs = vec![FileFormat::Cbz, FileFormat::Cbt, FileFormat::Cbr];
+        let comic_edges = comic_inputs
+            .iter()
+            .map(|&src| ConversionEdgeDescriptor {
+                source: src,
+                target: FileFormat::Pdf,
+                semantic: OperationSemantic::DocumentRender,
+                fidelity: ConversionFidelity::WithLimitations,
+                notes: Some("Assembles images sorted alphabetically into PDF 1.4".to_string()),
+            })
+            .collect();
+
+        let stream_inputs = vec![
+            FileFormat::Gzip,
+            FileFormat::Xz,
+            FileFormat::Lzma,
+            FileFormat::Brotli,
+        ];
+        let stream_outputs = vec![
+            FileFormat::Gzip,
+            FileFormat::Xz,
+            FileFormat::Lzma,
+            FileFormat::Brotli,
+        ];
+        let mut stream_edges = Vec::new();
+        for &src in &stream_inputs {
+            for &dst in &stream_outputs {
+                stream_edges.push(ConversionEdgeDescriptor {
+                    source: src,
+                    target: dst,
+                    semantic: if src == dst {
+                        OperationSemantic::Compress
+                    } else {
+                        OperationSemantic::ArchiveRepack
+                    },
+                    fidelity: ConversionFidelity::Lossless,
+                    notes: Some("Recompresses single-file stream losslessly".to_string()),
+                });
+            }
+        }
+        // Any plain file (e.g. Text/JSON/CSV/XML) can be compressed to GZIP/XZ/LZMA/Brotli
+        for &src in &[
+            FileFormat::Text,
+            FileFormat::Json,
+            FileFormat::Csv,
+            FileFormat::Xml,
+        ] {
+            for &dst in &stream_outputs {
+                stream_edges.push(ConversionEdgeDescriptor {
+                    source: src,
+                    target: dst,
+                    semantic: OperationSemantic::Compress,
+                    fidelity: ConversionFidelity::Lossless,
+                    notes: Some("Single-stream lossless compression".to_string()),
+                });
+            }
+        }
+
         EngineDescriptor {
             id: "rust-archive".to_string(),
-            name: "Pure-Rust Archive & Container Engine".to_string(),
-            version: "0.1.0".to_string(),
-            license: "MIT OR Apache-2.0".to_string(),
+            name: "Pure-Rust Archive, Compression & Container Engine".to_string(),
+            version: "0.2.0".to_string(),
+            license: "MIT / Apache-2.0".to_string(),
             external_dependencies: Vec::new(),
             supports_batch: true,
             supports_merge: true,
@@ -45,54 +177,63 @@ impl ConversionEngine for PureArchiveEngine {
             capabilities: vec![
                 EngineCapability {
                     operation: Operation::Convert,
-                    input_formats: vec![
-                        FileFormat::Zip,
-                        FileFormat::SevenZip,
-                        FileFormat::Tar,
-                        FileFormat::TarGz,
-                    ],
-                    output_formats: vec![
-                        FileFormat::Zip,
-                        FileFormat::SevenZip,
-                        FileFormat::Tar,
-                        FileFormat::TarGz,
-                    ],
+                    input_formats: archive_inputs.to_vec(),
+                    output_formats: archive_outputs.to_vec(),
+                    edges: repack_edges,
                     arity: CapabilityArity::Batch,
                     supports_resize: false,
                     supports_quality: false,
                     limitations: vec![
                         "Zip-Slip traversal paths are rejected automatically.".to_string(),
-                        "7Z creation and extraction run natively via sevenz-rust2 (LZMA2)."
-                            .to_string(),
+                        "7Z creation/extraction via sevenz-rust2; XZ/LZMA via lzma-rust2.".to_string(),
+                        "RAR4/RAR5 is read/extract only via statically compiled UnRAR (creating RAR is proprietary).".to_string(),
                     ],
                 },
                 EngineCapability {
                     operation: Operation::Convert,
-                    input_formats: vec![
-                        FileFormat::Docx,
-                        FileFormat::Pptx,
-                        FileFormat::Odt,
-                        FileFormat::Epub,
-                    ],
+                    input_formats: extract_inputs,
                     output_formats: vec![FileFormat::Text],
+                    edges: extract_edges,
                     arity: CapabilityArity::Batch,
                     supports_resize: false,
                     supports_quality: false,
                     limitations: vec![
-                        "Extracts readable text directly from ZIP/XML containers (pure Rust)."
+                        "Extracts readable text directly from ZIP/XML containers (pure Rust quick-xml)."
                             .to_string(),
                     ],
                 },
                 EngineCapability {
                     operation: Operation::Convert,
-                    input_formats: vec![FileFormat::Cbz],
+                    input_formats: comic_inputs,
                     output_formats: vec![FileFormat::Pdf],
+                    edges: comic_edges,
                     arity: CapabilityArity::Single,
                     supports_resize: false,
                     supports_quality: true,
                     limitations: vec![
                         "Assembles comic archive images sorted alphabetically into PDF."
                             .to_string(),
+                    ],
+                },
+                EngineCapability {
+                    operation: Operation::Convert,
+                    input_formats: vec![
+                        FileFormat::Gzip,
+                        FileFormat::Xz,
+                        FileFormat::Lzma,
+                        FileFormat::Brotli,
+                        FileFormat::Text,
+                        FileFormat::Json,
+                        FileFormat::Csv,
+                        FileFormat::Xml,
+                    ],
+                    output_formats: stream_outputs,
+                    edges: stream_edges,
+                    arity: CapabilityArity::Batch,
+                    supports_resize: false,
+                    supports_quality: false,
+                    limitations: vec![
+                        "Single-stream lossless compression/recompression.".to_string(),
                     ],
                 },
             ],
@@ -105,39 +246,79 @@ impl ConversionEngine for PureArchiveEngine {
         job: &ConversionJob,
         staging_path: &Path,
     ) -> Result<Vec<ConversionWarning>> {
-        match (job.source_format, job.target_format) {
-            // Repack archive formats
-            (FileFormat::Zip, FileFormat::Tar)
-            | (FileFormat::Zip, FileFormat::TarGz)
-            | (FileFormat::Zip, FileFormat::SevenZip)
-            | (FileFormat::SevenZip, FileFormat::Zip)
-            | (FileFormat::SevenZip, FileFormat::Tar)
-            | (FileFormat::SevenZip, FileFormat::TarGz)
-            | (FileFormat::Tar, FileFormat::Zip)
-            | (FileFormat::Tar, FileFormat::TarGz)
-            | (FileFormat::Tar, FileFormat::SevenZip)
-            | (FileFormat::TarGz, FileFormat::Zip)
-            | (FileFormat::TarGz, FileFormat::Tar)
-            | (FileFormat::TarGz, FileFormat::SevenZip) => {
-                let tmp = tempfile::tempdir().map_err(|e| AnyvertError::io(&job.source_path, e))?;
-                match job.source_format {
-                    FileFormat::Zip => extract_zip_safe(&job.source_path, tmp.path())?,
-                    FileFormat::SevenZip => extract_7z_safe(&job.source_path, tmp.path())?,
-                    FileFormat::Tar => extract_tar_safe(&job.source_path, tmp.path(), false)?,
-                    FileFormat::TarGz => extract_tar_safe(&job.source_path, tmp.path(), true)?,
-                    _ => unreachable!(),
+        let is_archive_in = |f: FileFormat| {
+            matches!(
+                f,
+                FileFormat::Zip
+                    | FileFormat::SevenZip
+                    | FileFormat::Tar
+                    | FileFormat::TarGz
+                    | FileFormat::TarXz
+                    | FileFormat::Rar
+            )
+        };
+        let is_archive_out = |f: FileFormat| {
+            matches!(
+                f,
+                FileFormat::Zip
+                    | FileFormat::SevenZip
+                    | FileFormat::Tar
+                    | FileFormat::TarGz
+                    | FileFormat::TarXz
+            )
+        };
+        let is_stream = |f: FileFormat| {
+            matches!(
+                f,
+                FileFormat::Gzip | FileFormat::Xz | FileFormat::Lzma | FileFormat::Brotli
+            )
+        };
+
+        if is_archive_in(job.source_format) && is_archive_out(job.target_format) {
+            let tmp = tempfile::tempdir().map_err(|e| AnyvertError::io(&job.source_path, e))?;
+            match job.source_format {
+                FileFormat::Zip => extract_zip_safe(&job.source_path, tmp.path())?,
+                FileFormat::SevenZip => extract_7z_safe(&job.source_path, tmp.path())?,
+                FileFormat::Rar => extract_rar_safe(&job.source_path, tmp.path())?,
+                FileFormat::Tar => {
+                    extract_tar_safe(&job.source_path, tmp.path(), TarCompression::None)?
                 }
-                let entries: Vec<PathBuf> = collect_top_entries(tmp.path())?;
-                match job.target_format {
-                    FileFormat::Zip => create_zip(&entries, staging_path)?,
-                    FileFormat::SevenZip => create_7z(&entries, staging_path)?,
-                    FileFormat::Tar => create_tar(&entries, staging_path, false)?,
-                    FileFormat::TarGz => create_tar(&entries, staging_path, true)?,
-                    _ => unreachable!(),
+                FileFormat::TarGz => {
+                    extract_tar_safe(&job.source_path, tmp.path(), TarCompression::Gzip)?
                 }
-                Ok(Vec::new())
+                FileFormat::TarXz => {
+                    extract_tar_safe(&job.source_path, tmp.path(), TarCompression::Xz)?
+                }
+                _ => unreachable!(),
             }
-            // Office / EPUB ZIP+XML -> Plain TXT
+            let entries: Vec<PathBuf> = collect_top_entries(tmp.path())?;
+            let level = job.options.compression_level.map(|l| l.min(9));
+            match job.target_format {
+                FileFormat::Zip => create_zip_with_level(&entries, staging_path, level)?,
+                FileFormat::SevenZip => create_7z(&entries, staging_path)?,
+                FileFormat::Tar => create_tar(&entries, staging_path, TarCompression::None)?,
+                FileFormat::TarGz => {
+                    create_tar_with_level(&entries, staging_path, TarCompression::Gzip, level)?
+                }
+                FileFormat::TarXz => create_tar(&entries, staging_path, TarCompression::Xz)?,
+                _ => unreachable!(),
+            }
+            return Ok(Vec::new());
+        }
+
+        if is_stream(job.target_format) {
+            let raw = if is_stream(job.source_format) {
+                decompress_stream_bytes(&job.source_path, job.source_format)?
+            } else {
+                fs::read(to_extended_length_path(&job.source_path))
+                    .map_err(|e| AnyvertError::io(&job.source_path, e))?
+            };
+            let level = job.options.compression_level.map(|l| l.min(9));
+            compress_stream_bytes_with_level(&raw, staging_path, job.target_format, level)?;
+            return Ok(Vec::new());
+        }
+
+        match (job.source_format, job.target_format) {
             (
                 FileFormat::Docx | FileFormat::Pptx | FileFormat::Odt | FileFormat::Epub,
                 FileFormat::Text,
@@ -146,20 +327,58 @@ impl ConversionEngine for PureArchiveEngine {
                 fs::write(staging_path, text).map_err(|e| AnyvertError::io(staging_path, e))?;
                 Ok(Vec::new())
             }
-            // CBZ -> PDF
             (FileFormat::Cbz, FileFormat::Pdf) => {
                 let tmp = tempfile::tempdir().map_err(|e| AnyvertError::io(&job.source_path, e))?;
                 extract_zip_safe(&job.source_path, tmp.path())?;
                 let mut imgs = Vec::new();
                 collect_images_sorted(tmp.path(), &mut imgs);
                 imgs.sort();
+                let staged_pdf = tmp.path().join("comic.pdf");
                 let (_sz, warns) = combine_images_to_pdf(
                     &imgs,
-                    staging_path,
+                    &staged_pdf,
                     job.options.quality.unwrap_or(85),
                     job.options.width,
-                    true,
+                    false,
                 )?;
+                fs::copy(&staged_pdf, staging_path)
+                    .map_err(|e| AnyvertError::io(staging_path, e))?;
+                Ok(warns)
+            }
+            (FileFormat::Cbt, FileFormat::Pdf) => {
+                let tmp = tempfile::tempdir().map_err(|e| AnyvertError::io(&job.source_path, e))?;
+                extract_tar_safe(&job.source_path, tmp.path(), TarCompression::None)?;
+                let mut imgs = Vec::new();
+                collect_images_sorted(tmp.path(), &mut imgs);
+                imgs.sort();
+                let staged_pdf = tmp.path().join("comic.pdf");
+                let (_sz, warns) = combine_images_to_pdf(
+                    &imgs,
+                    &staged_pdf,
+                    job.options.quality.unwrap_or(85),
+                    job.options.width,
+                    false,
+                )?;
+                fs::copy(&staged_pdf, staging_path)
+                    .map_err(|e| AnyvertError::io(staging_path, e))?;
+                Ok(warns)
+            }
+            (FileFormat::Cbr, FileFormat::Pdf) => {
+                let tmp = tempfile::tempdir().map_err(|e| AnyvertError::io(&job.source_path, e))?;
+                extract_rar_safe(&job.source_path, tmp.path())?;
+                let mut imgs = Vec::new();
+                collect_images_sorted(tmp.path(), &mut imgs);
+                imgs.sort();
+                let staged_pdf = tmp.path().join("comic.pdf");
+                let (_sz, warns) = combine_images_to_pdf(
+                    &imgs,
+                    &staged_pdf,
+                    job.options.quality.unwrap_or(85),
+                    job.options.width,
+                    false,
+                )?;
+                fs::copy(&staged_pdf, staging_path)
+                    .map_err(|e| AnyvertError::io(staging_path, e))?;
                 Ok(warns)
             }
             (from, to) => Err(AnyvertError::UnsupportedConversion {
@@ -169,6 +388,13 @@ impl ConversionEngine for PureArchiveEngine {
             }),
         }
     }
+}
+
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum TarCompression {
+    None,
+    Gzip,
+    Xz,
 }
 
 /// Validates an archive entry path against Zip-Slip directory traversal attacks.
@@ -190,10 +416,361 @@ fn safe_join_entry(dest_root: &Path, entry_name: &str) -> Result<PathBuf> {
     Ok(out)
 }
 
+pub fn compress_stream_bytes(raw: &[u8], destination: &Path, fmt: FileFormat) -> Result<()> {
+    compress_stream_bytes_with_level(raw, destination, fmt, None)
+}
+
+pub fn compress_stream_bytes_with_level(
+    raw: &[u8],
+    destination: &Path,
+    fmt: FileFormat,
+    level: Option<u8>,
+) -> Result<()> {
+    let file = File::create(destination).map_err(|e| AnyvertError::io(destination, e))?;
+    let map_err = |e: io::Error| AnyvertError::io(destination, e);
+    match fmt {
+        FileFormat::Gzip => {
+            let comp = level
+                .map(|l| Compression::new(l.min(9) as u32))
+                .unwrap_or_default();
+            let mut enc = GzEncoder::new(file, comp);
+            enc.write_all(raw).map_err(map_err)?;
+            enc.finish().map_err(map_err)?;
+        }
+        FileFormat::Xz => {
+            let mut enc = XzWriter::new(file, lzma_rust2::XzOptions::default()).map_err(|e| {
+                AnyvertError::ImageError {
+                    path: destination.to_path_buf(),
+                    message: format!("XZ init failed: {e}"),
+                }
+            })?;
+            enc.write_all(raw).map_err(map_err)?;
+            enc.finish().map_err(map_err)?;
+        }
+        FileFormat::Lzma => {
+            let mut enc = LzmaWriter::new_use_header(
+                file,
+                &lzma_rust2::LzmaOptions::default(),
+                Some(raw.len() as u64),
+            )
+            .map_err(|e| AnyvertError::ImageError {
+                path: destination.to_path_buf(),
+                message: format!("LZMA init failed: {e}"),
+            })?;
+            enc.write_all(raw).map_err(map_err)?;
+            enc.finish().map_err(map_err)?;
+        }
+        FileFormat::Brotli => {
+            let mut enc = brotli::CompressorWriter::new(file, 4096, 5, 22);
+            enc.write_all(raw).map_err(map_err)?;
+            enc.flush().map_err(map_err)?;
+        }
+        other => {
+            return Err(AnyvertError::InvalidOption {
+                name: "format".to_string(),
+                reason: format!("not a single-stream compression format: {other}"),
+            });
+        }
+    }
+    Ok(())
+}
+
+pub fn decompress_stream_bytes(source: &Path, fmt: FileFormat) -> Result<Vec<u8>> {
+    let file =
+        File::open(to_extended_length_path(source)).map_err(|e| AnyvertError::io(source, e))?;
+    let mut out = Vec::new();
+    let map_err = |e: io::Error| AnyvertError::ImageError {
+        path: source.to_path_buf(),
+        message: format!("failed to decompress {}: {e}", fmt.display_name()),
+    };
+    match fmt {
+        FileFormat::Gzip => GzDecoder::new(file)
+            .read_to_end(&mut out)
+            .map_err(map_err)?,
+        FileFormat::Xz => XzReader::new(file, false)
+            .read_to_end(&mut out)
+            .map_err(map_err)?,
+        FileFormat::Lzma => {
+            let mut dec = LzmaReader::new_mem_limit(file, u32::MAX, None).map_err(|e| {
+                AnyvertError::ImageError {
+                    path: source.to_path_buf(),
+                    message: format!("invalid LZMA header: {e}"),
+                }
+            })?;
+            dec.read_to_end(&mut out).map_err(map_err)?
+        }
+        FileFormat::Brotli => brotli::Decompressor::new(file, 4096)
+            .read_to_end(&mut out)
+            .map_err(map_err)?,
+        other => {
+            return Err(AnyvertError::InvalidOption {
+                name: "format".to_string(),
+                reason: format!("not a single-stream compression format: {other}"),
+            });
+        }
+    };
+    Ok(out)
+}
+
+/// Decompresses a single-stream file (`.gz`, `.xz`, `.lzma`, `.br`) atomically.
+pub fn decompress_stream_file(source: &Path, destination: &Path, fmt: FileFormat) -> Result<u64> {
+    let bytes = decompress_stream_bytes(source, fmt)?;
+    let stage = AtomicStage::create(destination)?;
+    fs::write(stage.temp_path(), &bytes).map_err(|e| AnyvertError::io(destination, e))?;
+    stage.commit(false)
+}
+
+/// Lists entries inside a ZIP/CBZ, 7Z, TAR, TAR.GZ, TAR.XZ, or CBT archive without extracting.
+pub fn list_archive_entries(archive_path: &Path, fmt: FileFormat) -> Result<Vec<ArchiveEntryInfo>> {
+    let ext_path = to_extended_length_path(archive_path);
+    match fmt {
+        FileFormat::Zip | FileFormat::Cbz | FileFormat::Kmz => {
+            let file = File::open(&ext_path).map_err(|e| AnyvertError::io(archive_path, e))?;
+            let mut archive = ZipArchive::new(file).map_err(|e| AnyvertError::ImageError {
+                path: archive_path.to_path_buf(),
+                message: format!("invalid ZIP archive: {e}"),
+            })?;
+            let mut list = Vec::with_capacity(archive.len());
+            for i in 0..archive.len() {
+                let entry = archive.by_index(i).map_err(|e| AnyvertError::ImageError {
+                    path: archive_path.to_path_buf(),
+                    message: e.to_string(),
+                })?;
+                let name = entry
+                    .name()
+                    .map(|s| s.into_owned())
+                    .unwrap_or_else(|_| "<invalid utf-8>".to_string());
+                list.push(ArchiveEntryInfo {
+                    name,
+                    size_bytes: entry.size(),
+                    compressed_bytes: Some(entry.compressed_size()),
+                    is_dir: entry.is_dir(),
+                });
+            }
+            Ok(list)
+        }
+        FileFormat::SevenZip => {
+            let mut list = Vec::new();
+            sevenz_rust2::decompress_file_with_extract_fn(
+                &ext_path,
+                Path::new("."),
+                |entry, _, _| {
+                    list.push(ArchiveEntryInfo {
+                        name: entry.name().to_string(),
+                        size_bytes: entry.size(),
+                        compressed_bytes: None,
+                        is_dir: entry.is_directory(),
+                    });
+                    Ok(true)
+                },
+            )
+            .map_err(|e| AnyvertError::ImageError {
+                path: archive_path.to_path_buf(),
+                message: format!("invalid 7z archive: {e}"),
+            })?;
+            Ok(list)
+        }
+        FileFormat::Tar | FileFormat::Cbt | FileFormat::TarGz | FileFormat::TarXz => {
+            let file = File::open(&ext_path).map_err(|e| AnyvertError::io(archive_path, e))?;
+            let reader: Box<dyn Read> = match fmt {
+                FileFormat::TarGz => Box::new(GzDecoder::new(file)),
+                FileFormat::TarXz => Box::new(XzReader::new(file, false)),
+                _ => Box::new(file),
+            };
+            let mut archive = tar::Archive::new(reader);
+            let mut list = Vec::new();
+            for entry_res in archive
+                .entries()
+                .map_err(|e| AnyvertError::io(archive_path, e))?
+            {
+                let entry = entry_res.map_err(|e| AnyvertError::io(archive_path, e))?;
+                let name = entry
+                    .path()
+                    .map(|p| p.to_string_lossy().into_owned())
+                    .unwrap_or_default();
+                list.push(ArchiveEntryInfo {
+                    name,
+                    size_bytes: entry.size(),
+                    compressed_bytes: None,
+                    is_dir: entry.header().entry_type().is_dir(),
+                });
+            }
+            Ok(list)
+        }
+        FileFormat::Rar | FileFormat::Cbr => {
+            let mut archive = unrar::Archive::new(archive_path)
+                .open_for_listing()
+                .map_err(|e| AnyvertError::ImageError {
+                    path: archive_path.to_path_buf(),
+                    message: format!("invalid RAR archive: {e}"),
+                })?;
+            let mut list = Vec::new();
+            while let Some(header) =
+                archive
+                    .read_header()
+                    .map_err(|e| AnyvertError::ImageError {
+                        path: archive_path.to_path_buf(),
+                        message: format!("failed to read RAR header: {e}"),
+                    })?
+            {
+                let e = header.entry();
+                list.push(ArchiveEntryInfo {
+                    name: e.filename.to_string_lossy().into_owned(),
+                    size_bytes: e.unpacked_size,
+                    compressed_bytes: None,
+                    is_dir: e.is_directory(),
+                });
+                archive = header.skip().map_err(|e| AnyvertError::ImageError {
+                    path: archive_path.to_path_buf(),
+                    message: format!("failed to advance RAR archive: {e}"),
+                })?;
+            }
+            Ok(list)
+        }
+        other => Err(AnyvertError::InvalidOption {
+            name: "format".to_string(),
+            reason: format!("archive listing not supported for {}", other.display_name()),
+        }),
+    }
+}
+
+/// Verifies archive integrity by streaming every entry through its decompressor to `io::sink()`.
+pub fn verify_archive_integrity(
+    archive_path: &Path,
+    fmt: FileFormat,
+) -> Result<ArchiveIntegrityReport> {
+    let ext_path = to_extended_length_path(archive_path);
+    let mut entry_count = 0usize;
+    let mut total_bytes = 0u64;
+
+    let check: Result<()> = (|| match fmt {
+        FileFormat::Zip | FileFormat::Cbz | FileFormat::Kmz => {
+            let file = File::open(&ext_path).map_err(|e| AnyvertError::io(archive_path, e))?;
+            let mut archive = ZipArchive::new(file).map_err(|e| AnyvertError::ImageError {
+                path: archive_path.to_path_buf(),
+                message: e.to_string(),
+            })?;
+            for i in 0..archive.len() {
+                let mut entry = archive.by_index(i).map_err(|e| AnyvertError::ImageError {
+                    path: archive_path.to_path_buf(),
+                    message: e.to_string(),
+                })?;
+                if !entry.is_dir() {
+                    total_bytes += io::copy(&mut entry, &mut io::sink())
+                        .map_err(|e| AnyvertError::io(archive_path, e))?;
+                }
+                entry_count += 1;
+            }
+            Ok(())
+        }
+        FileFormat::SevenZip => {
+            sevenz_rust2::decompress_file_with_extract_fn(
+                &ext_path,
+                Path::new("."),
+                |entry, reader, _| {
+                    if !entry.is_directory() {
+                        total_bytes += io::copy(reader, &mut io::sink())?;
+                    }
+                    entry_count += 1;
+                    Ok(true)
+                },
+            )
+            .map_err(|e| AnyvertError::ImageError {
+                path: archive_path.to_path_buf(),
+                message: e.to_string(),
+            })?;
+            Ok(())
+        }
+        FileFormat::Tar | FileFormat::Cbt | FileFormat::TarGz | FileFormat::TarXz => {
+            let file = File::open(&ext_path).map_err(|e| AnyvertError::io(archive_path, e))?;
+            let reader: Box<dyn Read> = match fmt {
+                FileFormat::TarGz => Box::new(GzDecoder::new(file)),
+                FileFormat::TarXz => Box::new(XzReader::new(file, false)),
+                _ => Box::new(file),
+            };
+            let mut archive = tar::Archive::new(reader);
+            for entry_res in archive
+                .entries()
+                .map_err(|e| AnyvertError::io(archive_path, e))?
+            {
+                let mut entry = entry_res.map_err(|e| AnyvertError::io(archive_path, e))?;
+                if !entry.header().entry_type().is_dir() {
+                    total_bytes += io::copy(&mut entry, &mut io::sink())
+                        .map_err(|e| AnyvertError::io(archive_path, e))?;
+                }
+                entry_count += 1;
+            }
+            Ok(())
+        }
+        FileFormat::Rar | FileFormat::Cbr => {
+            let mut archive = unrar::Archive::new(archive_path)
+                .open_for_processing()
+                .map_err(|e| AnyvertError::ImageError {
+                    path: archive_path.to_path_buf(),
+                    message: format!("invalid RAR archive: {e}"),
+                })?;
+            while let Some(header) =
+                archive
+                    .read_header()
+                    .map_err(|e| AnyvertError::ImageError {
+                        path: archive_path.to_path_buf(),
+                        message: format!("failed to read RAR header: {e}"),
+                    })?
+            {
+                let e = header.entry();
+                if !e.is_directory() {
+                    total_bytes += e.unpacked_size;
+                }
+                entry_count += 1;
+                archive = header.test().map_err(|e| AnyvertError::ImageError {
+                    path: archive_path.to_path_buf(),
+                    message: format!("RAR integrity check failed: {e}"),
+                })?;
+            }
+            Ok(())
+        }
+        other => Err(AnyvertError::InvalidOption {
+            name: "format".to_string(),
+            reason: format!(
+                "integrity verification not supported for {}",
+                other.display_name()
+            ),
+        }),
+    })();
+
+    Ok(match check {
+        Ok(()) => ArchiveIntegrityReport {
+            format: fmt.display_name().to_string(),
+            entry_count,
+            total_uncompressed_bytes: total_bytes,
+            valid: true,
+            error: None,
+        },
+        Err(err) => ArchiveIntegrityReport {
+            format: fmt.display_name().to_string(),
+            entry_count,
+            total_uncompressed_bytes: total_bytes,
+            valid: false,
+            error: Some(err.to_string()),
+        },
+    })
+}
+
 pub fn create_zip(sources: &[PathBuf], destination: &Path) -> Result<()> {
+    create_zip_with_level(sources, destination, None)
+}
+
+pub fn create_zip_with_level(
+    sources: &[PathBuf],
+    destination: &Path,
+    level: Option<u8>,
+) -> Result<()> {
     let file = File::create(destination).map_err(|e| AnyvertError::io(destination, e))?;
     let mut zip = ZipWriter::new(file);
-    let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    let mut opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    if let Some(lvl) = level {
+        opts = opts.compression_level(Some(lvl.min(9) as i64));
+    }
 
     for src in sources {
         let base_name = src
@@ -218,6 +795,21 @@ pub fn create_zip(sources: &[PathBuf], destination: &Path) -> Result<()> {
         message: e.to_string(),
     })?;
     Ok(())
+}
+
+/// Bundles image files into a CBZ comic book archive (sorted by filename).
+pub fn create_cbz(images: &[PathBuf], destination: &Path) -> Result<u64> {
+    if images.is_empty() {
+        return Err(AnyvertError::InvalidOption {
+            name: "images".to_string(),
+            reason: "at least one image is required to build a CBZ".to_string(),
+        });
+    }
+    let mut sorted = images.to_vec();
+    sorted.sort();
+    let stage = AtomicStage::create(destination)?;
+    create_zip(&sorted, stage.temp_path())?;
+    stage.commit(false)
 }
 
 fn add_dir_to_zip<W: Write + io::Seek>(
@@ -282,32 +874,75 @@ pub fn extract_zip_safe(archive_path: &Path, out_dir: &Path) -> Result<()> {
     Ok(())
 }
 
-pub fn create_tar(sources: &[PathBuf], destination: &Path, gzip: bool) -> Result<()> {
+pub fn create_tar(
+    sources: &[PathBuf],
+    destination: &Path,
+    compression: TarCompression,
+) -> Result<()> {
+    create_tar_with_level(sources, destination, compression, None)
+}
+
+pub fn create_tar_with_level(
+    sources: &[PathBuf],
+    destination: &Path,
+    compression: TarCompression,
+    level: Option<u8>,
+) -> Result<()> {
+    fn append_all<W: Write>(builder: &mut tar::Builder<W>, sources: &[PathBuf]) -> Result<()> {
+        for src in sources {
+            let name = src
+                .file_name()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            if src.is_file() {
+                builder
+                    .append_path_with_name(src, &name)
+                    .map_err(|e| AnyvertError::io(src, e))?;
+            } else if src.is_dir() {
+                builder
+                    .append_dir_all(&name, src)
+                    .map_err(|e| AnyvertError::io(src, e))?;
+            }
+        }
+        Ok(())
+    }
+
     let file = File::create(destination).map_err(|e| AnyvertError::io(destination, e))?;
-    let writer: Box<dyn Write> = if gzip {
-        Box::new(GzEncoder::new(file, Compression::default()))
-    } else {
-        Box::new(file)
-    };
-    let mut builder = tar::Builder::new(writer);
-    for src in sources {
-        let name = src
-            .file_name()
-            .map(|s| s.to_string_lossy().into_owned())
-            .unwrap_or_default();
-        if src.is_file() {
+    match compression {
+        TarCompression::None => {
+            let mut builder = tar::Builder::new(file);
+            append_all(&mut builder, sources)?;
             builder
-                .append_path_with_name(src, &name)
-                .map_err(|e| AnyvertError::io(src, e))?;
-        } else if src.is_dir() {
-            builder
-                .append_dir_all(&name, src)
-                .map_err(|e| AnyvertError::io(src, e))?;
+                .finish()
+                .map_err(|e| AnyvertError::io(destination, e))?;
+        }
+        TarCompression::Gzip => {
+            let comp = level
+                .map(|l| Compression::new(l.min(9) as u32))
+                .unwrap_or_default();
+            let enc = GzEncoder::new(file, comp);
+            let mut builder = tar::Builder::new(enc);
+            append_all(&mut builder, sources)?;
+            let enc = builder
+                .into_inner()
+                .map_err(|e| AnyvertError::io(destination, e))?;
+            enc.finish().map_err(|e| AnyvertError::io(destination, e))?;
+        }
+        TarCompression::Xz => {
+            let enc = XzWriter::new(file, lzma_rust2::XzOptions::default()).map_err(|e| {
+                AnyvertError::ImageError {
+                    path: destination.to_path_buf(),
+                    message: format!("XZ init failed: {e}"),
+                }
+            })?;
+            let mut builder = tar::Builder::new(enc);
+            append_all(&mut builder, sources)?;
+            let enc = builder
+                .into_inner()
+                .map_err(|e| AnyvertError::io(destination, e))?;
+            enc.finish().map_err(|e| AnyvertError::io(destination, e))?;
         }
     }
-    builder
-        .finish()
-        .map_err(|e| AnyvertError::io(destination, e))?;
     Ok(())
 }
 
@@ -382,6 +1017,46 @@ fn add_dir_to_7z<W: Write + io::Seek>(
     Ok(())
 }
 
+/// Extracts a RAR4/RAR5 archive safely (Zip-Slip guarded) via statically compiled UnRAR.
+/// Note: RAR creation is proprietary and intentionally unsupported.
+pub fn extract_rar_safe(archive_path: &Path, out_dir: &Path) -> Result<()> {
+    fs::create_dir_all(out_dir).map_err(|e| AnyvertError::io(out_dir, e))?;
+    let mut archive = unrar::Archive::new(archive_path)
+        .open_for_processing()
+        .map_err(|e| AnyvertError::ImageError {
+            path: archive_path.to_path_buf(),
+            message: format!("failed to open RAR archive: {e}"),
+        })?;
+    while let Some(header) = archive
+        .read_header()
+        .map_err(|e| AnyvertError::ImageError {
+            path: archive_path.to_path_buf(),
+            message: format!("failed to read RAR header: {e}"),
+        })?
+    {
+        let entry_name = header.entry().filename.to_string_lossy().into_owned();
+        let target = safe_join_entry(out_dir, &entry_name)?;
+        if header.entry().is_directory() {
+            fs::create_dir_all(&target).map_err(|e| AnyvertError::io(&target, e))?;
+            archive = header.skip().map_err(|e| AnyvertError::ImageError {
+                path: archive_path.to_path_buf(),
+                message: format!("failed to skip RAR directory entry: {e}"),
+            })?;
+        } else {
+            if let Some(parent) = target.parent() {
+                fs::create_dir_all(parent).map_err(|e| AnyvertError::io(parent, e))?;
+            }
+            archive = header
+                .extract_to(&target)
+                .map_err(|e| AnyvertError::ImageError {
+                    path: archive_path.to_path_buf(),
+                    message: format!("failed to extract RAR entry '{entry_name}': {e}"),
+                })?;
+        }
+    }
+    Ok(())
+}
+
 pub fn extract_7z_safe(archive_path: &Path, out_dir: &Path) -> Result<()> {
     fs::create_dir_all(out_dir).map_err(|e| AnyvertError::io(out_dir, e))?;
     let mut traversal_err: Option<AnyvertError> = None;
@@ -420,14 +1095,18 @@ pub fn extract_7z_safe(archive_path: &Path, out_dir: &Path) -> Result<()> {
     })
 }
 
-pub fn extract_tar_safe(archive_path: &Path, out_dir: &Path, gzip: bool) -> Result<()> {
+pub fn extract_tar_safe(
+    archive_path: &Path,
+    out_dir: &Path,
+    compression: TarCompression,
+) -> Result<()> {
     fs::create_dir_all(out_dir).map_err(|e| AnyvertError::io(out_dir, e))?;
     let file = File::open(to_extended_length_path(archive_path))
         .map_err(|e| AnyvertError::io(archive_path, e))?;
-    let reader: Box<dyn Read> = if gzip {
-        Box::new(GzDecoder::new(file))
-    } else {
-        Box::new(file)
+    let reader: Box<dyn Read> = match compression {
+        TarCompression::None => Box::new(file),
+        TarCompression::Gzip => Box::new(GzDecoder::new(file)),
+        TarCompression::Xz => Box::new(XzReader::new(file, false)),
     };
     let mut archive = tar::Archive::new(reader);
     for entry_res in archive
@@ -455,7 +1134,8 @@ pub fn extract_tar_safe(archive_path: &Path, out_dir: &Path, gzip: bool) -> Resu
     Ok(())
 }
 
-/// Extracts readable plain text from ZIP+XML containers (`DOCX`, `PPTX`, `ODT`, `EPUB`).
+/// Extracts readable plain text from ZIP+XML containers (`DOCX`, `PPTX`, `ODT`, `EPUB`)
+/// using `quick-xml` so numeric entities and attribute quotes are handled accurately.
 pub fn extract_container_text(path: &Path, fmt: FileFormat) -> Result<String> {
     let file = File::open(to_extended_length_path(path)).map_err(|e| AnyvertError::io(path, e))?;
     let mut archive = ZipArchive::new(file).map_err(|e| AnyvertError::ImageError {
@@ -488,14 +1168,66 @@ pub fn extract_container_text(path: &Path, fmt: FileFormat) -> Result<String> {
         if let Ok(mut entry) = archive.by_name(&name) {
             let mut xml = String::new();
             if entry.read_to_string(&mut xml).is_ok() {
-                sections.push(strip_xml_tags(&xml));
+                sections.push(extract_xml_text(&xml));
             }
         }
     }
     Ok(sections.join("\n\n"))
 }
 
-/// Extracts embedded media files (e.g., `word/media/*`, `ppt/media/*`, `Pictures/*`) from Office/EPUB.
+fn extract_xml_text(xml: &str) -> String {
+    let mut reader = XmlReader::from_str(xml);
+    let mut out = String::new();
+    loop {
+        match reader.read_event() {
+            Ok(XmlEvent::Text(e)) => {
+                let decoded = e.xml_content(quick_xml::XmlVersion::Implicit1_0);
+                out.push_str(&decoded);
+            }
+            Ok(XmlEvent::GeneralRef(e)) => {
+                let raw = e.as_ref();
+                let ch = match raw {
+                    "amp" => Some('&'),
+                    "lt" => Some('<'),
+                    "gt" => Some('>'),
+                    "quot" => Some('"'),
+                    "apos" => Some('\''),
+                    s if s.starts_with("#x") || s.starts_with("#X") => {
+                        u32::from_str_radix(&s[2..], 16)
+                            .ok()
+                            .and_then(char::from_u32)
+                    }
+                    s if s.starts_with('#') => s[1..].parse::<u32>().ok().and_then(char::from_u32),
+                    _ => None,
+                };
+                if let Some(c) = ch {
+                    out.push(c);
+                }
+            }
+            Ok(XmlEvent::Empty(ref e)) => {
+                let name = e.name();
+                if matches!(name.as_ref(), "w:br" | "br" | "text:line-break") {
+                    out.push('\n');
+                }
+            }
+            Ok(XmlEvent::End(ref e)) => {
+                let name = e.name();
+                if matches!(
+                    name.as_ref(),
+                    "w:p" | "text:p" | "p" | "a:p" | "h1" | "h2" | "h3" | "li" | "div"
+                ) {
+                    out.push('\n');
+                }
+            }
+            Ok(XmlEvent::Eof) | Err(_) => break,
+            _ => {}
+        }
+    }
+    out.trim_end().to_string()
+}
+
+/// Extracts embedded media files (e.g., `word/media/*`, `ppt/media/*`, `Pictures/*`) from Office/EPUB,
+/// safely resolving duplicate filenames instead of overwriting.
 pub fn extract_container_media(path: &Path, out_dir: &Path) -> Result<usize> {
     fs::create_dir_all(out_dir).map_err(|e| AnyvertError::io(out_dir, e))?;
     let file = File::open(to_extended_length_path(path)).map_err(|e| AnyvertError::io(path, e))?;
@@ -504,6 +1236,7 @@ pub fn extract_container_media(path: &Path, out_dir: &Path) -> Result<usize> {
         message: e.to_string(),
     })?;
 
+    let mut used: HashSet<String> = HashSet::new();
     let mut count = 0usize;
     for i in 0..archive.len() {
         let mut entry = archive.by_index(i).map_err(|e| AnyvertError::ImageError {
@@ -524,13 +1257,34 @@ pub fn extract_container_media(path: &Path, out_dir: &Path) -> Result<usize> {
                 || name.starts_with("Pictures/"))
             && let Some(fname) = Path::new(&name).file_name()
         {
-            let target = out_dir.join(fname);
+            let target = unique_media_target(out_dir, &fname.to_string_lossy(), &mut used);
             let mut out = File::create(&target).map_err(|e| AnyvertError::io(&target, e))?;
             io::copy(&mut entry, &mut out).map_err(|e| AnyvertError::io(&target, e))?;
             count += 1;
         }
     }
     Ok(count)
+}
+
+fn unique_media_target(out_dir: &Path, raw_name: &str, used: &mut HashSet<String>) -> PathBuf {
+    let p = Path::new(raw_name);
+    let stem = p.file_stem().and_then(|s| s.to_str()).unwrap_or("media");
+    let ext = p.extension().and_then(|s| s.to_str()).unwrap_or("");
+    let mut candidate = out_dir.join(raw_name);
+    let mut key = raw_name.to_ascii_lowercase();
+    let mut idx = 1u32;
+    while used.contains(&key) || candidate.exists() {
+        let next = if ext.is_empty() {
+            format!("{stem} ({idx})")
+        } else {
+            format!("{stem} ({idx}).{ext}")
+        };
+        key = next.to_ascii_lowercase();
+        candidate = out_dir.join(&next);
+        idx += 1;
+    }
+    used.insert(key);
+    candidate
 }
 
 /// Splits any file into numbered binary parts (`<name>.part001`, ...).
@@ -596,40 +1350,6 @@ pub fn rejoin_file_chunks(parts: &[PathBuf], destination: &Path) -> Result<u64> 
     stage.commit(false)
 }
 
-fn strip_xml_tags(xml: &str) -> String {
-    let mut out = String::new();
-    let mut in_tag = false;
-    let mut tag_buf = String::new();
-    for c in xml.chars() {
-        match c {
-            '<' => {
-                in_tag = true;
-                tag_buf.clear();
-            }
-            '>' => {
-                in_tag = false;
-                let t = tag_buf.trim();
-                if t.starts_with("/w:p")
-                    || t.starts_with("/text:p")
-                    || t.starts_with("/p")
-                    || t.starts_with("/a:p")
-                    || t.starts_with("w:br")
-                    || t.starts_with("br")
-                {
-                    out.push('\n');
-                }
-            }
-            ch if in_tag => tag_buf.push(ch),
-            ch => out.push(ch),
-        }
-    }
-    out.replace("&amp;", "&")
-        .replace("&lt;", "<")
-        .replace("&gt;", ">")
-        .replace("&quot;", "\"")
-        .replace("&apos;", "'")
-}
-
 fn collect_top_entries(dir: &Path) -> Result<Vec<PathBuf>> {
     Ok(fs::read_dir(dir)
         .map_err(|e| AnyvertError::io(dir, e))?
@@ -667,12 +1387,20 @@ mod tests {
     use super::*;
 
     #[test]
-    fn creates_and_extracts_zip_and_blocks_zip_slip() {
+    fn creates_lists_verifies_and_extracts_zip_and_blocks_zip_slip() {
         let dir = tempfile::tempdir().unwrap();
         let f1 = dir.path().join("hello.txt");
         fs::write(&f1, b"pure rust zip!").unwrap();
         let zip_path = dir.path().join("test.zip");
         create_zip(&[f1], &zip_path).unwrap();
+
+        let listed = list_archive_entries(&zip_path, FileFormat::Zip).unwrap();
+        assert_eq!(listed.len(), 1);
+        assert_eq!(listed[0].name, "hello.txt");
+
+        let report = verify_archive_integrity(&zip_path, FileFormat::Zip).unwrap();
+        assert!(report.valid);
+        assert_eq!(report.entry_count, 1);
 
         let out = dir.path().join("out");
         extract_zip_safe(&zip_path, &out).unwrap();
@@ -681,6 +1409,41 @@ mod tests {
         // Zip-Slip guard
         assert!(safe_join_entry(&out, "../evil.txt").is_err());
         assert!(safe_join_entry(&out, "/abs/evil.txt").is_err());
+    }
+
+    #[test]
+    fn round_trips_tar_xz_and_stream_codecs() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("payload.txt");
+        fs::write(&src, b"Hello AnyVert XZ/LZMA/Brotli/Gzip!").unwrap();
+
+        let txz = dir.path().join("pack.tar.xz");
+        create_tar(std::slice::from_ref(&src), &txz, TarCompression::Xz).unwrap();
+        let out_dir = dir.path().join("txz_out");
+        extract_tar_safe(&txz, &out_dir, TarCompression::Xz).unwrap();
+        assert_eq!(
+            fs::read(out_dir.join("payload.txt")).unwrap(),
+            b"Hello AnyVert XZ/LZMA/Brotli/Gzip!"
+        );
+
+        let raw = fs::read(&src).unwrap();
+        for fmt in [
+            FileFormat::Gzip,
+            FileFormat::Xz,
+            FileFormat::Lzma,
+            FileFormat::Brotli,
+        ] {
+            let compressed = dir.path().join(format!("p.{}", fmt.extension()));
+            compress_stream_bytes(&raw, &compressed, fmt).unwrap();
+            let back = decompress_stream_bytes(&compressed, fmt).unwrap();
+            assert_eq!(back, raw, "round-trip failed for {fmt}");
+        }
+    }
+
+    #[test]
+    fn decodes_xml_entities_cleanly() {
+        let xml = r#"<w:p><w:r><w:t>Rock &amp; Roll &#x2014; It&#39;s &quot;great&quot;</w:t></w:r></w:p>"#;
+        assert_eq!(extract_xml_text(xml), "Rock & Roll — It's \"great\"");
     }
 
     #[test]

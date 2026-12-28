@@ -7,7 +7,7 @@ Built in Rust with a native GPU-accelerated interface (**GPUI `0.3.0`**). Every 
 ![Platform](https://img.shields.io/badge/platform-Windows%2011%20x64-0078D4?style=flat-square)
 ![Language](https://img.shields.io/badge/built%20with-Rust%201.101%2B-dea584?style=flat-square)
 ![UI](https://img.shields.io/badge/UI-GPUI%200.3.0-4f7cff?style=flat-square)
-![License](https://img.shields.io/badge/license-MIT%20OR%20Apache--2.0-22c55e?style=flat-square)
+![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-f59e0b?style=flat-square)
 
 ---
 
@@ -26,13 +26,14 @@ Built in Rust with a native GPU-accelerated interface (**GPUI `0.3.0`**). Every 
 
 | Category | Engine / Crates | Supported Operations |
 | :--- | :--- | :--- |
-| **Images & SVG** | `image 0.25.10`, `resvg 0.49.0` | **13 inputs** (`PNG`, `JPEG`, `WebP`, `GIF`, `BMP`, `TIFF`, `ICO`, `QOI`, `TGA`, `PNM`, `HDR`, `EXR`, `SVG`) → **12 raster outputs**. Resize, continuous JPEG/PDF quality slider, alpha-flatten warnings, ICO 256×256 cap. |
-| **Optimization & Privacy** | `oxipng 10.2.1`, `little_exif 0.6.23` | Lossless PNG optimization (never bloats output) and non-destructive EXIF/XMP/TIFF metadata stripping (`JPEG`, `PNG`, `WebP`, `TIFF`). |
-| **Audio** | `symphonia 0.6.1`, `hound 3.5.1`, `flacenc 0.5.1` | Decode `MP3`, `WAV`, `FLAC`, `OGG`, and `MP4/M4A` audio tracks → export `WAV` or lossless `FLAC`. |
-| **Archives & Containers** | `zip 9.10.1`, `sevenz-rust2 0.30.0`, `tar`, `flate2` | `ZIP ↔ 7Z ↔ TAR ↔ TAR.GZ` create, extract, and repack (Zip-Slip guarded), `DOCX/PPTX/ODT/EPUB → TXT` + embedded media extraction, `CBZ → PDF`, and binary split/rejoin. |
-| **PDF** | `lopdf 0.48.0` + built-in writer | `Images → PDF`, merge PDFs, split pages, inspect metadata/pages, strip Info/XMP metadata, extract embedded JPEG images. |
-| **Data & Markup** | `calamine 0.41.0`, `pulldown-cmark`, `toml`, `base64` | `CSV ↔ TSV ↔ JSON ↔ JSONL ↔ TOML`, `XLSX/ODS → CSV/TSV/JSON`, `Markdown → HTML/TXT`, `SRT ↔ VTT ↔ TXT`, `Base64` encode/decode. |
-| **Office Writers** | `rust_xlsxwriter 0.107.0`, `docx-rs 0.4.22` | `CSV/TSV/JSON → XLSX` (bold headers, numeric typing, auto-fit columns) and `Markdown/TXT → DOCX`. |
+| **Images & Vector** | `image 0.25.10`, `resvg 0.49.0`, `usvg 0.49.0` | **16 inputs** (`PNG`, `JPEG`, `WebP`, `GIF`, `BMP`, `TIFF`, `ICO`, `QOI`, `TGA`, `PNM`, `HDR`, `EXR`, `DDS`, `Farbfeld`, `SVG`, `SVGZ`) → **13 raster outputs** + vector-preserving **`SVG/SVGZ → PDF`**. Resize, rotate/flip, custom background flatten, animated `GIF → GIF` preservation, ICO 256×256 cap. |
+| **Optimization & Privacy** | `oxipng 10.2.1`, `little_exif 0.6.23` | Lossless PNG optimization (never bloats output), EXIF inspection, and magic-byte-verified EXIF/XMP/TIFF metadata stripping (`JPEG`, `PNG`, `WebP`, `TIFF`). |
+| **Audio** | `symphonia 0.6.1`, `hound 3.5.1`, `flacenc 0.5.1` | Decode `MP3`, `WAV`, `FLAC`, `OGG`, `M4A`, `AIFF`, and `MP4`/`MKV`/`WebM` audio tracks → export `16/24-bit WAV` or lossless `FLAC` + `inspect_audio`. |
+| **Archives & Streams** | `zip 9.10.1`, `sevenz-rust2 0.30.0`, `unrar 0.5.8`, `lzma-rust2 0.27.0`, `brotli`, `tar`, `flate2` | `ZIP ↔ 7Z ↔ TAR ↔ TAR.GZ ↔ TAR.XZ` create/extract/repack/list/verify (Zip-Slip guarded), **read/extract/repack from `RAR4/RAR5` & `CBR → PDF`** (statically compiled UnRAR, read-only), single-stream `GZIP`/`XZ`/`LZMA`/`Brotli`, `DOCX/PPTX/ODT/EPUB → TXT` (`quick-xml`) + collision-safe media extract, `CBZ/CBT → PDF`, `Images → CBZ`, binary split/rejoin. |
+| **PDF & Office Writers** | `lopdf 0.48.0`, `rust_xlsxwriter`, `docx-rs`, built-in PDF 1.4 | `Images → PDF`, merge, split, rotate, inspect, text extract, strip metadata, extract JPEG images; `CSV/TSV/JSON → XLSX`; `Markdown/TXT → DOCX` & paginated Helvetica `PDF`. |
+| **Data, Markup & Subtitles** | `calamine 0.41.0`, `pulldown-cmark`, `quick-xml`, `toml`, `encoding_rs` | RFC 4180 `CSV ↔ TSV ↔ JSON ↔ JSONL ↔ JSON5 ↔ TOML ↔ YAML ↔ XML ↔ INI`, `XLSX/XLS/ODS` multi-sheet read, `MD ↔ HTML ↔ TXT`, `SRT/VTT/SBV/LRC/ASS/SSA` subtitles (shift & FPS scale), `Base64`, encoding transcode. |
+| **E-books & RTF** | `roxmltree 0.21.3`, `zip`, `pulldown-cmark` | `FB2 → TXT/MD/HTML/EPUB`, `MD/TXT/HTML → EPUB 3`, `RTF → TXT`, non-DRM `EPUB` metadata & spine inspection. |
+| **3D Meshes, GIS & Fonts** | `ttf-parser 0.25.1`, built-in pure-Rust codecs | `STL` (ASCII/binary) ↔ `OBJ` ↔ `OFF` + mesh inspect; `GeoJSON ↔ GPX ↔ KML ↔ KMZ` (WGS84) + GIS inspect; `TTF`/`OTF`/`TTC` metadata & table inspection. |
 
 ### Additional Built-in Utilities
 - Parallel batch queue (`1–8` configurable worker threads) with cooperative cancellation and collision-safe output naming.
@@ -48,8 +49,8 @@ Built in Rust with a native GPU-accelerated interface (**GPUI `0.3.0`**). Every 
 
 Prebuilt portable Windows x64 binaries (`anyvert-ui.exe` and `anyvert-cli.exe`) are published on the [Releases](https://github.com/Trinankur002/AnyVert/releases) page.
 
-- `anyvert-ui.exe` (~24 MB) — Native desktop application
-- `anyvert-cli.exe` (~16 MB) — Command-line utility
+- `anyvert-ui.exe` (~26.2 MB) — Native desktop application
+- `anyvert-cli.exe` (~19.8 MB) — Command-line utility
 
 No installer or runtime dependencies are required.
 
@@ -168,6 +169,9 @@ AnyVert/
 ## Documentation
 
 - [ARCHITECTURE.md](ARCHITECTURE.md) — Crate layering and design decisions
+- [docs/CONVERSION_COVERAGE.md](docs/CONVERSION_COVERAGE.md) — 15-category gap analysis & Rust-native feasibility audit
+- [docs/CONVERSION_ARCHITECTURE.md](docs/CONVERSION_ARCHITECTURE.md) — Directed-edge capability graph & engine architecture
+- [docs/FORMAT_COMPATIBILITY.md](docs/FORMAT_COMPATIBILITY.md) — Auto-generated format & edge matrix (`78` formats, `488` directed edges)
 - [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) — Obsidian dark UI tokens, sliders, floating dropdowns
 - [ROADMAP.md](ROADMAP.md) — Completed milestones and planned native engines
 - [CHANGELOG.md](CHANGELOG.md) — Version history
@@ -175,4 +179,4 @@ AnyVert/
 
 ## License
 
-Dual-licensed under **MIT OR Apache-2.0**.
+Licensed under **PolyForm Noncommercial 1.0.0** (`SPDX-License-Identifier: PolyForm-Noncommercial-1.0.0`). Non-commercial use, modification, and redistribution are permitted; commercial use and monetization require a separate license from the copyright holder. See [LICENSE](LICENSE) and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).

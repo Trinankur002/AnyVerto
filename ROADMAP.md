@@ -26,4 +26,9 @@
   - [x] Two-phase **Sequential Rename** with Windows collision safety & **Undo Rename**.
   - [x] **SHA-256 Duplicate Finder** & **EXIF/XMP/TIFF Metadata Stripping** (`little_exif`).
   - [ ] SQLite backend (`rusqlite`), metadata inspection viewer, conversion presets.
-- [ ] **Phase 6 — Hardening & Release** — Fuzz/property tests, release installer, third-party license automation (`cargo-about`), public signing evaluation.
+- [x] **Phase 6 — Conversion Ecosystem Audit & Expansion (v0.4.0, Phases 1–3)**
+  - [x] Audited 15 format domains (`docs/CONVERSION_COVERAGE.md`) and built directed-edge compatibility engine (`ConversionEdgeDescriptor`, `OperationSemantic`, `ConversionFidelity`, `FormatCapabilities`).
+  - [x] Fixed 10 phantom registry pairs, `Base64 → Base64`, `.m4a`/`.xls` detection, magic-byte metadata stripping, XML entity decoding, media collision safety, and CLI parity.
+  - [x] **9 native self-contained engines**: added `SVG/SVGZ → PDF` (vector), `DDS`/`Farbfeld`/`GIF` anim/transforms, `TAR.XZ`/`GZIP`/`XZ`/`LZMA`/`Brotli` + archive list/verify, `M4A`/`AIFF`/`MKV`/`WebM` audio + 24-bit WAV + audio inspect, `YAML`/`XML`/`JSON5`/`INI`/`HTML→MD`/`SBV`/`LRC`/`ASS`/`SSA`/RFC 4180 CSV/`encoding_rs`, `MD→PDF` + PDF rotate/text extract, `FB2`/`EPUB 3`/`RTF`, `STL↔OBJ↔OFF`, `GeoJSON↔GPX↔KML↔KMZ`, `TTF/OTF/TTC` inspect.
+  - [x] Generated `docs/FORMAT_COMPATIBILITY.md`, `docs/format_matrix.json`, and `docs/CONVERSION_ARCHITECTURE.md`.
+- [ ] **Phase 7 — Hardening, Video/CAD R&D & Release** — Pure-Rust lossy audio (`MP3`/`Opus`), `AVIF`/`JXL`/`HEIC`, video container remuxing, Toolbox UI + `Ctrl+K` command palette + theme modes, SQLite store, fuzz/property tests, release installer, code signing.

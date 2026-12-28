@@ -154,8 +154,10 @@ dependencies = [
  "anyvert-detect",
  "anyvert-registry",
  "base64 0.23.1",
+ "brotli",
  "calamine",
  "docx-rs",
+ "encoding_rs",
  "flacenc",
  "flate2",
  "hound",
@@ -163,9 +165,12 @@ dependencies = [
  "jiff",
  "little_exif",
  "lopdf",
+ "lzma-rust2",
  "oxipng",
  "pulldown-cmark",
+ "quick-xml 0.42.0",
  "resvg",
+ "roxmltree",
  "rust_xlsxwriter",
  "serde",
  "serde_json",
@@ -175,6 +180,8 @@ dependencies = [
  "tempfile",
  "tiny-skia",
  "toml 1.2.3+spec-1.1.0",
+ "ttf-parser",
+ "unrar",
  "usvg",
  "zip 9.10.1",
 ]
@@ -185,6 +192,7 @@ version = "0.1.0"
 dependencies = [
  "anyvert-app",
  "anyvert-core",
+ "serde_json",
 ]
 
 [[package]]
@@ -221,6 +229,7 @@ dependencies = [
  "anyvert-app",
  "anyvert-core",
  "anyvert-win",
+ "embed-resource",
  "gpui",
  "gpui_platform",
 ]
@@ -2978,6 +2987,9 @@ name = "lzma-rust2"
 version = "0.27.0"
 source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "20067898f0c218545f6e00c366a15d9e266ef4214de13dd68923f4d57a62ce9f"
+dependencies = [
+ "sha2",
+]
 
 [[package]]
 name = "mac-notification-sys"
@@ -5555,6 +5567,29 @@ source = "registry+https://github.com/rust-lang/crates.io-index"
 checksum = "ca718471876992059f251e33aafc334346ada08042b7661dd1fe313a9bced557"
 
 [[package]]
+name = "unrar"
+version = "0.5.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "92ec61343a630d2b50d13216dea5125e157d3fc180a7d3f447d22fe146b648fc"
+dependencies = [
+ "bitflags",
+ "regex",
+ "unrar_sys",
+ "widestring",
+]
+
+[[package]]
+name = "unrar_sys"
+version = "0.5.8"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "8b77675b883cfbe6bf41e6b7a5cd6008e0a83ba497de3d96e41a064bbeead765"
+dependencies = [
+ "cc",
+ "libc",
+ "winapi",
+]
+
+[[package]]
 name = "url"
 version = "2.5.9"
 source = "registry+https://github.com/rust-lang/crates.io-index"
@@ -6024,6 +6059,12 @@ checksum = "02dcfab1bfc27ac683a5d3575510a6790986484b7ff56ccfc0aece0ec490f7db"
 dependencies = [
  "libc",
 ]
+
+[[package]]
+name = "widestring"
+version = "1.2.1"
+source = "registry+https://github.com/rust-lang/crates.io-index"
+checksum = "72069c3113ab32ab29e5584db3c6ec55d416895e60715417b5b883a357c3e471"
 
 [[package]]
 name = "winapi"

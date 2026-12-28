@@ -5,13 +5,14 @@ pub mod operation;
 pub mod safety;
 
 pub use error::{AnyvertError, Result};
-pub use format::{FileFormat, FormatCategory};
+pub use format::{FileFormat, FormatCapabilities, FormatCategory};
 pub use model::{
-    AppConfig, CapabilityArity, ConversionJob, ConversionResult, EngineCapability,
-    EngineDescriptor, FileEntry, JobStatus, ProgressEvent,
+    AppConfig, CapabilityArity, ConversionEdgeDescriptor, ConversionJob, ConversionResult,
+    EngineCapability, EngineDescriptor, FileEntry, JobStatus, ProgressEvent,
 };
 pub use operation::{
-    CollisionPolicy, ConversionOptions, ConversionWarning, Operation, OutputPolicy, WarningSeverity,
+    BatchDefaults, CollisionPolicy, ConversionConfig, ConversionFidelity, ConversionOptions,
+    ConversionWarning, Operation, OperationSemantic, OutputPolicy, WarningSeverity,
 };
 pub use safety::{
     AtomicStage, PlannedOutput, ensure_safe_parent_dir, is_reserved_windows_name, plan_output_path,

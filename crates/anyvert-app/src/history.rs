@@ -1,4 +1,6 @@
-use anyvert_core::{AtomicStage, CollisionPolicy, JobStatus, Result};
+use anyvert_core::{
+    AtomicStage, CollisionPolicy, ConversionOptions, FileFormat, JobStatus, Result,
+};
 use jiff::Timestamp;
 use serde::{Deserialize, Serialize};
 use std::env;
@@ -16,6 +18,18 @@ pub struct HistoryRecord {
     pub status: JobStatus,
     pub output_size_bytes: Option<u64>,
     pub error_message: Option<String>,
+    #[serde(default)]
+    pub options_summary: Option<String>,
+}
+
+/// Persisted per-file queue item state including independent conversion overrides.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct SessionQueueItem {
+    pub path: PathBuf,
+    pub selected: bool,
+    pub target_format: Option<FileFormat>,
+    #[serde(default)]
+    pub options: Option<ConversionOptions>,
 }
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -125,6 +139,29 @@ impl LocalStore {
         let path = root.join("settings.json");
         let json =
             serde_json::to_string_pretty(&self.settings).unwrap_or_else(|_| "{}".to_string());
+        let stage = AtomicStage::create(&path)?;
+        fs::write(stage.temp_path(), json).map_err(|e| anyvert_core::AnyvertError::io(&path, e))?;
+        stage.commit(true)?;
+        Ok(())
+    }
+
+    pub fn load_session(&self) -> Vec<SessionQueueItem> {
+        let Some(root) = &self.root else {
+            return Vec::new();
+        };
+        let path = root.join("session.json");
+        fs::read_to_string(&path)
+            .ok()
+            .and_then(|s| serde_json::from_str::<Vec<SessionQueueItem>>(&s).ok())
+            .unwrap_or_default()
+    }
+
+    pub fn save_session(&self, items: &[SessionQueueItem]) -> Result<()> {
+        let Some(root) = &self.root else {
+            return Ok(());
+        };
+        let path = root.join("session.json");
+        let json = serde_json::to_string_pretty(items).unwrap_or_else(|_| "[]".to_string());
         let stage = AtomicStage::create(&path)?;
         fs::write(stage.temp_path(), json).map_err(|e| anyvert_core::AnyvertError::io(&path, e))?;
         stage.commit(true)?;

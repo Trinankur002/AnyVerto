@@ -1,13 +1,19 @@
 use anyvert_app::{
-    AnyvertService, apply_rename_plan, combine_images_to_pdf, create_7z, create_tar, create_zip,
-    extract_7z_safe, extract_tar_safe, extract_zip_safe, find_duplicates, merge_csv_files,
-    merge_text_files, optimize_png_lossless, plan_sequential_rename, strip_image_metadata,
+    AnyvertService, TarCompression, apply_rename_plan, combine_images_to_pdf, create_7z,
+    create_cbz, create_tar, create_zip, extract_7z_safe, extract_container_media,
+    extract_pdf_images, extract_pdf_text, extract_rar_safe, extract_tar_safe, extract_zip_safe,
+    find_duplicates, inspect_audio, inspect_epub, inspect_font, inspect_gis,
+    inspect_image_metadata, inspect_mesh, inspect_pdf, list_archive_entries,
+    list_spreadsheet_sheets, merge_csv_files, merge_pdfs, merge_text_files, optimize_png_lossless,
+    plan_sequential_rename, rejoin_file_chunks, rotate_pdf_pages, split_file_chunks,
+    split_pdf_pages, strip_image_metadata, strip_pdf_metadata, verify_archive_integrity,
 };
 use anyvert_core::{
     CollisionPolicy, ConversionOptions, FileFormat, JobStatus, OutputPolicy, ProgressEvent,
     model::format_bytes,
 };
 use std::env;
+use std::fs;
 use std::path::PathBuf;
 use std::process::ExitCode;
 use std::sync::atomic::AtomicBool;
@@ -22,15 +28,30 @@ fn main() -> ExitCode {
     let svc = AnyvertService::new();
     match args[0].as_str() {
         "engines" => cmd_engines(&svc),
+        "matrix" => cmd_matrix(&svc, &args[1..]),
         "inspect" => cmd_inspect(&args[1..]),
+        "inspect-deep" => cmd_inspect_deep(&args[1..]),
         "convert" => cmd_convert(&args[1..]),
         "merge-pdf" => cmd_merge_pdf(&args[1..]),
+        "pdf-inspect" => cmd_pdf_inspect(&args[1..]),
+        "pdf-merge" => cmd_pdf_merge(&args[1..]),
+        "pdf-split" => cmd_pdf_split(&args[1..]),
+        "pdf-rotate" => cmd_pdf_rotate(&args[1..]),
+        "pdf-strip-meta" => cmd_pdf_strip_meta(&args[1..]),
+        "pdf-extract-images" => cmd_pdf_extract_images(&args[1..]),
+        "pdf-extract-text" => cmd_pdf_extract_text(&args[1..]),
+        "office-extract-media" => cmd_office_extract_media(&args[1..]),
         "merge-csv" => cmd_merge_csv(&args[1..]),
         "merge-text" => cmd_merge_text(&args[1..]),
         "rename" => cmd_rename(&args[1..]),
         "dedup" => cmd_dedup(&args[1..]),
         "archive-create" => cmd_archive_create(&args[1..]),
         "archive-extract" => cmd_archive_extract(&args[1..]),
+        "archive-list" => cmd_archive_list(&args[1..]),
+        "archive-verify" => cmd_archive_verify(&args[1..]),
+        "cbz-create" => cmd_cbz_create(&args[1..]),
+        "chunk-split" => cmd_chunk_split(&args[1..]),
+        "chunk-join" => cmd_chunk_join(&args[1..]),
         "optimize-png" => cmd_optimize_png(&args[1..]),
         "strip-meta" => cmd_strip_meta(&args[1..]),
         other => {
@@ -43,18 +64,33 @@ fn main() -> ExitCode {
 
 fn print_help() {
     println!(
-        "Anyvert CLI (Local-first universal file conversion utility)\n\n\
+        "Anyvert CLI (100% self-contained local-first file conversion toolbox)\n\n\
          USAGE:\n  \
            anyvert-cli engines\n  \
+           anyvert-cli matrix [--json | --markdown] [--out <file>]\n  \
            anyvert-cli inspect <file>...\n  \
-           anyvert-cli convert --to <format> [--out-dir <dir>] [--quality <1-100>] [--width <px>] [--height <px>] [--jobs <1-8>] [--skip-existing | --overwrite] <file>...\n  \
+           anyvert-cli inspect-deep <file>...\n  \
+           anyvert-cli convert --to <format> [--out-dir <dir>] [--quality <1-100>] [--width <px>] [--height <px>] [--rotate <90|180|270>] [--flip-h] [--flip-v] [--bit-depth <16|24>] [--sheet <idx>] [--shift-ms <n>] [--fps-scale <f>] [--jobs <1-8>] [--skip-existing | --overwrite] <file>...\n  \
            anyvert-cli merge-pdf --out <output.pdf> [--quality <1-100>] <image>...\n  \
+           anyvert-cli pdf-inspect <file.pdf>\n  \
+           anyvert-cli pdf-merge --out <output.pdf> <file.pdf>...\n  \
+           anyvert-cli pdf-split --out-dir <dir> <file.pdf>\n  \
+           anyvert-cli pdf-rotate --deg <90|180|270> --out <output.pdf> <file.pdf>\n  \
+           anyvert-cli pdf-strip-meta --out <output.pdf> <file.pdf>\n  \
+           anyvert-cli pdf-extract-images --out-dir <dir> <file.pdf>\n  \
+           anyvert-cli pdf-extract-text <file.pdf>\n  \
+           anyvert-cli office-extract-media --out-dir <dir> <docx|pptx|xlsx|odt>\n  \
            anyvert-cli merge-csv --out <output.csv> [--keep-headers] <file.csv>...\n  \
            anyvert-cli merge-text --out <output.txt> <file>...\n  \
            anyvert-cli rename --prefix <name> [--start <n>] [--apply] <file>...\n  \
            anyvert-cli dedup <file-or-dir>...\n  \
-           anyvert-cli archive-create --out <archive.zip|7z|tar|tar.gz> <file>...\n  \
-           anyvert-cli archive-extract --out-dir <dir> <archive.zip|7z|tar|tar.gz>\n  \
+           anyvert-cli archive-create --out <archive.zip|7z|tar|tar.gz|tar.xz> <file>...\n  \
+           anyvert-cli archive-extract --out-dir <dir> <archive.zip|cbz|7z|tar|cbt|tar.gz|tar.xz>\n  \
+           anyvert-cli archive-list <archive>\n  \
+           anyvert-cli archive-verify <archive>\n  \
+           anyvert-cli cbz-create --out <comic.cbz> <image>...\n  \
+           anyvert-cli chunk-split --out-dir <dir> --size <bytes> <file>\n  \
+           anyvert-cli chunk-join --out <file> <part>...\n  \
            anyvert-cli optimize-png [--out-dir <dir>] <image.png>...\n  \
            anyvert-cli strip-meta [--out-dir <dir>] <image.jpg|png|webp|tiff>..."
     );
@@ -67,19 +103,70 @@ fn cmd_engines(svc: &AnyvertService) -> ExitCode {
             desc.name, desc.id, desc.version, desc.license, desc.available
         );
         for cap in &desc.capabilities {
-            let inputs: Vec<&str> = cap.input_formats.iter().map(|f| f.display_name()).collect();
-            let outputs: Vec<&str> = cap
-                .output_formats
-                .iter()
-                .map(|f| f.display_name())
-                .collect();
+            let edge_count = if cap.edges.is_empty() {
+                cap.input_formats.len() * cap.output_formats.len()
+            } else {
+                cap.edges.len()
+            };
             println!(
-                "  - {}: [{}] -> [{}]",
+                "  - {}: {} input(s) -> {} output(s) ({edge_count} directed edges)",
                 cap.operation.display_name(),
-                inputs.join(", "),
-                outputs.join(", ")
+                cap.input_formats.len(),
+                cap.output_formats.len(),
             );
         }
+    }
+    ExitCode::SUCCESS
+}
+
+fn cmd_matrix(svc: &AnyvertService, args: &[String]) -> ExitCode {
+    let mut markdown = false;
+    let mut out_path: Option<PathBuf> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--markdown" | "--md" => {
+                markdown = true;
+                i += 1;
+            }
+            "--json" => {
+                markdown = false;
+                i += 1;
+            }
+            "--out" => {
+                out_path = args.get(i + 1).map(PathBuf::from);
+                i += 2;
+            }
+            other => {
+                eprintln!("Unknown flag: {other}");
+                return ExitCode::FAILURE;
+            }
+        }
+    }
+    let matrix = svc.registry().compatibility_matrix();
+    let content = if markdown {
+        matrix.to_markdown()
+    } else {
+        serde_json::to_string_pretty(&matrix).unwrap_or_else(|_| "{}".to_string())
+    };
+    if let Some(dest) = out_path {
+        if let Some(parent) = dest.parent()
+            && !parent.as_os_str().is_empty()
+        {
+            let _ = fs::create_dir_all(parent);
+        }
+        if let Err(err) = fs::write(&dest, &content) {
+            eprintln!("ERROR writing {}: {err}", dest.display());
+            return ExitCode::FAILURE;
+        }
+        println!(
+            "Wrote compatibility matrix ({} formats, {} edges) -> {}",
+            matrix.total_formats,
+            matrix.total_convert_edges,
+            dest.display()
+        );
+    } else {
+        print!("{content}");
     }
     ExitCode::SUCCESS
 }
@@ -102,11 +189,12 @@ fn cmd_inspect(args: &[String]) -> ExitCode {
                     .map(|f| f.display_name())
                     .collect();
                 println!(
-                    "{} | {} | {} | detected={} | ext=.{} | match={} | targets=[{}]",
+                    "{} | {} | {} | detected={} | domain={} | ext=.{} | match={} | targets=[{}]",
                     entry.filename,
                     format_bytes(entry.size_bytes),
                     entry.modified_display,
                     entry.detected_format.display_name(),
+                    entry.detected_format.domain_label(),
                     entry.extension,
                     entry.extension_matches,
                     compat.join(", ")
@@ -124,12 +212,103 @@ fn cmd_inspect(args: &[String]) -> ExitCode {
     exit
 }
 
+fn cmd_inspect_deep(args: &[String]) -> ExitCode {
+    if args.is_empty() {
+        eprintln!("inspect-deep requires at least one file path.");
+        return ExitCode::FAILURE;
+    }
+    let mut svc = AnyvertService::new();
+    let mut exit = ExitCode::SUCCESS;
+    for raw in args {
+        let path = PathBuf::from(raw);
+        let entry = match svc.import_file(&path) {
+            Ok(e) => e,
+            Err(err) => {
+                eprintln!("ERROR {raw}: {err}");
+                exit = ExitCode::FAILURE;
+                continue;
+            }
+        };
+        println!(
+            "=== {} ({}, {}) ===",
+            entry.filename,
+            entry.detected_format.display_name(),
+            format_bytes(entry.size_bytes)
+        );
+        let json_res = match entry.detected_format {
+            FileFormat::Pdf => {
+                inspect_pdf(&path).map(|v| serde_json::to_string_pretty(&v).unwrap())
+            }
+            FileFormat::Png | FileFormat::Jpeg | FileFormat::WebP | FileFormat::Tiff => {
+                inspect_image_metadata(&path).map(|v| serde_json::to_string_pretty(&v).unwrap())
+            }
+            FileFormat::Mp3
+            | FileFormat::Wav
+            | FileFormat::Flac
+            | FileFormat::Ogg
+            | FileFormat::M4a
+            | FileFormat::Aiff
+            | FileFormat::Mp4
+            | FileFormat::Mkv
+            | FileFormat::Webm => {
+                inspect_audio(&path).map(|v| serde_json::to_string_pretty(&v).unwrap())
+            }
+            FileFormat::Epub => {
+                inspect_epub(&path).map(|v| serde_json::to_string_pretty(&v).unwrap())
+            }
+            FileFormat::Xlsx | FileFormat::Xls | FileFormat::Ods => {
+                list_spreadsheet_sheets(&path).map(|v| serde_json::to_string_pretty(&v).unwrap())
+            }
+            FileFormat::Zip
+            | FileFormat::Cbz
+            | FileFormat::Cbt
+            | FileFormat::Cbr
+            | FileFormat::SevenZip
+            | FileFormat::Rar
+            | FileFormat::Tar
+            | FileFormat::TarGz
+            | FileFormat::TarXz => list_archive_entries(&path, entry.detected_format)
+                .map(|v| serde_json::to_string_pretty(&v).unwrap()),
+            FileFormat::Stl | FileFormat::Obj | FileFormat::Off => {
+                inspect_mesh(&path, entry.detected_format)
+                    .map(|v| serde_json::to_string_pretty(&v).unwrap())
+            }
+            FileFormat::GeoJson | FileFormat::Gpx | FileFormat::Kml | FileFormat::Kmz => {
+                inspect_gis(&path, entry.detected_format)
+                    .map(|v| serde_json::to_string_pretty(&v).unwrap())
+            }
+            FileFormat::Ttf | FileFormat::Otf | FileFormat::Ttc => {
+                inspect_font(&path).map(|v| serde_json::to_string_pretty(&v).unwrap())
+            }
+            other => {
+                println!("  Capabilities: {:?}", other.capabilities());
+                continue;
+            }
+        };
+        match json_res {
+            Ok(j) => println!("{j}"),
+            Err(err) => {
+                eprintln!("  ERROR: {err}");
+                exit = ExitCode::FAILURE;
+            }
+        }
+    }
+    exit
+}
+
 fn cmd_convert(args: &[String]) -> ExitCode {
     let mut target: Option<FileFormat> = None;
     let mut out_dir: Option<PathBuf> = None;
     let mut quality: Option<u8> = Some(85);
     let mut width: Option<u32> = None;
     let mut height: Option<u32> = None;
+    let mut rotate_deg: Option<u16> = None;
+    let mut flip_horizontal = false;
+    let mut flip_vertical = false;
+    let mut audio_bit_depth: Option<u16> = None;
+    let mut sheet_index: Option<usize> = None;
+    let mut subtitle_shift_ms: Option<i64> = None;
+    let mut subtitle_fps_scale: Option<f64> = None;
     let mut jobs_n: usize = 2;
     let mut collision = CollisionPolicy::AutoRename;
     let mut files: Vec<PathBuf> = Vec::new();
@@ -151,11 +330,7 @@ fn cmd_convert(args: &[String]) -> ExitCode {
                 i += 2;
             }
             "--out-dir" => {
-                let Some(val) = args.get(i + 1) else {
-                    eprintln!("--out-dir requires a directory path.");
-                    return ExitCode::FAILURE;
-                };
-                out_dir = Some(PathBuf::from(val));
+                out_dir = args.get(i + 1).map(PathBuf::from);
                 i += 2;
             }
             "--quality" => {
@@ -173,39 +348,53 @@ fn cmd_convert(args: &[String]) -> ExitCode {
                 i += 2;
             }
             "--width" => {
-                let Some(val) = args.get(i + 1) else {
-                    eprintln!("--width requires a positive integer.");
-                    return ExitCode::FAILURE;
-                };
-                match val.parse::<u32>() {
-                    Ok(w) if w > 0 => width = Some(w),
-                    _ => {
-                        eprintln!("Invalid width '{val}'.");
-                        return ExitCode::FAILURE;
-                    }
-                }
+                width = args
+                    .get(i + 1)
+                    .and_then(|s| s.parse().ok())
+                    .filter(|&w| w > 0);
                 i += 2;
             }
             "--height" => {
-                let Some(val) = args.get(i + 1) else {
-                    eprintln!("--height requires a positive integer.");
-                    return ExitCode::FAILURE;
-                };
-                match val.parse::<u32>() {
-                    Ok(h) if h > 0 => height = Some(h),
-                    _ => {
-                        eprintln!("Invalid height '{val}'.");
-                        return ExitCode::FAILURE;
-                    }
-                }
+                height = args
+                    .get(i + 1)
+                    .and_then(|s| s.parse().ok())
+                    .filter(|&h| h > 0);
+                i += 2;
+            }
+            "--rotate" => {
+                rotate_deg = args.get(i + 1).and_then(|s| s.parse().ok());
+                i += 2;
+            }
+            "--flip-h" => {
+                flip_horizontal = true;
+                i += 1;
+            }
+            "--flip-v" => {
+                flip_vertical = true;
+                i += 1;
+            }
+            "--bit-depth" => {
+                audio_bit_depth = args.get(i + 1).and_then(|s| s.parse().ok());
+                i += 2;
+            }
+            "--sheet" => {
+                sheet_index = args.get(i + 1).and_then(|s| s.parse().ok());
+                i += 2;
+            }
+            "--shift-ms" => {
+                subtitle_shift_ms = args.get(i + 1).and_then(|s| s.parse().ok());
+                i += 2;
+            }
+            "--fps-scale" => {
+                subtitle_fps_scale = args.get(i + 1).and_then(|s| s.parse().ok());
                 i += 2;
             }
             "--jobs" => {
-                let Some(val) = args.get(i + 1) else {
-                    eprintln!("--jobs requires 1..=8.");
-                    return ExitCode::FAILURE;
-                };
-                jobs_n = val.parse::<usize>().unwrap_or(2).clamp(1, 8);
+                jobs_n = args
+                    .get(i + 1)
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(2)
+                    .clamp(1, 8);
                 i += 2;
             }
             "--skip-existing" => {
@@ -242,6 +431,15 @@ fn cmd_convert(args: &[String]) -> ExitCode {
         width,
         height,
         preserve_aspect: true,
+        rotate_deg,
+        flip_horizontal,
+        flip_vertical,
+        background_rgb: None,
+        audio_bit_depth,
+        sheet_index,
+        subtitle_shift_ms,
+        subtitle_fps_scale,
+        ..Default::default()
     };
     let policy = OutputPolicy {
         output_dir: out_dir,
@@ -357,6 +555,189 @@ fn cmd_merge_pdf(args: &[String]) -> ExitCode {
     }
 }
 
+fn cmd_pdf_inspect(args: &[String]) -> ExitCode {
+    let Some(p) = args.first() else {
+        eprintln!("Usage: anyvert-cli pdf-inspect <file.pdf>");
+        return ExitCode::FAILURE;
+    };
+    match inspect_pdf(&PathBuf::from(p)) {
+        Ok(info) => {
+            println!("{}", serde_json::to_string_pretty(&info).unwrap());
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("ERROR: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn cmd_pdf_merge(args: &[String]) -> ExitCode {
+    let (out, inputs) = parse_out_and_files(args);
+    let Some(out_path) = out else {
+        eprintln!("Usage: anyvert-cli pdf-merge --out <output.pdf> <file.pdf>...");
+        return ExitCode::FAILURE;
+    };
+    match merge_pdfs(&inputs, &out_path, false) {
+        Ok(size) => {
+            println!(
+                "Merged {} PDF(s) -> {} ({})",
+                inputs.len(),
+                out_path.display(),
+                format_bytes(size)
+            );
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("ERROR: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn cmd_pdf_split(args: &[String]) -> ExitCode {
+    let (out_dir, files) = parse_out_dir_and_files(args);
+    let (Some(out_dir), Some(pdf)) = (out_dir, files.first()) else {
+        eprintln!("Usage: anyvert-cli pdf-split --out-dir <dir> <file.pdf>");
+        return ExitCode::FAILURE;
+    };
+    match split_pdf_pages(pdf, &out_dir) {
+        Ok(pages) => {
+            println!(
+                "Split into {} page PDF(s) in {}",
+                pages.len(),
+                out_dir.display()
+            );
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("ERROR: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn cmd_pdf_rotate(args: &[String]) -> ExitCode {
+    let mut deg: i64 = 90;
+    let mut out: Option<PathBuf> = None;
+    let mut input: Option<PathBuf> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--deg" => {
+                deg = args.get(i + 1).and_then(|s| s.parse().ok()).unwrap_or(90);
+                i += 2;
+            }
+            "--out" => {
+                out = args.get(i + 1).map(PathBuf::from);
+                i += 2;
+            }
+            p => {
+                input = Some(PathBuf::from(p));
+                i += 1;
+            }
+        }
+    }
+    let (Some(src), Some(dest)) = (input, out) else {
+        eprintln!("Usage: anyvert-cli pdf-rotate --deg <90|180|270> --out <output.pdf> <file.pdf>");
+        return ExitCode::FAILURE;
+    };
+    match rotate_pdf_pages(&src, &dest, deg, false) {
+        Ok(sz) => {
+            println!(
+                "Rotated {} by {deg}° -> {} ({})",
+                src.display(),
+                dest.display(),
+                format_bytes(sz)
+            );
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("ERROR: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn cmd_pdf_strip_meta(args: &[String]) -> ExitCode {
+    let (out, files) = parse_out_and_files(args);
+    let (Some(dest), Some(src)) = (out, files.first()) else {
+        eprintln!("Usage: anyvert-cli pdf-strip-meta --out <output.pdf> <file.pdf>");
+        return ExitCode::FAILURE;
+    };
+    match strip_pdf_metadata(src, &dest, false) {
+        Ok(sz) => {
+            println!(
+                "Stripped PDF metadata -> {} ({})",
+                dest.display(),
+                format_bytes(sz)
+            );
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("ERROR: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn cmd_pdf_extract_images(args: &[String]) -> ExitCode {
+    let (out_dir, files) = parse_out_dir_and_files(args);
+    let (Some(out_dir), Some(src)) = (out_dir, files.first()) else {
+        eprintln!("Usage: anyvert-cli pdf-extract-images --out-dir <dir> <file.pdf>");
+        return ExitCode::FAILURE;
+    };
+    match extract_pdf_images(src, &out_dir) {
+        Ok(imgs) => {
+            println!(
+                "Extracted {} JPEG image(s) into {}",
+                imgs.len(),
+                out_dir.display()
+            );
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("ERROR: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn cmd_pdf_extract_text(args: &[String]) -> ExitCode {
+    let Some(src) = args.first() else {
+        eprintln!("Usage: anyvert-cli pdf-extract-text <file.pdf>");
+        return ExitCode::FAILURE;
+    };
+    match extract_pdf_text(&PathBuf::from(src)) {
+        Ok(txt) => {
+            println!("{txt}");
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("ERROR: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn cmd_office_extract_media(args: &[String]) -> ExitCode {
+    let (out_dir, files) = parse_out_dir_and_files(args);
+    let (Some(out_dir), Some(src)) = (out_dir, files.first()) else {
+        eprintln!("Usage: anyvert-cli office-extract-media --out-dir <dir> <docx|pptx|xlsx|odt>");
+        return ExitCode::FAILURE;
+    };
+    match extract_container_media(src, &out_dir) {
+        Ok(n) => {
+            println!("Extracted {n} media file(s) into {}", out_dir.display());
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("ERROR: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
 fn cmd_merge_csv(args: &[String]) -> ExitCode {
     let mut out: Option<PathBuf> = None;
     let mut dedup = true;
@@ -395,21 +776,7 @@ fn cmd_merge_csv(args: &[String]) -> ExitCode {
 }
 
 fn cmd_merge_text(args: &[String]) -> ExitCode {
-    let mut out: Option<PathBuf> = None;
-    let mut inputs = Vec::new();
-    let mut i = 0;
-    while i < args.len() {
-        match args[i].as_str() {
-            "--out" => {
-                out = args.get(i + 1).map(PathBuf::from);
-                i += 2;
-            }
-            p => {
-                inputs.push(PathBuf::from(p));
-                i += 1;
-            }
-        }
-    }
+    let (out, inputs) = parse_out_and_files(args);
     let Some(out_path) = out else {
         eprintln!("Missing --out <output.txt>");
         return ExitCode::FAILURE;
@@ -551,33 +918,24 @@ fn cmd_dedup(args: &[String]) -> ExitCode {
 }
 
 fn cmd_archive_create(args: &[String]) -> ExitCode {
-    let mut out: Option<PathBuf> = None;
-    let mut inputs = Vec::new();
-    let mut i = 0;
-    while i < args.len() {
-        if args[i] == "--out" {
-            out = args.get(i + 1).map(PathBuf::from);
-            i += 2;
-        } else {
-            inputs.push(PathBuf::from(&args[i]));
-            i += 1;
-        }
-    }
+    let (out, inputs) = parse_out_and_files(args);
     let Some(out_path) = out else {
-        eprintln!("Missing --out <archive.zip|7z|tar|tar.gz>");
+        eprintln!("Missing --out <archive.zip|7z|tar|tar.gz|tar.xz>");
         return ExitCode::FAILURE;
     };
     let lower = out_path.to_string_lossy().to_ascii_lowercase();
     let res = if lower.ends_with(".tar.gz") || lower.ends_with(".tgz") {
-        create_tar(&inputs, &out_path, true)
+        create_tar(&inputs, &out_path, TarCompression::Gzip)
+    } else if lower.ends_with(".tar.xz") || lower.ends_with(".txz") {
+        create_tar(&inputs, &out_path, TarCompression::Xz)
     } else if lower.ends_with(".tar") {
-        create_tar(&inputs, &out_path, false)
+        create_tar(&inputs, &out_path, TarCompression::None)
     } else if lower.ends_with(".7z") {
         create_7z(&inputs, &out_path)
     } else if lower.ends_with(".zip") {
         create_zip(&inputs, &out_path)
     } else {
-        eprintln!("Supported pure-Rust output archives: .zip, .7z, .tar, .tar.gz");
+        eprintln!("Supported pure-Rust output archives: .zip, .7z, .tar, .tar.gz, .tar.xz");
         return ExitCode::FAILURE;
     };
     match res {
@@ -593,38 +951,175 @@ fn cmd_archive_create(args: &[String]) -> ExitCode {
 }
 
 fn cmd_archive_extract(args: &[String]) -> ExitCode {
-    let mut out_dir: Option<PathBuf> = None;
-    let mut archive: Option<PathBuf> = None;
-    let mut i = 0;
-    while i < args.len() {
-        if args[i] == "--out-dir" {
-            out_dir = args.get(i + 1).map(PathBuf::from);
-            i += 2;
-        } else {
-            archive = Some(PathBuf::from(&args[i]));
-            i += 1;
-        }
-    }
-    let (Some(out_dir), Some(archive)) = (out_dir, archive) else {
-        eprintln!("Usage: anyvert-cli archive-extract --out-dir <dir> <archive.zip|7z|tar|tar.gz>");
+    let (out_dir, files) = parse_out_dir_and_files(args);
+    let (Some(out_dir), Some(archive)) = (out_dir, files.first()) else {
+        eprintln!(
+            "Usage: anyvert-cli archive-extract --out-dir <dir> <archive.zip|cbz|7z|tar|cbt|tar.gz|tar.xz>"
+        );
         return ExitCode::FAILURE;
     };
     let lower = archive.to_string_lossy().to_ascii_lowercase();
     let res = if lower.ends_with(".tar.gz") || lower.ends_with(".tgz") {
-        extract_tar_safe(&archive, &out_dir, true)
-    } else if lower.ends_with(".tar") {
-        extract_tar_safe(&archive, &out_dir, false)
+        extract_tar_safe(archive, &out_dir, TarCompression::Gzip)
+    } else if lower.ends_with(".tar.xz") || lower.ends_with(".txz") {
+        extract_tar_safe(archive, &out_dir, TarCompression::Xz)
+    } else if lower.ends_with(".tar") || lower.ends_with(".cbt") {
+        extract_tar_safe(archive, &out_dir, TarCompression::None)
     } else if lower.ends_with(".7z") {
-        extract_7z_safe(&archive, &out_dir)
-    } else if lower.ends_with(".zip") || lower.ends_with(".cbz") {
-        extract_zip_safe(&archive, &out_dir)
+        extract_7z_safe(archive, &out_dir)
+    } else if lower.ends_with(".rar") || lower.ends_with(".cbr") {
+        extract_rar_safe(archive, &out_dir)
+    } else if lower.ends_with(".zip") || lower.ends_with(".cbz") || lower.ends_with(".kmz") {
+        extract_zip_safe(archive, &out_dir)
     } else {
-        eprintln!("Supported pure-Rust archives: .zip, .cbz, .7z, .tar, .tar.gz");
+        eprintln!(
+            "Supported pure-Rust archives: .zip, .cbz, .kmz, .7z, .tar, .cbt, .tar.gz, .tar.xz"
+        );
         return ExitCode::FAILURE;
     };
     match res {
         Ok(()) => {
             println!("Extracted {} -> {}", archive.display(), out_dir.display());
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("ERROR: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn cmd_archive_list(args: &[String]) -> ExitCode {
+    let Some(raw) = args.first() else {
+        eprintln!("Usage: anyvert-cli archive-list <archive>");
+        return ExitCode::FAILURE;
+    };
+    let path = PathBuf::from(raw);
+    let mut svc = AnyvertService::new();
+    let fmt = svc
+        .import_file(&path)
+        .map(|e| e.detected_format)
+        .unwrap_or(FileFormat::Unknown);
+    match list_archive_entries(&path, fmt) {
+        Ok(entries) => {
+            for e in &entries {
+                let kind = if e.is_dir { "DIR " } else { "FILE" };
+                println!("[{kind}] {:>10}  {}", format_bytes(e.size_bytes), e.name);
+            }
+            println!("Total entries: {}", entries.len());
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("ERROR: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn cmd_archive_verify(args: &[String]) -> ExitCode {
+    let Some(raw) = args.first() else {
+        eprintln!("Usage: anyvert-cli archive-verify <archive>");
+        return ExitCode::FAILURE;
+    };
+    let path = PathBuf::from(raw);
+    let mut svc = AnyvertService::new();
+    let fmt = svc
+        .import_file(&path)
+        .map(|e| e.detected_format)
+        .unwrap_or(FileFormat::Unknown);
+    match verify_archive_integrity(&path, fmt) {
+        Ok(rep) => {
+            println!("{}", serde_json::to_string_pretty(&rep).unwrap());
+            if rep.valid {
+                ExitCode::SUCCESS
+            } else {
+                ExitCode::FAILURE
+            }
+        }
+        Err(err) => {
+            eprintln!("ERROR: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn cmd_cbz_create(args: &[String]) -> ExitCode {
+    let (out, images) = parse_out_and_files(args);
+    let Some(dest) = out else {
+        eprintln!("Usage: anyvert-cli cbz-create --out <comic.cbz> <image>...");
+        return ExitCode::FAILURE;
+    };
+    match create_cbz(&images, &dest) {
+        Ok(sz) => {
+            println!("Created CBZ {} ({})", dest.display(), format_bytes(sz));
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("ERROR: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn cmd_chunk_split(args: &[String]) -> ExitCode {
+    let mut out_dir: Option<PathBuf> = None;
+    let mut size_bytes: usize = 10 * 1024 * 1024;
+    let mut file: Option<PathBuf> = None;
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--out-dir" => {
+                out_dir = args.get(i + 1).map(PathBuf::from);
+                i += 2;
+            }
+            "--size" => {
+                size_bytes = args
+                    .get(i + 1)
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(10 * 1024 * 1024);
+                i += 2;
+            }
+            p => {
+                file = Some(PathBuf::from(p));
+                i += 1;
+            }
+        }
+    }
+    let (Some(out_dir), Some(src)) = (out_dir, file) else {
+        eprintln!("Usage: anyvert-cli chunk-split --out-dir <dir> --size <bytes> <file>");
+        return ExitCode::FAILURE;
+    };
+    match split_file_chunks(&src, &out_dir, size_bytes) {
+        Ok(parts) => {
+            println!(
+                "Split into {} chunk(s) in {}",
+                parts.len(),
+                out_dir.display()
+            );
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("ERROR: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn cmd_chunk_join(args: &[String]) -> ExitCode {
+    let (out, mut parts) = parse_out_and_files(args);
+    let Some(dest) = out else {
+        eprintln!("Usage: anyvert-cli chunk-join --out <file> <part>...");
+        return ExitCode::FAILURE;
+    };
+    parts.sort();
+    match rejoin_file_chunks(&parts, &dest) {
+        Ok(sz) => {
+            println!(
+                "Rejoined {} chunk(s) -> {} ({})",
+                parts.len(),
+                dest.display(),
+                format_bytes(sz)
+            );
             ExitCode::SUCCESS
         }
         Err(err) => {
@@ -648,6 +1143,22 @@ fn parse_out_dir_and_files(args: &[String]) -> (Option<PathBuf>, Vec<PathBuf>) {
         }
     }
     (out_dir, files)
+}
+
+fn parse_out_and_files(args: &[String]) -> (Option<PathBuf>, Vec<PathBuf>) {
+    let mut out: Option<PathBuf> = None;
+    let mut files = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        if args[i] == "--out" {
+            out = args.get(i + 1).map(PathBuf::from);
+            i += 2;
+        } else {
+            files.push(PathBuf::from(&args[i]));
+            i += 1;
+        }
+    }
+    (out, files)
 }
 
 fn cmd_optimize_png(args: &[String]) -> ExitCode {
@@ -703,8 +1214,11 @@ fn cmd_strip_meta(args: &[String]) -> ExitCode {
     };
     let mut exit = ExitCode::SUCCESS;
     for src in files {
-        let ext = src.extension().and_then(|e| e.to_str()).unwrap_or_default();
-        let fmt = FileFormat::from_extension(ext);
+        let mut svc = AnyvertService::new();
+        let fmt = svc
+            .import_file(&src)
+            .map(|e| e.detected_format)
+            .unwrap_or(FileFormat::Unknown);
         match anyvert_core::plan_output_path(&src, fmt, &policy, &[]) {
             Ok(planned) => match strip_image_metadata(&src, &planned.path, false) {
                 Ok(size) => {

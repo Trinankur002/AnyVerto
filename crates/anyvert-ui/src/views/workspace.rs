@@ -215,6 +215,8 @@ pub fn render_workspace_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> 
                         .children(app.entries.iter().map(|entry| {
                             let id = entry.id;
                             let selected = entry.selected;
+                            let is_active = app.active_entry_id == Some(id);
+                            let is_custom = app.has_custom_options(id);
                             let menu_open = app.open_format_menu_for == Some(id);
                             let compatible =
                                 app.service.compatible_outputs(entry.detected_format);
@@ -242,31 +244,39 @@ pub fn render_workspace_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> 
                             let out_reveal = entry.output_path.clone();
 
                             div()
+                                .id(SharedString::from(format!("row-card-{id}")))
                                 .flex()
                                 .flex_col()
                                 .flex_none()
                                 .p_3()
                                 .gap_2()
                                 .rounded(metrics::RADIUS_LG)
-                                .bg(if selected {
+                                .cursor_pointer()
+                                .bg(if is_active {
                                     colors::bg_row_selected()
                                 } else {
                                     colors::bg_surface()
                                 })
                                 .border_1()
-                                .border_color(if menu_open || selected {
+                                .border_color(if menu_open || is_active {
+                                    colors::accent()
+                                } else if selected {
                                     colors::accent_border()
                                 } else {
                                     colors::border_subtle()
                                 })
                                 .hover(|s| {
-                                    if selected {
+                                    if is_active {
                                         s
                                     } else {
                                         s.bg(colors::bg_surface_hover())
                                             .border_color(colors::border_default())
                                     }
                                 })
+                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    this.focus_entry(id);
+                                    cx.notify();
+                                }))
                                 .child(
                                     div()
                                         .flex()
@@ -312,6 +322,20 @@ pub fn render_workspace_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> 
                                                                 .truncate()
                                                                 .child(entry.filename.clone()),
                                                         )
+                                                        .children(is_custom.then(|| {
+                                                            div()
+                                                                .px_1p5()
+                                                                .py(px(1.0))
+                                                                .rounded(px(999.0))
+                                                                .bg(colors::accent_soft())
+                                                                .border_1()
+                                                                .border_color(
+                                                                    colors::accent_border(),
+                                                                )
+                                                                .text_xs()
+                                                                .text_color(colors::accent_text())
+                                                                .child("Custom")
+                                                        }))
                                                         .children((has_warn || mismatch).then(
                                                             || {
                                                                 icons::icon(
@@ -375,6 +399,7 @@ pub fn render_workspace_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> 
                                                                         this.open_format_menu_for
                                                                             != Some(id);
                                                                     this.close_all_menus();
+                                                                    this.focus_entry(id);
                                                                     if reopen {
                                                                         this.open_format_menu_for =
                                                                             Some(id);

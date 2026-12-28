@@ -1,10 +1,13 @@
 use anyvert_core::{
-    AnyvertError, CapabilityArity, ConversionJob, ConversionWarning, EngineCapability,
-    EngineDescriptor, FileFormat, Operation, Result, to_extended_length_path,
+    AnyvertError, CapabilityArity, ConversionEdgeDescriptor, ConversionFidelity, ConversionJob,
+    ConversionWarning, EngineCapability, EngineDescriptor, FileFormat, Operation,
+    OperationSemantic, Result, to_extended_length_path,
 };
 use anyvert_registry::ConversionEngine;
+use flate2::read::GzDecoder;
 use image::codecs::bmp::BmpEncoder;
-use image::codecs::gif::GifEncoder;
+use image::codecs::farbfeld::FarbfeldEncoder;
+use image::codecs::gif::{GifDecoder, GifEncoder, Repeat};
 use image::codecs::hdr::HdrEncoder;
 use image::codecs::ico::IcoEncoder;
 use image::codecs::jpeg::JpegEncoder;
@@ -16,9 +19,9 @@ use image::codecs::tga::TgaEncoder;
 use image::codecs::tiff::TiffEncoder;
 use image::codecs::webp::WebPEncoder;
 use image::imageops::FilterType;
-use image::{ColorType, DynamicImage, Frame, ImageEncoder, RgbaImage};
+use image::{AnimationDecoder, ColorType, DynamicImage, Frame, ImageEncoder, RgbaImage};
 use std::fs::{self, File};
-use std::io::BufWriter;
+use std::io::{BufReader, BufWriter, Read};
 use std::path::Path;
 
 pub struct RasterImageEngine;
@@ -49,7 +52,10 @@ fn input_formats() -> Vec<FileFormat> {
         FileFormat::Pnm,
         FileFormat::Hdr,
         FileFormat::Exr,
+        FileFormat::Dds,
+        FileFormat::Farbfeld,
         FileFormat::Svg,
+        FileFormat::Svgz,
     ]
 }
 
@@ -67,16 +73,60 @@ fn output_formats() -> Vec<FileFormat> {
         FileFormat::Pnm,
         FileFormat::Hdr,
         FileFormat::Exr,
+        FileFormat::Farbfeld,
     ]
+}
+
+fn build_edges(inputs: &[FileFormat], outputs: &[FileFormat]) -> Vec<ConversionEdgeDescriptor> {
+    let mut edges = Vec::with_capacity(inputs.len() * outputs.len());
+    for &src in inputs {
+        let is_vec = matches!(src, FileFormat::Svg | FileFormat::Svgz);
+        for &dst in outputs {
+            let semantic = if is_vec {
+                OperationSemantic::Rasterize
+            } else {
+                OperationSemantic::Convert
+            };
+            let fidelity = if is_vec || matches!(dst, FileFormat::Jpeg | FileFormat::Gif) {
+                ConversionFidelity::Lossy
+            } else if (src.supports_alpha() && !dst.supports_alpha()) || dst == FileFormat::Ico {
+                ConversionFidelity::WithLimitations
+            } else {
+                ConversionFidelity::Lossless
+            };
+            let notes = if is_vec {
+                Some("Rasterized via pure-Rust resvg".to_string())
+            } else if dst == FileFormat::WebP {
+                Some("Lossless WebP output".to_string())
+            } else if dst == FileFormat::Ico {
+                Some("Capped at 256x256 px".to_string())
+            } else if src == FileFormat::Gif && dst == FileFormat::Gif {
+                Some("Preserves animation frames when untransformed".to_string())
+            } else if src.supports_alpha() && !dst.supports_alpha() {
+                Some("Alpha flattened onto background color".to_string())
+            } else {
+                None
+            };
+            edges.push(ConversionEdgeDescriptor {
+                source: src,
+                target: dst,
+                semantic,
+                fidelity,
+                notes,
+            });
+        }
+    }
+    edges
 }
 
 impl ConversionEngine for RasterImageEngine {
     fn descriptor(&self) -> EngineDescriptor {
         let inputs = input_formats();
         let outputs = output_formats();
+        let edges = build_edges(&inputs, &outputs);
         EngineDescriptor {
             id: "rust-image".to_string(),
-            name: "Pure-Rust Image & SVG Engine (image-rs + resvg)".to_string(),
+            name: "Pure-Rust Image & Vector Rasterizer (image-rs + resvg)".to_string(),
             version: "0.25.10".to_string(),
             license: "MIT OR Apache-2.0 / MPL-2.0".to_string(),
             external_dependencies: Vec::new(),
@@ -89,20 +139,23 @@ impl ConversionEngine for RasterImageEngine {
                     operation: Operation::Convert,
                     input_formats: inputs.clone(),
                     output_formats: outputs.clone(),
+                    edges: edges.clone(),
                     arity: CapabilityArity::Batch,
                     supports_resize: true,
                     supports_quality: true,
                     limitations: vec![
-                        "JPEG/BMP/PNM/HDR do not preserve transparency; alpha is flattened onto white with a warning.".to_string(),
+                        "JPEG/BMP/PNM/HDR do not preserve transparency; alpha is flattened onto background color (default white) with a warning.".to_string(),
                         "Pure-Rust WebP encoder writes lossless WebP (quality slider applies to JPEG).".to_string(),
                         "ICO output is automatically capped at 256x256 px with a notice.".to_string(),
-                        "SVG inputs are rasterized crisply via pure-Rust resvg.".to_string(),
+                        "DDS is read-only; Farbfeld supports full read/write.".to_string(),
+                        "SVG/SVGZ inputs are rasterized crisply via pure-Rust resvg.".to_string(),
                     ],
                 },
                 EngineCapability {
                     operation: Operation::Resize,
                     input_formats: inputs,
                     output_formats: outputs,
+                    edges,
                     arity: CapabilityArity::Batch,
                     supports_resize: true,
                     supports_quality: true,
@@ -112,9 +165,9 @@ impl ConversionEngine for RasterImageEngine {
                 },
             ],
             limitations: vec![
-                "Multi-frame animated GIF/WebP export writes the primary frame in this version."
+                "GIF -> GIF preserves animation frames when untransformed; other animated exports write frame 1."
                     .to_string(),
-                "EXIF metadata is not preserved across re-encoding.".to_string(),
+                "EXIF/ICC metadata is not preserved across re-encoding.".to_string(),
             ],
         }
     }
@@ -125,7 +178,7 @@ impl ConversionEngine for RasterImageEngine {
             warnings.push(ConversionWarning::info(
                 "possible_alpha_loss",
                 format!(
-                    "{} can contain transparency, which {} does not support. Transparent pixels will be flattened onto white if present.",
+                    "{} can contain transparency, which {} does not support. Transparent pixels will be flattened onto the background color if present.",
                     job.source_format.display_name(),
                     job.target_format.display_name()
                 ),
@@ -162,25 +215,68 @@ impl ConversionEngine for RasterImageEngine {
             });
         }
 
-        let mut img = if job.source_format == FileFormat::Svg {
-            rasterize_svg(&job.source_path, job.options.width, job.options.height)?
-        } else {
-            let src_path = to_extended_length_path(&job.source_path);
-            let loaded = image::open(&src_path).map_err(|e| AnyvertError::ImageError {
-                path: job.source_path.clone(),
-                message: e.to_string(),
-            })?;
-            if job.options.width.is_some() || job.options.height.is_some() {
-                resize_image(
-                    loaded,
+        let has_transform = job.options.width.is_some()
+            || job.options.height.is_some()
+            || job.options.rotate_deg.is_some()
+            || job.options.flip_horizontal
+            || job.options.flip_vertical;
+
+        // Preserve animation frames for GIF -> GIF when no pixel transform is requested.
+        if job.source_format == FileFormat::Gif
+            && job.target_format == FileFormat::Gif
+            && !has_transform
+        {
+            let frames = transcode_gif_animated(&job.source_path, staging_path)?;
+            if frames > 1 {
+                warnings.push(ConversionWarning::info(
+                    "gif_animation_preserved",
+                    format!("Preserved {frames} animation frames in GIF output."),
+                ));
+            }
+            return Ok(warnings);
+        }
+
+        let mut img = match job.source_format {
+            FileFormat::Svg => {
+                let raw = fs::read(to_extended_length_path(&job.source_path))
+                    .map_err(|e| AnyvertError::io(&job.source_path, e))?;
+                rasterize_svg_bytes(
+                    &raw,
+                    &job.source_path,
                     job.options.width,
                     job.options.height,
-                    job.options.preserve_aspect,
                 )?
-            } else {
-                loaded
+            }
+            FileFormat::Svgz => {
+                let raw = decompress_svgz(&job.source_path)?;
+                rasterize_svg_bytes(
+                    &raw,
+                    &job.source_path,
+                    job.options.width,
+                    job.options.height,
+                )?
+            }
+            _ => {
+                let src_path = to_extended_length_path(&job.source_path);
+                let loaded = image::open(&src_path).map_err(|e| AnyvertError::ImageError {
+                    path: job.source_path.clone(),
+                    message: e.to_string(),
+                })?;
+                if job.options.width.is_some() || job.options.height.is_some() {
+                    resize_image(
+                        loaded,
+                        job.options.width,
+                        job.options.height,
+                        job.options.preserve_aspect,
+                    )?
+                } else {
+                    loaded
+                }
             }
         };
+
+        // Apply optional rotation and flips.
+        img = apply_transforms(img, &job.options)?;
 
         if job.target_format == FileFormat::Ico && (img.width() > 256 || img.height() > 256) {
             img = resize_image(img, Some(256), Some(256), true)?;
@@ -194,13 +290,17 @@ impl ConversionEngine for RasterImageEngine {
             ));
         }
 
+        let bg = job.options.background_rgb.unwrap_or([255, 255, 255]);
         let has_transparent = has_non_opaque_alpha(&img);
         if has_transparent && !job.target_format.supports_alpha() {
             warnings.push(ConversionWarning::warning(
                 "alpha_flattened",
                 format!(
-                    "Image contains transparent pixels, which {} does not support. Transparency was flattened onto a white background.",
-                    job.target_format.display_name()
+                    "Image contains transparent pixels, which {} does not support. Transparency was flattened onto RGB({}, {}, {}).",
+                    job.target_format.display_name(),
+                    bg[0],
+                    bg[1],
+                    bg[2]
                 ),
             ));
         }
@@ -223,7 +323,7 @@ impl ConversionEngine for RasterImageEngine {
             }
             FileFormat::Jpeg => {
                 let rgb = if has_transparent {
-                    flatten_alpha_to_white(&img.to_rgba8())
+                    flatten_alpha_to_rgb(&img.to_rgba8(), bg)
                 } else {
                     img.to_rgb8()
                 };
@@ -263,13 +363,13 @@ impl ConversionEngine for RasterImageEngine {
                 if job.source_format == FileFormat::Gif {
                     warnings.push(ConversionWarning::info(
                         "single_frame_gif",
-                        "GIF export writes a single static frame in this version.",
+                        "Transformed GIF export writes a single static frame.",
                     ));
                 }
             }
             FileFormat::Bmp => {
                 let rgb = if has_transparent {
-                    flatten_alpha_to_white(&img.to_rgba8())
+                    flatten_alpha_to_rgb(&img.to_rgba8(), bg)
                 } else {
                     img.to_rgb8()
                 };
@@ -308,7 +408,7 @@ impl ConversionEngine for RasterImageEngine {
             }
             FileFormat::Pnm => {
                 let rgb = if has_transparent {
-                    flatten_alpha_to_white(&img.to_rgba8())
+                    flatten_alpha_to_rgb(&img.to_rgba8(), bg)
                 } else {
                     img.to_rgb8()
                 };
@@ -344,6 +444,17 @@ impl ConversionEngine for RasterImageEngine {
                     .write_image(&raw_bytes, w, h, ColorType::Rgba32F.into())
                     .map_err(map_err)?;
             }
+            FileFormat::Farbfeld => {
+                let rgba16 = img.to_rgba16();
+                let (w, h) = rgba16.dimensions();
+                let mut be_bytes = Vec::with_capacity(rgba16.as_raw().len() * 2);
+                for &sample in rgba16.as_raw() {
+                    be_bytes.extend_from_slice(&sample.to_be_bytes());
+                }
+                FarbfeldEncoder::new(writer)
+                    .write_image(&be_bytes, w, h, ColorType::Rgba16.into())
+                    .map_err(map_err)?;
+            }
             other => {
                 return Err(AnyvertError::UnsupportedConversion {
                     from: job.source_format.display_name().to_string(),
@@ -357,14 +468,85 @@ impl ConversionEngine for RasterImageEngine {
     }
 }
 
-fn rasterize_svg(
+pub(crate) fn decompress_svgz(path: &Path) -> Result<Vec<u8>> {
+    let f = File::open(to_extended_length_path(path)).map_err(|e| AnyvertError::io(path, e))?;
+    let mut decoder = GzDecoder::new(f);
+    let mut buf = Vec::new();
+    decoder
+        .read_to_end(&mut buf)
+        .map_err(|e| AnyvertError::ImageError {
+            path: path.to_path_buf(),
+            message: format!("invalid SVGZ gzip stream: {e}"),
+        })?;
+    Ok(buf)
+}
+
+fn transcode_gif_animated(src: &Path, dst: &Path) -> Result<usize> {
+    let file = File::open(to_extended_length_path(src)).map_err(|e| AnyvertError::io(src, e))?;
+    let decoder = GifDecoder::new(BufReader::new(file)).map_err(|e| AnyvertError::ImageError {
+        path: src.to_path_buf(),
+        message: format!("failed to decode GIF: {e}"),
+    })?;
+    let frames = decoder
+        .into_frames()
+        .collect_frames()
+        .map_err(|e| AnyvertError::ImageError {
+            path: src.to_path_buf(),
+            message: format!("failed to decode GIF frames: {e}"),
+        })?;
+    let count = frames.len();
+    let out = File::create(dst).map_err(|e| AnyvertError::io(dst, e))?;
+    let mut encoder = GifEncoder::new(BufWriter::new(out));
+    encoder
+        .set_repeat(Repeat::Infinite)
+        .map_err(|e| AnyvertError::ImageError {
+            path: dst.to_path_buf(),
+            message: e.to_string(),
+        })?;
+    encoder
+        .encode_frames(frames)
+        .map_err(|e| AnyvertError::ImageError {
+            path: dst.to_path_buf(),
+            message: format!("failed to encode animated GIF: {e}"),
+        })?;
+    Ok(count)
+}
+
+fn apply_transforms(
+    mut img: DynamicImage,
+    options: &anyvert_core::ConversionOptions,
+) -> Result<DynamicImage> {
+    if let Some(deg) = options.rotate_deg {
+        img = match deg % 360 {
+            0 => img,
+            90 => img.rotate90(),
+            180 => img.rotate180(),
+            270 => img.rotate270(),
+            other => {
+                return Err(AnyvertError::InvalidOption {
+                    name: "rotate_deg".to_string(),
+                    reason: format!("supported rotations are 0, 90, 180, 270 (got {other})"),
+                });
+            }
+        };
+    }
+    if options.flip_horizontal {
+        img = img.fliph();
+    }
+    if options.flip_vertical {
+        img = img.flipv();
+    }
+    Ok(img)
+}
+
+fn rasterize_svg_bytes(
+    data: &[u8],
     path: &Path,
     target_w: Option<u32>,
     target_h: Option<u32>,
 ) -> Result<DynamicImage> {
-    let data = fs::read(to_extended_length_path(path)).map_err(|e| AnyvertError::io(path, e))?;
     let opts = usvg::Options::default();
-    let tree = usvg::Tree::from_data(&data, &opts).map_err(|e| AnyvertError::ImageError {
+    let tree = usvg::Tree::from_data(data, &opts).map_err(|e| AnyvertError::ImageError {
         path: path.to_path_buf(),
         message: format!("invalid SVG: {e}"),
     })?;
@@ -466,14 +648,18 @@ pub(crate) fn has_non_opaque_alpha(img: &DynamicImage) -> bool {
 }
 
 pub(crate) fn flatten_alpha_to_white(rgba: &RgbaImage) -> image::RgbImage {
+    flatten_alpha_to_rgb(rgba, [255, 255, 255])
+}
+
+pub(crate) fn flatten_alpha_to_rgb(rgba: &RgbaImage, bg: [u8; 3]) -> image::RgbImage {
     image::RgbImage::from_fn(rgba.width(), rgba.height(), |x, y| {
         let [r, g, b, a] = rgba.get_pixel(x, y).0;
         let alpha = a as f32 / 255.0;
         let inv = 1.0 - alpha;
         image::Rgb([
-            (r as f32 * alpha + 255.0 * inv).round() as u8,
-            (g as f32 * alpha + 255.0 * inv).round() as u8,
-            (b as f32 * alpha + 255.0 * inv).round() as u8,
+            (r as f32 * alpha + bg[0] as f32 * inv).round() as u8,
+            (g as f32 * alpha + bg[1] as f32 * inv).round() as u8,
+            (b as f32 * alpha + bg[2] as f32 * inv).round() as u8,
         ])
     })
 }

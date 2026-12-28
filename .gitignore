@@ -6,6 +6,7 @@
 # Temporary / test output files
 *.tmp
 *.anyvert.tmp
+/test_samples/
 .env
 .env.*
 
