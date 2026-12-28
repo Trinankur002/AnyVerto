@@ -39,11 +39,19 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
         .flex()
         .flex_col()
         .flex_1()
+        .min_h_0()
         .overflow_y_scroll()
-        .p_6()
-        .gap_6()
-        // Header
         .child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .w_full()
+                .p_6()
+                .pb_8()
+                .gap_6()
+                // Header
+                .child(
             div()
                 .flex()
                 .flex_col()
@@ -371,15 +379,18 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
                     ),
             ],
         ))
+        )
 }
 
 fn section_group(title: &'static str, rows: Vec<gpui::Div>) -> gpui::Div {
     div()
         .flex()
         .flex_col()
+        .flex_none()
         .gap_2()
         .child(
             div()
+                .flex_none()
                 .text_xs()
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(colors::text_muted())
@@ -389,6 +400,7 @@ fn section_group(title: &'static str, rows: Vec<gpui::Div>) -> gpui::Div {
             div()
                 .flex()
                 .flex_col()
+                .flex_none()
                 .rounded(metrics::RADIUS_LG)
                 .bg(colors::bg_surface())
                 .border_1()

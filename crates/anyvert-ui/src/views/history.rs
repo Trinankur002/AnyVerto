@@ -156,7 +156,9 @@ pub fn render_history_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> im
                 .flex()
                 .flex_col()
                 .flex_1()
+                .min_h_0()
                 .overflow_y_scroll()
+                .pb_4()
                 .gap_2()
                 .children(app.store.history.iter().enumerate().map(|(i, rec)| {
                     let out_path = rec.output_path.clone().map(PathBuf::from);
@@ -166,6 +168,7 @@ pub fn render_history_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> im
                         .unwrap_or_else(|| rec.source_path.clone());
 
                     div()
+                        .flex_none()
                         .px_4()
                         .py_3()
                         .flex()

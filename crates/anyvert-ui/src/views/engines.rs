@@ -15,10 +15,18 @@ pub fn render_engines_view(app: &AnyvertApp, _cx: &mut Context<AnyvertApp>) -> i
         .flex()
         .flex_col()
         .flex_1()
+        .min_h_0()
         .overflow_y_scroll()
-        .p_6()
-        .gap_5()
         .child(
+            div()
+                .flex()
+                .flex_col()
+                .flex_none()
+                .w_full()
+                .p_6()
+                .pb_8()
+                .gap_5()
+                .child(
             div()
                 .flex()
                 .flex_col()
@@ -228,6 +236,7 @@ pub fn render_engines_view(app: &AnyvertApp, _cx: &mut Context<AnyvertApp>) -> i
                             )
                     }),
                 ),
+        )
         )
 }
 

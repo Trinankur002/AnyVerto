@@ -1311,6 +1311,7 @@ impl Render for AnyvertApp {
                     .flex_col()
                     .flex_1()
                     .h_full()
+                    .min_h_0()
                     .overflow_hidden()
                     // Optional Toast overlay strip
                     .children(self.toast.as_ref().map(|t| {
