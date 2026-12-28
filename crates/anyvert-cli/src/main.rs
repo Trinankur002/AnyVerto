@@ -1,4 +1,7 @@
-use anyvert_app::AnyvertService;
+use anyvert_app::{
+    AnyvertService, apply_rename_plan, combine_images_to_pdf, discover_all_external_tools,
+    merge_csv_files, merge_text_files, plan_sequential_rename,
+};
 use anyvert_core::{
     CollisionPolicy, ConversionOptions, FileFormat, JobStatus, OutputPolicy, ProgressEvent,
     model::format_bytes,
@@ -18,8 +21,13 @@ fn main() -> ExitCode {
     let svc = AnyvertService::new();
     match args[0].as_str() {
         "engines" => cmd_engines(&svc),
+        "external" => cmd_external(),
         "inspect" => cmd_inspect(&args[1..]),
         "convert" => cmd_convert(&args[1..]),
+        "merge-pdf" => cmd_merge_pdf(&args[1..]),
+        "merge-csv" => cmd_merge_csv(&args[1..]),
+        "merge-text" => cmd_merge_text(&args[1..]),
+        "rename" => cmd_rename(&args[1..]),
         other => {
             eprintln!("Unknown command: {other}\n");
             print_help();
@@ -30,11 +38,16 @@ fn main() -> ExitCode {
 
 fn print_help() {
     println!(
-        "Anyvert CLI (Phase 1 — Local-first universal file utility)\n\n\
+        "Anyvert CLI (Local-first universal file conversion utility)\n\n\
          USAGE:\n  \
            anyvert-cli engines\n  \
+           anyvert-cli external\n  \
            anyvert-cli inspect <file>...\n  \
-           anyvert-cli convert --to <png|jpg|webp> [--out-dir <dir>] [--quality <1-100>] [--width <px>] [--height <px>] [--skip-existing | --overwrite] <file>..."
+           anyvert-cli convert --to <png|jpg|webp|gif|bmp|tiff|ico> [--out-dir <dir>] [--quality <1-100>] [--width <px>] [--height <px>] [--jobs <1-8>] [--skip-existing | --overwrite] <file>...\n  \
+           anyvert-cli merge-pdf --out <output.pdf> [--quality <1-100>] <image>...\n  \
+           anyvert-cli merge-csv --out <output.csv> [--keep-headers] <file.csv>...\n  \
+           anyvert-cli merge-text --out <output.txt> <file>...\n  \
+           anyvert-cli rename --prefix <name> [--start <n>] [--apply] <file>..."
     );
 }
 
@@ -58,6 +71,17 @@ fn cmd_engines(svc: &AnyvertService) -> ExitCode {
                 outputs.join(", ")
             );
         }
+    }
+    ExitCode::SUCCESS
+}
+
+fn cmd_external() -> ExitCode {
+    for tool in discover_all_external_tools() {
+        match tool.executable {
+            Some(path) => println!("[DETECTED] {} -> {}", tool.name, path.display()),
+            None => println!("[MISSING]  {} | Install: {}", tool.name, tool.install_hint),
+        }
+        println!("           License: {} | {}", tool.license, tool.notes);
     }
     ExitCode::SUCCESS
 }
@@ -108,6 +132,7 @@ fn cmd_convert(args: &[String]) -> ExitCode {
     let mut quality: Option<u8> = Some(85);
     let mut width: Option<u32> = None;
     let mut height: Option<u32> = None;
+    let mut jobs_n: usize = 2;
     let mut collision = CollisionPolicy::AutoRename;
     let mut files: Vec<PathBuf> = Vec::new();
 
@@ -116,7 +141,7 @@ fn cmd_convert(args: &[String]) -> ExitCode {
         match args[i].as_str() {
             "--to" => {
                 let Some(val) = args.get(i + 1) else {
-                    eprintln!("--to requires a format (png, jpg, webp).");
+                    eprintln!("--to requires a format.");
                     return ExitCode::FAILURE;
                 };
                 let fmt = FileFormat::from_extension(val);
@@ -177,6 +202,14 @@ fn cmd_convert(args: &[String]) -> ExitCode {
                 }
                 i += 2;
             }
+            "--jobs" => {
+                let Some(val) = args.get(i + 1) else {
+                    eprintln!("--jobs requires 1..=8.");
+                    return ExitCode::FAILURE;
+                };
+                jobs_n = val.parse::<usize>().unwrap_or(2).clamp(1, 8);
+                i += 2;
+            }
             "--skip-existing" => {
                 collision = CollisionPolicy::Skip;
                 i += 1;
@@ -197,7 +230,7 @@ fn cmd_convert(args: &[String]) -> ExitCode {
     }
 
     let Some(target_format) = target else {
-        eprintln!("Missing required flag: --to <png|jpg|webp>");
+        eprintln!("Missing required flag: --to <format>");
         return ExitCode::FAILURE;
     };
     if files.is_empty() {
@@ -236,7 +269,7 @@ fn cmd_convert(args: &[String]) -> ExitCode {
     }
 
     let cancel = AtomicBool::new(false);
-    let summary = svc.execute_batch(&jobs, &cancel, |event| match event {
+    let summary = svc.execute_batch_parallel(&jobs, jobs_n, &cancel, |event| match event {
         ProgressEvent::JobStarted {
             index,
             total,
@@ -257,12 +290,10 @@ fn cmd_convert(args: &[String]) -> ExitCode {
                     let sz = result.output_size_bytes.map(format_bytes).unwrap_or_default();
                     println!("  [{label}] -> {out} ({sz})");
                 }
-                _ => {
-                    println!(
-                        "  [{label}] {}",
-                        result.error_message.unwrap_or_default()
-                    );
-                }
+                _ => println!(
+                    "  [{label}] {}",
+                    result.error_message.unwrap_or_default()
+                ),
             }
             for w in &result.warnings {
                 println!("  [WARN:{}] {}", w.code, w.message);
@@ -285,5 +316,178 @@ fn cmd_convert(args: &[String]) -> ExitCode {
         ExitCode::FAILURE
     } else {
         ExitCode::SUCCESS
+    }
+}
+
+fn cmd_merge_pdf(args: &[String]) -> ExitCode {
+    let mut out: Option<PathBuf> = None;
+    let mut quality: u8 = 85;
+    let mut inputs = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--out" => {
+                out = args.get(i + 1).map(PathBuf::from);
+                i += 2;
+            }
+            "--quality" => {
+                quality = args.get(i + 1).and_then(|s| s.parse().ok()).unwrap_or(85);
+                i += 2;
+            }
+            p => {
+                inputs.push(PathBuf::from(p));
+                i += 1;
+            }
+        }
+    }
+    let Some(out_path) = out else {
+        eprintln!("Missing --out <output.pdf>");
+        return ExitCode::FAILURE;
+    };
+    match combine_images_to_pdf(&inputs, &out_path, quality, None, false) {
+        Ok((size, warnings)) => {
+            println!("Created {} ({})", out_path.display(), format_bytes(size));
+            for w in warnings {
+                println!("  [WARN:{}] {}", w.code, w.message);
+            }
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("ERROR: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn cmd_merge_csv(args: &[String]) -> ExitCode {
+    let mut out: Option<PathBuf> = None;
+    let mut dedup = true;
+    let mut inputs = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--out" => {
+                out = args.get(i + 1).map(PathBuf::from);
+                i += 2;
+            }
+            "--keep-headers" => {
+                dedup = false;
+                i += 1;
+            }
+            p => {
+                inputs.push(PathBuf::from(p));
+                i += 1;
+            }
+        }
+    }
+    let Some(out_path) = out else {
+        eprintln!("Missing --out <output.csv>");
+        return ExitCode::FAILURE;
+    };
+    match merge_csv_files(&inputs, &out_path, dedup, false) {
+        Ok(size) => {
+            println!("Created {} ({})", out_path.display(), format_bytes(size));
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("ERROR: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn cmd_merge_text(args: &[String]) -> ExitCode {
+    let mut out: Option<PathBuf> = None;
+    let mut inputs = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--out" => {
+                out = args.get(i + 1).map(PathBuf::from);
+                i += 2;
+            }
+            p => {
+                inputs.push(PathBuf::from(p));
+                i += 1;
+            }
+        }
+    }
+    let Some(out_path) = out else {
+        eprintln!("Missing --out <output.txt>");
+        return ExitCode::FAILURE;
+    };
+    match merge_text_files(&inputs, &out_path, false) {
+        Ok(size) => {
+            println!("Created {} ({})", out_path.display(), format_bytes(size));
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("ERROR: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn cmd_rename(args: &[String]) -> ExitCode {
+    let mut prefix = "file".to_string();
+    let mut start = 1usize;
+    let mut apply = false;
+    let mut inputs = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--prefix" => {
+                if let Some(v) = args.get(i + 1) {
+                    prefix = v.clone();
+                }
+                i += 2;
+            }
+            "--start" => {
+                if let Some(v) = args.get(i + 1) {
+                    start = v.parse().unwrap_or(1);
+                }
+                i += 2;
+            }
+            "--apply" => {
+                apply = true;
+                i += 1;
+            }
+            p => {
+                inputs.push(PathBuf::from(p));
+                i += 1;
+            }
+        }
+    }
+    if inputs.is_empty() {
+        eprintln!("No files provided.");
+        return ExitCode::FAILURE;
+    }
+    let plan = plan_sequential_rename(&inputs, &prefix, start, 3);
+    for item in &plan {
+        println!(
+            "{} -> {}",
+            item.original
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy(),
+            item.target
+                .file_name()
+                .unwrap_or_default()
+                .to_string_lossy()
+        );
+    }
+    if !apply {
+        println!("Dry run only. Re-run with --apply to rename.");
+        return ExitCode::SUCCESS;
+    }
+    match apply_rename_plan(&plan) {
+        Ok(applied) => {
+            println!("Renamed {} file(s).", applied.len());
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("ERROR: {err}");
+            ExitCode::FAILURE
+        }
     }
 }

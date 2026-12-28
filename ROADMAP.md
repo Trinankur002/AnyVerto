@@ -1,20 +1,25 @@
 # Anyvert Roadmap
 
 - [x] **Environment Audit** — Verified Windows 11 26H2, VS 2022 Build Tools `14.44.35207`, Windows SDK `10.0.26100.0`, Developer Mode enabled.
-- [x] **Phase 0 — Verification & GPUI PoC**
-  - [x] `scripts/dev-shell.ps1` and `scripts/check-env.ps1` (process-local MSVC + CMake/Ninja).
-  - [x] Updated Rust stable `1.99.1 → 1.101.0` (required by `gpui 0.3.0`: `str::trim_prefix` & `std::mem::DropGuard`).
-  - [x] Built standalone `poc_gpui.exe` cleanly on GPUI `0.3.0` (`17.83 MB` debug binary).
-  - [ ] Visual interactive verification of native window, button click, and file picker (user check).
-- [x] **Phase 1 — Foundation & First Vertical Slice**
-  - [x] Milestone 1: Cargo workspace (`anyvert-core`, `anyvert-detect`, `anyvert-registry`, `anyvert-app`, `anyvert-cli`, `anyvert-ui`), domain types, errors, config.
-  - [x] Milestone 2: Magic-byte file detection (`PNG`, `JPEG`, `WebP`, `GIF`, `BMP`, `TIFF`, `ICO`, `PDF`, `DOCX`, `ZIP`, `TAR`, `GZIP`, `ZSTD`, `7Z`, `RAR`, `MP3`, `WAV`, `FLAC`, `OGG`, `MP4`, `MKV`, `WebM`, `HTML`, text fallback) & extension mismatch reporting.
-  - [x] Milestone 3: Capability-based engine registry & global compatibility count queries.
-  - [x] Milestone 4: Safe output planning, Windows reserved-name sanitization, Unicode/long paths, collision avoidance, atomic temp-to-dest commit & cleanup on failure/cancel.
-  - [x] Milestone 5: Pure-Rust raster image engine (`PNG ↔ JPEG ↔ WebP`, resize, JPEG quality, explicit alpha-flattened warning & lossless WebP notice).
-  - [x] Milestone 6: GPUI `0.3.0` workspace wired to `AnyvertService` & `EngineRegistry` (picker, drag-and-drop, table, per-row format cycle, global compatible selector, async progress & cancel).
-- [ ] **Phase 2 — Full Batch Queue & UX Polish** — Parallel worker pool, dropdown popovers, virtualized table for 500+ items, error log drawer.
-- [ ] **Phase 3 — Windows 11 Explorer Integration** — Single-instance named pipe + `IExplorerCommand` Sparse Package + legacy fallback.
-- [ ] **Phase 4 — External Engines & Full Smart Actions** — FFmpeg/FFprobe, 7-Zip, Pandoc, optional LibreOffice, `lopdf`, Engine Manager UI.
-- [ ] **Phase 5 — Productivity Features** — SQLite settings/presets/history, metadata inspect/strip, BLAKE3 dedup, sequential rename w/ undo.
-- [ ] **Phase 6 — Hardening & Release** — Fuzz/property tests, installer, code signing evaluation, third-party notice automation.
+- [x] **Phase 0 — Verification & GPUI PoC** — `dev-shell.ps1`, `check-env.ps1`, Rust `1.101.0`, GPUI `0.3.0` PoC built cleanly (`17.83 MB`).
+- [x] **Phase 1 — Foundation & First Vertical Slice** — 6-crate workspace, magic-byte detection, capability registry, safe atomic writes, initial raster engine, CLI, GPUI workspace.
+- [x] **Phase 2 — Full Batch Queue, Richer UI & Extended Pure-Rust Formats**
+  - [x] Expanded built-in raster engine to **7 formats** (`PNG`, `JPEG`, `WebP`, `GIF`, `BMP`, `TIFF`, `ICO` w/ 256px cap notice & alpha warnings).
+  - [x] Bounded **parallel worker pool** (`execute_batch_parallel`) with thread-safe destination path reservation.
+  - [x] Pure-Rust **Combine Images → PDF** (spec-compliant PDF 1.4 w/ embedded JPEG XObjects), **Merge CSV** (header deduplication), **Merge Text**.
+  - [x] Tabbed GPUI workspace (`Workspace` | `Engines` | `History` | `Settings`), per-row format dropdown popovers, executable Smart Actions, concurrency toggle (`1/2/4`), Reveal in Explorer button.
+- [x] **Phase 3 — Windows 11 Integration Foundation**
+  - [x] `anyvert-win`: Single-instance named-pipe IPC (`\\.\pipe\Anyvert.SingleInstance.<user>`) + `reveal_in_explorer`.
+  - [x] Opt-in Explorer packaging templates: `packaging/sparse/AppxManifest.xml`, `scripts/install-context-menu.ps1` (`SendTo` / per-user HKCU), `scripts/uninstall-context-menu.ps1` (NOT executed automatically).
+  - [ ] Compiled `IExplorerCommand` COM DLL (`anyvert_shell_ext.dll`) + code-signing for top-level Win11 menu.
+- [x] **Phase 4 — External Engine Discovery & Adapters (Scaffolded & Wired)**
+  - [x] Lazy discovery (`PATH` + standard Windows folders) for **FFmpeg**, **7-Zip**, **Pandoc**, and **LibreOffice**.
+  - [x] Process-isolated `FfmpegEngine` and `PandocEngine` adapters (`CREATE_NO_WINDOW`, argv only, no shell strings).
+  - [x] **Engines** tab with live status, licenses, notes, `winget` install hints, and `Rescan System` button.
+  - [ ] Full 7-Zip & LibreOffice execution adapters + FFmpeg live progress parsing & Job Object kill-on-close (once user installs optional tools).
+- [x] **Phase 5 — Local History, Settings & Sequential Renaming**
+  - [x] Atomic JSON persistence (`%LOCALAPPDATA%\Anyvert\history.json` & `settings.json`, pluggable for SQLite later).
+  - [x] **History** tab with reveal buttons & clear; **Settings** tab with output folder reset & conflict toggle.
+  - [x] Two-phase **Sequential Rename** with Windows collision safety & **Undo Rename**.
+  - [ ] SQLite backend (`rusqlite`), metadata inspection/removal, BLAKE3 duplicate detector, conversion presets.
+- [ ] **Phase 6 — Hardening & Release** — Fuzz/property tests, release installer, third-party license automation (`cargo-about`), public signing evaluation.

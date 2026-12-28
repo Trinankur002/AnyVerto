@@ -9,7 +9,9 @@ anyvert-core = { path = "../anyvert-core" }
 anyvert-detect = { path = "../anyvert-detect" }
 anyvert-registry = { path = "../anyvert-registry" }
 image = { workspace = true }
+jiff = { workspace = true }
 serde = { workspace = true }
+serde_json = { workspace = true }
 
 [dev-dependencies]
 tempfile = { workspace = true }

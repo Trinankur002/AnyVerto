@@ -3,11 +3,15 @@ use anyvert_core::{
     EngineDescriptor, FileFormat, Operation, Result, to_extended_length_path,
 };
 use anyvert_registry::ConversionEngine;
+use image::codecs::bmp::BmpEncoder;
+use image::codecs::gif::GifEncoder;
+use image::codecs::ico::IcoEncoder;
 use image::codecs::jpeg::JpegEncoder;
 use image::codecs::png::PngEncoder;
+use image::codecs::tiff::TiffEncoder;
 use image::codecs::webp::WebPEncoder;
 use image::imageops::FilterType;
-use image::{ColorType, DynamicImage, ImageEncoder, RgbaImage};
+use image::{ColorType, DynamicImage, Frame, ImageEncoder, RgbaImage};
 use std::fs::File;
 use std::io::BufWriter;
 use std::path::Path;
@@ -26,9 +30,21 @@ impl Default for RasterImageEngine {
     }
 }
 
+fn supported_formats() -> Vec<FileFormat> {
+    vec![
+        FileFormat::Png,
+        FileFormat::Jpeg,
+        FileFormat::WebP,
+        FileFormat::Gif,
+        FileFormat::Bmp,
+        FileFormat::Tiff,
+        FileFormat::Ico,
+    ]
+}
+
 impl ConversionEngine for RasterImageEngine {
     fn descriptor(&self) -> EngineDescriptor {
-        let supported = vec![FileFormat::Png, FileFormat::Jpeg, FileFormat::WebP];
+        let supported = supported_formats();
         EngineDescriptor {
             id: "rust-image".to_string(),
             name: "Pure-Rust Image Engine (image-rs)".to_string(),
@@ -48,8 +64,9 @@ impl ConversionEngine for RasterImageEngine {
                     supports_resize: true,
                     supports_quality: true,
                     limitations: vec![
-                        "JPEG does not support transparency; transparent pixels are composited onto white with a warning.".to_string(),
-                        "Pure-Rust WebP encoder is lossless (quality setting applies to JPEG output).".to_string(),
+                        "JPEG and BMP do not preserve transparency; transparent pixels are composited onto white with a warning.".to_string(),
+                        "Pure-Rust WebP encoder writes lossless WebP (quality slider applies to JPEG).".to_string(),
+                        "ICO output is automatically capped at 256x256 px with a notice.".to_string(),
                     ],
                 },
                 EngineCapability {
@@ -65,8 +82,8 @@ impl ConversionEngine for RasterImageEngine {
                 },
             ],
             limitations: vec![
-                "Animated WebP/GIF frame sequences are not yet supported in Phase 1.".to_string(),
-                "EXIF metadata is not preserved across re-encoding in Phase 1.".to_string(),
+                "Multi-frame animated GIF/WebP export writes the primary frame in this version.".to_string(),
+                "EXIF metadata is not preserved across re-encoding.".to_string(),
             ],
         }
     }
@@ -86,7 +103,13 @@ impl ConversionEngine for RasterImageEngine {
         if job.target_format == FileFormat::WebP && job.options.quality.is_some() {
             warnings.push(ConversionWarning::info(
                 "webp_lossless_only",
-                "Built-in WebP encoder writes lossless WebP; JPEG quality slider does not apply to WebP.",
+                "Built-in WebP encoder writes lossless WebP; JPEG quality setting does not apply.",
+            ));
+        }
+        if job.target_format == FileFormat::Ico {
+            warnings.push(ConversionWarning::info(
+                "ico_size_cap",
+                "ICO images are capped at 256x256 px.",
             ));
         }
         warnings
@@ -123,7 +146,19 @@ impl ConversionEngine for RasterImageEngine {
             )?;
         }
 
-        // Check actual transparency before stripping alpha for non-alpha formats like JPEG.
+        // ICO format specification caps dimensions at 256x256.
+        if job.target_format == FileFormat::Ico && (img.width() > 256 || img.height() > 256) {
+            img = resize_image(img, Some(256), Some(256), true)?;
+            warnings.push(ConversionWarning::info(
+                "ico_resized",
+                format!(
+                    "Image resized to {}x{} to satisfy ICO 256x256 limit.",
+                    img.width(),
+                    img.height()
+                ),
+            ));
+        }
+
         let has_transparent = has_non_opaque_alpha(&img);
         if has_transparent && !job.target_format.supports_alpha() {
             warnings.push(ConversionWarning::warning(
@@ -136,19 +171,20 @@ impl ConversionEngine for RasterImageEngine {
         }
 
         let out_file = File::create(staging_path).map_err(|e| AnyvertError::io(staging_path, e))?;
-        let writer = BufWriter::new(out_file);
+        let mut writer = BufWriter::new(out_file);
+
+        let map_err = |e: image::ImageError| AnyvertError::ImageError {
+            path: job.source_path.clone(),
+            message: e.to_string(),
+        };
 
         match job.target_format {
             FileFormat::Png => {
                 let rgba = img.to_rgba8();
                 let (w, h) = rgba.dimensions();
-                let encoder = PngEncoder::new(writer);
-                encoder
+                PngEncoder::new(writer)
                     .write_image(&rgba, w, h, ColorType::Rgba8.into())
-                    .map_err(|e| AnyvertError::ImageError {
-                        path: job.source_path.clone(),
-                        message: e.to_string(),
-                    })?;
+                    .map_err(map_err)?;
             }
             FileFormat::Jpeg => {
                 let rgb = if has_transparent {
@@ -158,13 +194,9 @@ impl ConversionEngine for RasterImageEngine {
                 };
                 let (w, h) = rgb.dimensions();
                 let quality = job.options.quality.unwrap_or(85);
-                let mut encoder = JpegEncoder::new_with_quality(writer, quality);
-                encoder
+                JpegEncoder::new_with_quality(writer, quality)
                     .encode(&rgb, w, h, ColorType::Rgb8.into())
-                    .map_err(|e| AnyvertError::ImageError {
-                        path: job.source_path.clone(),
-                        message: e.to_string(),
-                    })?;
+                    .map_err(map_err)?;
             }
             FileFormat::WebP => {
                 let encoder = WebPEncoder::new_lossless(writer);
@@ -173,19 +205,13 @@ impl ConversionEngine for RasterImageEngine {
                     let (w, h) = rgba.dimensions();
                     encoder
                         .encode(&rgba, w, h, ColorType::Rgba8.into())
-                        .map_err(|e| AnyvertError::ImageError {
-                            path: job.source_path.clone(),
-                            message: e.to_string(),
-                        })?;
+                        .map_err(map_err)?;
                 } else {
                     let rgb = img.to_rgb8();
                     let (w, h) = rgb.dimensions();
                     encoder
                         .encode(&rgb, w, h, ColorType::Rgb8.into())
-                        .map_err(|e| AnyvertError::ImageError {
-                            path: job.source_path.clone(),
-                            message: e.to_string(),
-                        })?;
+                        .map_err(map_err)?;
                 }
                 if job.options.quality.is_some() {
                     warnings.push(ConversionWarning::info(
@@ -193,6 +219,43 @@ impl ConversionEngine for RasterImageEngine {
                         "WebP output encoded losslessly by the built-in image-rs engine.",
                     ));
                 }
+            }
+            FileFormat::Gif => {
+                let mut encoder = GifEncoder::new(writer);
+                encoder
+                    .encode_frame(Frame::new(img.to_rgba8()))
+                    .map_err(map_err)?;
+                if job.source_format == FileFormat::Gif {
+                    warnings.push(ConversionWarning::info(
+                        "single_frame_gif",
+                        "GIF export writes a single static frame in this version.",
+                    ));
+                }
+            }
+            FileFormat::Bmp => {
+                let rgb = if has_transparent {
+                    flatten_alpha_to_white(&img.to_rgba8())
+                } else {
+                    img.to_rgb8()
+                };
+                let (w, h) = rgb.dimensions();
+                BmpEncoder::new(&mut writer)
+                    .write_image(&rgb, w, h, ColorType::Rgb8.into())
+                    .map_err(map_err)?;
+            }
+            FileFormat::Tiff => {
+                let rgba = img.to_rgba8();
+                let (w, h) = rgba.dimensions();
+                TiffEncoder::new(writer)
+                    .write_image(&rgba, w, h, ColorType::Rgba8.into())
+                    .map_err(map_err)?;
+            }
+            FileFormat::Ico => {
+                let rgba = img.to_rgba8();
+                let (w, h) = rgba.dimensions();
+                IcoEncoder::new(writer)
+                    .write_image(&rgba, w, h, ColorType::Rgba8.into())
+                    .map_err(map_err)?;
             }
             other => {
                 return Err(AnyvertError::UnsupportedConversion {
@@ -207,7 +270,7 @@ impl ConversionEngine for RasterImageEngine {
     }
 }
 
-fn resize_image(
+pub(crate) fn resize_image(
     img: DynamicImage,
     target_w: Option<u32>,
     target_h: Option<u32>,
@@ -254,15 +317,14 @@ fn resize_image(
     Ok(img.resize_exact(new_w, new_h, FilterType::Lanczos3))
 }
 
-fn has_non_opaque_alpha(img: &DynamicImage) -> bool {
+pub(crate) fn has_non_opaque_alpha(img: &DynamicImage) -> bool {
     if !img.color().has_alpha() {
         return false;
     }
-    let rgba = img.to_rgba8();
-    rgba.pixels().any(|p| p.0[3] < 255)
+    img.to_rgba8().pixels().any(|p| p.0[3] < 255)
 }
 
-fn flatten_alpha_to_white(rgba: &RgbaImage) -> image::RgbImage {
+pub(crate) fn flatten_alpha_to_white(rgba: &RgbaImage) -> image::RgbImage {
     image::RgbImage::from_fn(rgba.width(), rgba.height(), |x, y| {
         let [r, g, b, a] = rgba.get_pixel(x, y).0;
         let alpha = a as f32 / 255.0;

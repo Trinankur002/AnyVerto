@@ -7,5 +7,6 @@ license = "MIT OR Apache-2.0"
 [dependencies]
 anyvert-app = { path = "../anyvert-app" }
 anyvert-core = { path = "../anyvert-core" }
+anyvert-win = { path = "../anyvert-win" }
 gpui = { workspace = true }
 gpui_platform = { workspace = true }

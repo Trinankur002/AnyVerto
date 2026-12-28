@@ -2,20 +2,19 @@
 
 All notable changes to Anyvert will be documented in this file.
 
-## [0.1.0] - 2026-12-28 (Phase 0 & Phase 1)
+## [0.2.0] - 2026-12-28 (Phases 2–5 Core)
 
 ### Added
-- Phase 0 scripts: `scripts/dev-shell.ps1`, `scripts/check-env.ps1`, `scripts/clean-target.ps1`.
-- GPUI `0.3.0` proof-of-concept (`_poc_gpui`) verified compiling & linking on Rust `1.101.0` MSVC.
-- Cargo workspace with six focused crates:
-  - `anyvert-core`: Formats, operations, capability models, structured `AnyvertError`, Windows filename sanitization, long-path handling, collision-safe `plan_output_path`, and atomic temp-file staging (`AtomicStage`).
-  - `anyvert-detect`: Magic-byte file signature detection, MIME types, timestamps (`jiff`), Unicode path support, and extension mismatch warnings.
-  - `anyvert-registry`: Capability-based `EngineRegistry` with dynamic per-file and global compatibility queries.
-  - `anyvert-app`: `RasterImageEngine` (pure-Rust `image 0.25.10`: PNG/JPEG/WebP conversion, Lanczos3 resize, JPEG quality, explicit alpha-flattening warning onto white), `AnyvertService` batch runner with cooperative cancellation, and deterministic `evaluate_smart_actions`.
-  - `anyvert-cli`: Headless CLI (`engines`, `inspect`, `convert`).
-  - `anyvert-ui`: Native GPUI `0.3.0` desktop workspace with file picker, `ExternalPaths` drag-and-drop, metadata table, per-file format selector, global compatible format selector (`N/M`), quality/resize/conflict controls, async conversion progress bar, and cancel support.
-- Unit & integration tests covering safe paths, atomic cleanup, magic-byte mismatch, Unicode filenames, registry counts, PNG/JPEG/WebP conversion, alpha warnings, resize, and cancellation.
-- Documentation (`README.md`, `ARCHITECTURE.md`, `ROADMAP.md`, `CHANGELOG.md`, `THIRD_PARTY_LICENSES.md`) and `.vscode/` config.
+- **7 built-in raster image formats** (`PNG`, `JPEG`, `WebP`, `GIF`, `BMP`, `TIFF`, `ICO`) with ICO 256×256 cap notice and alpha-flattening warnings on JPEG/BMP.
+- **Parallel batch execution** (`AnyvertService::execute_batch_parallel`) with thread-safe destination path reservation across workers.
+- **Pure-Rust Merge tools**: `combine_images_to_pdf` (PDF 1.4, zero extra deps), `merge_csv_files` (header dedup), `merge_text_files`.
+- **Two-phase Sequential Rename** (`plan_sequential_rename`, `apply_rename_plan`, `undo_rename_plan`) with Windows-safe temp swap staging.
+- **External engine discovery & adapters**: Lazy discovery for `FFmpeg`, `7-Zip`, `Pandoc`, `LibreOffice` plus process-isolated `FfmpegEngine` and `PandocEngine` adapters (`CREATE_NO_WINDOW`, argv-only).
+- **Local persistence (`LocalStore`)**: Atomic JSON settings & conversion history under `%LOCALAPPDATA%\Anyvert\`.
+- **`anyvert-win` crate**: Per-user single-instance named-pipe IPC + `reveal_in_explorer`.
+- **Opt-in Explorer integration assets** (never run automatically): `packaging/sparse/AppxManifest.xml`, `scripts/install-context-menu.ps1`, `scripts/uninstall-context-menu.ps1`.
+- **Upgraded GPUI `0.3.0` UI**: `Workspace | Engines | History | Settings` tabs, per-row format dropdown popovers, executable Smart Actions, concurrency selector (`1/2/4`), Reveal button (`Show`), Rename + Undo buttons.
+- **Expanded CLI**: `external`, `merge-pdf`, `merge-csv`, `merge-text`, `rename`, and `--jobs` flag on `convert`.
 
-### Changed
-- Upgraded Rust stable toolchain from `1.99.1` to `1.101.0` to satisfy `gpui 0.3.0` (`str::trim_prefix` and `std::mem::DropGuard`), removing the temporary `gpui-macros` patch.
+## [0.1.0] - 2026-12-28 (Phase 0 & Phase 1)
+- Environment scripts, Rust `1.101.0` upgrade, GPUI `0.3.0` PoC, initial 6-crate workspace, magic-byte detection, capability registry, atomic writes, PNG/JPEG/WebP engine, CLI, and initial GPUI UI.

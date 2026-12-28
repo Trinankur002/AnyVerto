@@ -139,7 +139,9 @@ dependencies = [
  "anyvert-detect",
  "anyvert-registry",
  "image",
+ "jiff",
  "serde",
+ "serde_json",
  "tempfile",
 ]
 
@@ -184,8 +186,16 @@ version = "0.1.0"
 dependencies = [
  "anyvert-app",
  "anyvert-core",
+ "anyvert-win",
  "gpui",
  "gpui_platform",
+]
+
+[[package]]
+name = "anyvert-win"
+version = "0.1.0"
+dependencies = [
+ "windows-sys 0.61.2",
 ]
 
 [[package]]
