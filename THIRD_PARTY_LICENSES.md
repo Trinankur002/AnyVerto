@@ -2,7 +2,9 @@
 
 Anyvert itself is dual-licensed under `MIT OR Apache-2.0`.
 
-## Direct Workspace Dependencies (Built into `anyvert-ui.exe` / `anyvert-cli.exe`)
+Anyvert ships **zero external third-party applications**. All active functionality is compiled directly from the Rust crates listed below.
+
+## Direct Workspace Dependencies
 
 | Crate | Version | Purpose | License |
 | :--- | :--- | :--- | :--- |
@@ -21,10 +23,4 @@ Anyvert itself is dual-licensed under `MIT OR Apache-2.0`.
 | `thiserror` | `=2.0.27` | Structured error types | MIT OR Apache-2.0 |
 | `windows-sys` | `=0.61.2` | Single-instance named-pipe IPC | MIT OR Apache-2.0 |
 
-*(Note: Full transitive license inventory can be generated with `cargo-about` in Phase 6.)*
-
-## Optional External Tools (Unbundled, Process-Isolated)
-- **FFmpeg / FFprobe** — LGPL-2.1+ or GPL-2.0+ (depending on build)
-- **7-Zip** — LGPL-2.1+ / BSD + unRAR restriction (extract-only for RAR)
-- **Pandoc** — GPL-2.0+
-- **LibreOffice** — MPL-2.0
+*(Full transitive license inventory can be generated with `cargo-about` in Phase 6.)*

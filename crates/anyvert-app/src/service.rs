@@ -9,10 +9,7 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use crate::{
-    DataMarkupEngine, FfmpegEngine, LibreOfficeEngine, PandocEngine, PureArchiveEngine,
-    RasterImageEngine, SevenZipEngine,
-};
+use crate::{DataMarkupEngine, PureArchiveEngine, RasterImageEngine};
 
 #[derive(Debug, Clone, Default)]
 pub struct BatchSummary {
@@ -41,11 +38,6 @@ impl AnyvertService {
         registry.register(Arc::new(RasterImageEngine::new()));
         registry.register(Arc::new(DataMarkupEngine::new()));
         registry.register(Arc::new(PureArchiveEngine::new()));
-        // Lazily discover optional external CLI tools (zero startup spawn cost).
-        registry.register(Arc::new(FfmpegEngine::discover()));
-        registry.register(Arc::new(PandocEngine::discover()));
-        registry.register(Arc::new(SevenZipEngine::discover()));
-        registry.register(Arc::new(LibreOfficeEngine::discover()));
         Self {
             registry,
             config: AppConfig::default(),
@@ -65,16 +57,12 @@ impl AnyvertService {
         self.registry.descriptors()
     }
 
-    /// Re-scans PATH and standard Windows directories for optional external CLI engines.
+    /// Rebuilds the built-in capability registry.
     pub fn refresh_engines(&mut self) {
         let mut registry = EngineRegistry::new();
         registry.register(Arc::new(RasterImageEngine::new()));
         registry.register(Arc::new(DataMarkupEngine::new()));
         registry.register(Arc::new(PureArchiveEngine::new()));
-        registry.register(Arc::new(FfmpegEngine::discover()));
-        registry.register(Arc::new(PandocEngine::discover()));
-        registry.register(Arc::new(SevenZipEngine::discover()));
-        registry.register(Arc::new(LibreOfficeEngine::discover()));
         self.registry = registry;
     }
 

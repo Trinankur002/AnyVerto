@@ -4,10 +4,10 @@ mod theme;
 mod views;
 
 use anyvert_app::{
-    AnyvertService, ExternalToolStatus, HistoryRecord, LocalStore, RenameItem, apply_rename_plan,
-    combine_images_to_pdf, create_zip, discover_all_external_tools, extract_container_media,
-    find_duplicates, merge_csv_files, merge_pdfs, merge_text_files, now_timestamp_display,
-    plan_sequential_rename, split_pdf_pages, strip_pdf_metadata, undo_rename_plan,
+    AnyvertService, HistoryRecord, LocalStore, RenameItem, apply_rename_plan,
+    combine_images_to_pdf, create_zip, extract_container_media, find_duplicates, merge_csv_files,
+    merge_pdfs, merge_text_files, now_timestamp_display, plan_sequential_rename, split_pdf_pages,
+    strip_pdf_metadata, undo_rename_plan,
 };
 use anyvert_core::{
     CollisionPolicy, ConversionOptions, FileEntry, FileFormat, FormatCategory, JobStatus,
@@ -42,7 +42,6 @@ pub struct AnyvertApp {
     pub page: ActivePage,
     pub service: AnyvertService,
     pub store: LocalStore,
-    pub external_tools: Vec<ExternalToolStatus>,
     pub entries: Vec<FileEntry>,
     pub output_dir: Option<PathBuf>,
     pub collision: CollisionPolicy,
@@ -85,7 +84,6 @@ impl AnyvertApp {
             output_dir: store.settings.output_dir.clone(),
             collision: store.settings.collision,
             store,
-            external_tools: discover_all_external_tools(),
             entries: Vec::new(),
             quality_idx,
             resize_idx,
@@ -352,12 +350,6 @@ impl AnyvertApp {
             self.status_message = msg.clone().into();
             self.push_toast(ToastKind::Success, msg, cx);
         }
-    }
-
-    pub fn rescan_engines(&mut self) {
-        self.service.refresh_engines();
-        self.external_tools = discover_all_external_tools();
-        self.status_message = "Rescanned PATH and standard install folders.".into();
     }
 
     pub fn clear_history(&mut self) {

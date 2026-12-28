@@ -1,6 +1,6 @@
 use anyvert_app::{
-    AnyvertService, SevenZipEngine, apply_rename_plan, combine_images_to_pdf,
-    discover_all_external_tools, find_duplicates, merge_csv_files, merge_text_files,
+    AnyvertService, apply_rename_plan, combine_images_to_pdf, create_tar, create_zip,
+    extract_tar_safe, extract_zip_safe, find_duplicates, merge_csv_files, merge_text_files,
     plan_sequential_rename,
 };
 use anyvert_core::{
@@ -22,7 +22,6 @@ fn main() -> ExitCode {
     let svc = AnyvertService::new();
     match args[0].as_str() {
         "engines" => cmd_engines(&svc),
-        "external" => cmd_external(),
         "inspect" => cmd_inspect(&args[1..]),
         "convert" => cmd_convert(&args[1..]),
         "merge-pdf" => cmd_merge_pdf(&args[1..]),
@@ -45,16 +44,15 @@ fn print_help() {
         "Anyvert CLI (Local-first universal file conversion utility)\n\n\
          USAGE:\n  \
            anyvert-cli engines\n  \
-           anyvert-cli external\n  \
            anyvert-cli inspect <file>...\n  \
-           anyvert-cli convert --to <png|jpg|webp|gif|bmp|tiff|ico> [--out-dir <dir>] [--quality <1-100>] [--width <px>] [--height <px>] [--jobs <1-8>] [--skip-existing | --overwrite] <file>...\n  \
+           anyvert-cli convert --to <format> [--out-dir <dir>] [--quality <1-100>] [--width <px>] [--height <px>] [--jobs <1-8>] [--skip-existing | --overwrite] <file>...\n  \
            anyvert-cli merge-pdf --out <output.pdf> [--quality <1-100>] <image>...\n  \
            anyvert-cli merge-csv --out <output.csv> [--keep-headers] <file.csv>...\n  \
            anyvert-cli merge-text --out <output.txt> <file>...\n  \
            anyvert-cli rename --prefix <name> [--start <n>] [--apply] <file>...\n  \
            anyvert-cli dedup <file-or-dir>...\n  \
-           anyvert-cli archive-create --out <archive.zip|7z|tar> <file>...\n  \
-           anyvert-cli archive-extract --out-dir <dir> <archive>"
+           anyvert-cli archive-create --out <archive.zip|tar|tar.gz> <file>...\n  \
+           anyvert-cli archive-extract --out-dir <dir> <archive.zip|tar|tar.gz>"
     );
 }
 
@@ -78,17 +76,6 @@ fn cmd_engines(svc: &AnyvertService) -> ExitCode {
                 outputs.join(", ")
             );
         }
-    }
-    ExitCode::SUCCESS
-}
-
-fn cmd_external() -> ExitCode {
-    for tool in discover_all_external_tools() {
-        match tool.executable {
-            Some(path) => println!("[DETECTED] {} -> {}", tool.name, path.display()),
-            None => println!("[MISSING]  {} | Install: {}", tool.name, tool.install_hint),
-        }
-        println!("           License: {} | {}", tool.license, tool.notes);
     }
     ExitCode::SUCCESS
 }
@@ -573,16 +560,21 @@ fn cmd_archive_create(args: &[String]) -> ExitCode {
         }
     }
     let Some(out_path) = out else {
-        eprintln!("Missing --out <archive.zip|7z|tar>");
+        eprintln!("Missing --out <archive.zip|tar|tar.gz>");
         return ExitCode::FAILURE;
     };
-    let ext = out_path
-        .extension()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_default();
-    let fmt = FileFormat::from_extension(&ext);
-    let engine = SevenZipEngine::discover();
-    match engine.create_archive(&inputs, &out_path, fmt) {
+    let lower = out_path.to_string_lossy().to_ascii_lowercase();
+    let res = if lower.ends_with(".tar.gz") || lower.ends_with(".tgz") {
+        create_tar(&inputs, &out_path, true)
+    } else if lower.ends_with(".tar") {
+        create_tar(&inputs, &out_path, false)
+    } else if lower.ends_with(".zip") {
+        create_zip(&inputs, &out_path)
+    } else {
+        eprintln!("Supported pure-Rust output archives: .zip, .tar, .tar.gz");
+        return ExitCode::FAILURE;
+    };
+    match res {
         Ok(()) => {
             println!("Created archive {}", out_path.display());
             ExitCode::SUCCESS
@@ -608,11 +600,21 @@ fn cmd_archive_extract(args: &[String]) -> ExitCode {
         }
     }
     let (Some(out_dir), Some(archive)) = (out_dir, archive) else {
-        eprintln!("Usage: anyvert-cli archive-extract --out-dir <dir> <archive>");
+        eprintln!("Usage: anyvert-cli archive-extract --out-dir <dir> <archive.zip|tar|tar.gz>");
         return ExitCode::FAILURE;
     };
-    let engine = SevenZipEngine::discover();
-    match engine.extract_archive(&archive, &out_dir) {
+    let lower = archive.to_string_lossy().to_ascii_lowercase();
+    let res = if lower.ends_with(".tar.gz") || lower.ends_with(".tgz") {
+        extract_tar_safe(&archive, &out_dir, true)
+    } else if lower.ends_with(".tar") {
+        extract_tar_safe(&archive, &out_dir, false)
+    } else if lower.ends_with(".zip") || lower.ends_with(".cbz") {
+        extract_zip_safe(&archive, &out_dir)
+    } else {
+        eprintln!("Supported pure-Rust archives: .zip, .cbz, .tar, .tar.gz");
+        return ExitCode::FAILURE;
+    };
+    match res {
         Ok(()) => {
             println!("Extracted {} -> {}", archive.display(), out_dir.display());
             ExitCode::SUCCESS

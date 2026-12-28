@@ -121,7 +121,7 @@ Window bounds: default `1120×720`, minimum `860×560`, centered, native titleba
 - Consistent `24×24` `viewBox`, `1.75–2.0` stroke weight, rounded caps/joins.
 - **No emoji** anywhere in application chrome.
 
-Available icons: `BRAND_LAYERS`, `FILES`, `CPU`, `CLOCK`, `SLIDERS`, `UPLOAD`, `PLUS`, `FOLDER`, `TRASH`, `CHECK`, `CHECK_CIRCLE`, `CHEVRON_DOWN`, `PLAY`, `X_CLOSE`, `WARNING`, `ALERT_CIRCLE`, `INFO`, `EXTERNAL`, `SPARKLES`, `COPY`, `REFRESH`, `EDIT`, `UNDO`, `ARROW_RIGHT`, `LOADER`.
+Available icons: `BRAND_LAYERS`, `FILES`, `CPU`, `CLOCK`, `SLIDERS`, `UPLOAD`, `PLUS`, `FOLDER`, `TRASH`, `CHECK`, `CHECK_CIRCLE`, `CHEVRON_DOWN`, `PLAY`, `X_CLOSE`, `WARNING`, `ALERT_CIRCLE`, `INFO`, `EXTERNAL`, `SPARKLES`, `COPY`, `EDIT`, `UNDO`, `ARROW_RIGHT`, `LOADER`.
 
 ---
 

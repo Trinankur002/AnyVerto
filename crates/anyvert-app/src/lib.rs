@@ -1,7 +1,6 @@
 pub mod archive_engine;
 pub mod data_markup_engine;
 pub mod dedup;
-pub mod external_engines;
 pub mod history;
 pub mod image_engine;
 pub mod pdf_engine;
@@ -17,11 +16,6 @@ pub use archive_engine::{
 };
 pub use data_markup_engine::DataMarkupEngine;
 pub use dedup::{DuplicateGroup, Sha256, find_duplicates, sha256_file};
-pub use external_engines::{
-    ExternalToolStatus, FfmpegEngine, LibreOfficeEngine, PandocEngine, SevenZipEngine,
-    discover_7zip, discover_all_external_tools, discover_ffmpeg, discover_ffprobe,
-    discover_libreoffice, discover_pandoc,
-};
 pub use history::{
     HistoryRecord, LocalStore, PersistedSettings, default_concurrency, now_timestamp_display,
 };

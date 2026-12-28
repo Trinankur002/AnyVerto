@@ -50,7 +50,9 @@ impl ConversionEngine for PureArchiveEngine {
                     arity: CapabilityArity::Batch,
                     supports_resize: false,
                     supports_quality: false,
-                    limitations: vec!["Zip-Slip traversal paths are rejected automatically.".to_string()],
+                    limitations: vec![
+                        "Zip-Slip traversal paths are rejected automatically.".to_string(),
+                    ],
                 },
                 EngineCapability {
                     operation: Operation::Convert,
@@ -64,7 +66,10 @@ impl ConversionEngine for PureArchiveEngine {
                     arity: CapabilityArity::Batch,
                     supports_resize: false,
                     supports_quality: false,
-                    limitations: vec!["Extracts readable text directly from ZIP/XML containers (pure Rust).".to_string()],
+                    limitations: vec![
+                        "Extracts readable text directly from ZIP/XML containers (pure Rust)."
+                            .to_string(),
+                    ],
                 },
                 EngineCapability {
                     operation: Operation::Convert,
@@ -73,12 +78,13 @@ impl ConversionEngine for PureArchiveEngine {
                     arity: CapabilityArity::Single,
                     supports_resize: false,
                     supports_quality: true,
-                    limitations: vec!["Assembles comic archive images sorted alphabetically into PDF.".to_string()],
+                    limitations: vec![
+                        "Assembles comic archive images sorted alphabetically into PDF."
+                            .to_string(),
+                    ],
                 },
             ],
-            limitations: vec![
-                "Pure Rust — zero external CLI dependencies. RAR extraction still uses optional 7-Zip.".to_string(),
-            ],
+            limitations: vec!["100% pure Rust — zero external applications required.".to_string()],
         }
     }
 

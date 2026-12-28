@@ -1,42 +1,30 @@
 # Anyvert
 
-**Anyvert** is an open-source, local-first, lightweight universal file conversion and transformation utility for Windows 11, written in Rust with a native GPU-accelerated interface (GPUI `0.3.0`).
+**Anyvert** is an open-source, local-first, **100% self-contained** file conversion and transformation utility for Windows 11, written in Rust with a native GPU-accelerated interface (GPUI `0.3.0`).
 
-> **Status:** Active development — Phases 0–5 core implemented & verified (`20/20` tests, strict `clippy -D warnings`, `rustfmt`).
+> **Zero 3rd-party applications required.** Every active converter is compiled directly into `anyvert-ui.exe` and `anyvert-cli.exe`. Missing format families are built natively in Rust rather than delegating to external apps.
 
-## Features
+## Built-in Native Capabilities
 
-- **Magic-byte detection** (`anyvert-detect`): detects PNG, JPEG, WebP, GIF, BMP, TIFF, ICO, PDF, DOCX, ZIP, TAR, GZ, ZSTD, 7Z, RAR, MP3, WAV, FLAC, OGG, MP4, MKV, WebM, HTML, and UTF-8 text formats — flags extension mismatches.
-- **Capability-based engine registry** (`anyvert-registry`): UI & CLI dynamically query available outputs and global compatibility counts (`compatible / total_selected`).
-- **Safe atomic writes** (`anyvert-core`): never overwrites originals by default, handles Unicode/long paths (`\\?\`) and Windows reserved device names (`CON`, `PRN`, `AUX`, `NUL`, etc.), stages to temporary files, rejects 0-byte outputs, and cleans up on failure/cancellation.
-- **Built-in pure-Rust engines** (`anyvert-app`):
-  - **7 raster image formats:** `PNG`, `JPEG`, `WebP`, `GIF`, `BMP`, `TIFF`, `ICO` (with alpha-flattening warnings onto white for JPEG/BMP, lossless WebP note, and ICO 256×256 cap notice).
-  - **Combine Images → PDF** (spec-compliant PDF 1.4, zero extra deps).
-  - **Merge CSV** (header deduplication) & **Merge Text**.
-  - **Two-phase Sequential Rename + Undo** (Windows-safe temp-swap staging).
-  - **Exact Duplicate Detection** (size bucket → 64 KiB SHA-256 → full SHA-256, pure Rust).
-  - **Parallel batch execution** with thread-safe output path reservation.
-- **Unbundled External CLI Adapters** (lazy discovery, `CREATE_NO_WINDOW`, argv-only):
-  - **FFmpeg** (audio/video conversion & audio extraction)
-  - **7-Zip** (ZIP/7Z/TAR creation/repack & ZIP/7Z/RAR/TAR/GZ extraction — RAR is extract-only)
-  - **Pandoc** (Markdown/HTML/TXT/structural DOCX conversion)
-  - **LibreOffice** (Office/HTML/TXT → PDF with isolated temp user profile; PDF → DOCX intentionally omitted)
-- **Native GPUI `0.3.0` Desktop UI** (`anyvert-ui`): `Workspace | Engines | History | Settings` tabs, drag-and-drop, native pickers, per-row format dropdown popovers, global compatible format selector, executable Smart Actions, `Find Dupes`, `Rename 001..` + `Undo Rename`, `Show` (Reveal in Explorer), local JSON history & settings under `%LOCALAPPDATA%\Anyvert\`, and single-instance named-pipe IPC.
+- **Images & SVG** (`image 0.25.10` + `resvg 0.49.0`): `PNG`, `JPEG`, `WebP`, `GIF`, `BMP`, `TIFF`, `ICO`, `QOI`, `TGA`, `PNM`, `HDR`, `EXR`, and `SVG → all raster formats` (resize, JPEG quality, alpha-flatten warnings, ICO 256×256 cap).
+- **Data, Markup & Spreadsheets** (`calamine`, `pulldown-cmark`, `toml`, `base64`): `CSV ↔ TSV ↔ JSON ↔ JSONL ↔ TOML`, `XLSX / ODS → CSV / TSV / JSON`, `Markdown → HTML / TXT`, `SRT ↔ VTT ↔ TXT`, and `Base64` encode/decode.
+- **Archives & Containers** (`zip 9.10`, `tar`, `flate2`): `ZIP ↔ TAR ↔ TAR.GZ` create/extract/repack (Zip-Slip guarded), `DOCX / PPTX / ODT / EPUB → TXT` + embedded media extraction, `CBZ → PDF`, and binary split/rejoin.
+- **PDF** (`lopdf 0.48.0` + built-in PDF writer): `Images → PDF`, `Merge PDFs`, `Split PDF pages`, `Strip PDF metadata`, `Inspect PDF`, and `Extract embedded JPEG images`.
+- **Utilities:** Magic-byte detection (extension mismatch warnings), Merge CSV (header dedup) & Text, SHA-256 Duplicate Finder, two-phase Sequential Rename + Undo, parallel worker pool, atomic safe writes, local JSON history & settings under `%LOCALAPPDATA%\Anyvert\`, and single-instance named-pipe IPC.
 
 ## CLI Usage
 
 ```powershell
-.\target\debug\anyvert-cli.exe engines
-.\target\debug\anyvert-cli.exe external
-.\target\debug\anyvert-cli.exe inspect path\to\image.png
-.\target\debug\anyvert-cli.exe convert --to webp --jobs 4 img1.png img2.jpg
-.\target\debug\anyvert-cli.exe merge-pdf --out combined.pdf img1.png img2.png
-.\target\debug\anyvert-cli.exe merge-csv --out merged.csv part1.csv part2.csv
-.\target\debug\anyvert-cli.exe merge-text --out merged.txt a.txt b.txt
-.\target\debug\anyvert-cli.exe dedup path\to\folder
-.\target\debug\anyvert-cli.exe rename --prefix photo --start 1 --apply *.jpg
-.\target\debug\anyvert-cli.exe archive-create --out bundle.7z file1.txt file2.png
-.\target\debug\anyvert-cli.exe archive-extract --out-dir extracted bundle.7z
+.\target\release\anyvert-cli.exe engines
+.\target\release\anyvert-cli.exe inspect path\to\file
+.\target\release\anyvert-cli.exe convert --to webp --jobs 4 img1.png img2.jpg
+.\target\release\anyvert-cli.exe merge-pdf --out combined.pdf img1.png img2.png
+.\target\release\anyvert-cli.exe merge-csv --out merged.csv part1.csv part2.csv
+.\target\release\anyvert-cli.exe merge-text --out merged.txt a.txt b.txt
+.\target\release\anyvert-cli.exe archive-create --out bundle.zip file1.txt file2.png
+.\target\release\anyvert-cli.exe archive-extract --out-dir extracted bundle.zip
+.\target\release\anyvert-cli.exe dedup path\to\folder
+.\target\release\anyvert-cli.exe rename --prefix photo --start 1 --apply *.jpg
 ```
 
 ## Building & Development
@@ -46,17 +34,11 @@
 cargo test --workspace
 cargo clippy --workspace --all-targets -- -D warnings
 cargo fmt --all -- --check
-cargo run -p anyvert-ui
+cargo run --release -p anyvert-ui
 ```
 
-Optional Explorer integration (opt-in, never run automatically):
-
-```powershell
-.\scripts\install-context-menu.ps1 -Mode SendTo
-.\scripts\install-context-menu.ps1 -Mode LegacyRegistry
-.\scripts\uninstall-context-menu.ps1
-```
+See [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md), [ARCHITECTURE.md](ARCHITECTURE.md), [ROADMAP.md](ROADMAP.md), and [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
 
 ## License
 
-Dual-licensed under `MIT OR Apache-2.0`. See [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md).
+Dual-licensed under `MIT OR Apache-2.0`.

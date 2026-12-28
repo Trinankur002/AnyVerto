@@ -136,10 +136,10 @@ pub fn evaluate_smart_actions(entries: &[FileEntry]) -> Vec<SmartAction> {
     if media >= 1 {
         actions.push(SmartAction {
             id: "media-hint",
-            label: "Audio/Video (FFmpeg)",
-            description: "Select output format in each row using FFmpeg.",
+            label: "Native Audio/Video",
+            description: "Built-in audio/video converter is planned in pure Rust (no 3rd-party apps).",
             available: false,
-            requirement_note: Some("Use row format dropdown"),
+            requirement_note: Some("Native engine planned"),
         });
     }
 
