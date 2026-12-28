@@ -1,7 +1,7 @@
 use anyvert_app::{
-    AnyvertService, apply_rename_plan, combine_images_to_pdf, create_tar, create_zip,
-    extract_tar_safe, extract_zip_safe, find_duplicates, merge_csv_files, merge_text_files,
-    plan_sequential_rename,
+    AnyvertService, apply_rename_plan, combine_images_to_pdf, create_7z, create_tar, create_zip,
+    extract_7z_safe, extract_tar_safe, extract_zip_safe, find_duplicates, merge_csv_files,
+    merge_text_files, optimize_png_lossless, plan_sequential_rename, strip_image_metadata,
 };
 use anyvert_core::{
     CollisionPolicy, ConversionOptions, FileFormat, JobStatus, OutputPolicy, ProgressEvent,
@@ -31,6 +31,8 @@ fn main() -> ExitCode {
         "dedup" => cmd_dedup(&args[1..]),
         "archive-create" => cmd_archive_create(&args[1..]),
         "archive-extract" => cmd_archive_extract(&args[1..]),
+        "optimize-png" => cmd_optimize_png(&args[1..]),
+        "strip-meta" => cmd_strip_meta(&args[1..]),
         other => {
             eprintln!("Unknown command: {other}\n");
             print_help();
@@ -51,8 +53,10 @@ fn print_help() {
            anyvert-cli merge-text --out <output.txt> <file>...\n  \
            anyvert-cli rename --prefix <name> [--start <n>] [--apply] <file>...\n  \
            anyvert-cli dedup <file-or-dir>...\n  \
-           anyvert-cli archive-create --out <archive.zip|tar|tar.gz> <file>...\n  \
-           anyvert-cli archive-extract --out-dir <dir> <archive.zip|tar|tar.gz>"
+           anyvert-cli archive-create --out <archive.zip|7z|tar|tar.gz> <file>...\n  \
+           anyvert-cli archive-extract --out-dir <dir> <archive.zip|7z|tar|tar.gz>\n  \
+           anyvert-cli optimize-png [--out-dir <dir>] <image.png>...\n  \
+           anyvert-cli strip-meta [--out-dir <dir>] <image.jpg|png|webp|tiff>..."
     );
 }
 
@@ -560,7 +564,7 @@ fn cmd_archive_create(args: &[String]) -> ExitCode {
         }
     }
     let Some(out_path) = out else {
-        eprintln!("Missing --out <archive.zip|tar|tar.gz>");
+        eprintln!("Missing --out <archive.zip|7z|tar|tar.gz>");
         return ExitCode::FAILURE;
     };
     let lower = out_path.to_string_lossy().to_ascii_lowercase();
@@ -568,10 +572,12 @@ fn cmd_archive_create(args: &[String]) -> ExitCode {
         create_tar(&inputs, &out_path, true)
     } else if lower.ends_with(".tar") {
         create_tar(&inputs, &out_path, false)
+    } else if lower.ends_with(".7z") {
+        create_7z(&inputs, &out_path)
     } else if lower.ends_with(".zip") {
         create_zip(&inputs, &out_path)
     } else {
-        eprintln!("Supported pure-Rust output archives: .zip, .tar, .tar.gz");
+        eprintln!("Supported pure-Rust output archives: .zip, .7z, .tar, .tar.gz");
         return ExitCode::FAILURE;
     };
     match res {
@@ -600,7 +606,7 @@ fn cmd_archive_extract(args: &[String]) -> ExitCode {
         }
     }
     let (Some(out_dir), Some(archive)) = (out_dir, archive) else {
-        eprintln!("Usage: anyvert-cli archive-extract --out-dir <dir> <archive.zip|tar|tar.gz>");
+        eprintln!("Usage: anyvert-cli archive-extract --out-dir <dir> <archive.zip|7z|tar|tar.gz>");
         return ExitCode::FAILURE;
     };
     let lower = archive.to_string_lossy().to_ascii_lowercase();
@@ -608,10 +614,12 @@ fn cmd_archive_extract(args: &[String]) -> ExitCode {
         extract_tar_safe(&archive, &out_dir, true)
     } else if lower.ends_with(".tar") {
         extract_tar_safe(&archive, &out_dir, false)
+    } else if lower.ends_with(".7z") {
+        extract_7z_safe(&archive, &out_dir)
     } else if lower.ends_with(".zip") || lower.ends_with(".cbz") {
         extract_zip_safe(&archive, &out_dir)
     } else {
-        eprintln!("Supported pure-Rust archives: .zip, .cbz, .tar, .tar.gz");
+        eprintln!("Supported pure-Rust archives: .zip, .cbz, .7z, .tar, .tar.gz");
         return ExitCode::FAILURE;
     };
     match res {
@@ -624,4 +632,99 @@ fn cmd_archive_extract(args: &[String]) -> ExitCode {
             ExitCode::FAILURE
         }
     }
+}
+
+fn parse_out_dir_and_files(args: &[String]) -> (Option<PathBuf>, Vec<PathBuf>) {
+    let mut out_dir: Option<PathBuf> = None;
+    let mut files = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        if args[i] == "--out-dir" {
+            out_dir = args.get(i + 1).map(PathBuf::from);
+            i += 2;
+        } else {
+            files.push(PathBuf::from(&args[i]));
+            i += 1;
+        }
+    }
+    (out_dir, files)
+}
+
+fn cmd_optimize_png(args: &[String]) -> ExitCode {
+    let (out_dir, files) = parse_out_dir_and_files(args);
+    if files.is_empty() {
+        eprintln!("Usage: anyvert-cli optimize-png [--out-dir <dir>] <image.png>...");
+        return ExitCode::FAILURE;
+    }
+    let policy = OutputPolicy {
+        output_dir: out_dir,
+        collision: CollisionPolicy::AutoRename,
+        protect_source: true,
+    };
+    let mut exit = ExitCode::SUCCESS;
+    for src in files {
+        match anyvert_core::plan_output_path(&src, FileFormat::Png, &policy, &[]) {
+            Ok(planned) => match optimize_png_lossless(&src, &planned.path, false) {
+                Ok((orig, opt)) => {
+                    let saved = orig.saturating_sub(opt);
+                    println!(
+                        "{} -> {} ({} -> {}, saved {})",
+                        src.display(),
+                        planned.path.display(),
+                        format_bytes(orig),
+                        format_bytes(opt),
+                        format_bytes(saved)
+                    );
+                }
+                Err(err) => {
+                    eprintln!("ERROR {}: {err}", src.display());
+                    exit = ExitCode::FAILURE;
+                }
+            },
+            Err(err) => {
+                eprintln!("ERROR {}: {err}", src.display());
+                exit = ExitCode::FAILURE;
+            }
+        }
+    }
+    exit
+}
+
+fn cmd_strip_meta(args: &[String]) -> ExitCode {
+    let (out_dir, files) = parse_out_dir_and_files(args);
+    if files.is_empty() {
+        eprintln!("Usage: anyvert-cli strip-meta [--out-dir <dir>] <image.jpg|png|webp|tiff>...");
+        return ExitCode::FAILURE;
+    }
+    let policy = OutputPolicy {
+        output_dir: out_dir,
+        collision: CollisionPolicy::AutoRename,
+        protect_source: true,
+    };
+    let mut exit = ExitCode::SUCCESS;
+    for src in files {
+        let ext = src.extension().and_then(|e| e.to_str()).unwrap_or_default();
+        let fmt = FileFormat::from_extension(ext);
+        match anyvert_core::plan_output_path(&src, fmt, &policy, &[]) {
+            Ok(planned) => match strip_image_metadata(&src, &planned.path, false) {
+                Ok(size) => {
+                    println!(
+                        "{} -> {} ({})",
+                        src.display(),
+                        planned.path.display(),
+                        format_bytes(size)
+                    );
+                }
+                Err(err) => {
+                    eprintln!("ERROR {}: {err}", src.display());
+                    exit = ExitCode::FAILURE;
+                }
+            },
+            Err(err) => {
+                eprintln!("ERROR {}: {err}", src.display());
+                exit = ExitCode::FAILURE;
+            }
+        }
+    }
+    exit
 }

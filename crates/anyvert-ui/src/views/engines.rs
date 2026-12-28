@@ -156,10 +156,18 @@ pub fn render_engines_view(app: &AnyvertApp, _cx: &mut Context<AnyvertApp>) -> i
                 )
                 .children(
                     [
-                        ("Native Audio Engine", "Decode MP3/WAV/FLAC/OGG/AAC and export WAV/FLAC via pure-Rust libraries."),
-                        ("Native 7z Archive Engine", "Create and extract .7z archives natively in Rust."),
-                        ("Native Office Writer", "Generate basic DOCX and XLSX files natively from Markdown/CSV/JSON."),
-                        ("Native Video Pipeline", "Long-term pure-Rust / embedded codec research for container & video export."),
+                        (
+                            "Lossy Audio Encoders",
+                            "Native pure-Rust MP3/AAC/Opus encoding (WAV and FLAC export are already built-in).",
+                        ),
+                        (
+                            "Exact Office → PDF Layout",
+                            "Full visual pagination for DOCX/PPTX/XLSX to PDF without LibreOffice.",
+                        ),
+                        (
+                            "Native Video Pipeline",
+                            "Long-term pure-Rust container remuxing and video codec research.",
+                        ),
                     ]
                     .into_iter()
                     .map(|(name, desc)| {

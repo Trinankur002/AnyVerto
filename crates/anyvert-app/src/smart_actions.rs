@@ -21,6 +21,19 @@ pub fn evaluate_smart_actions(entries: &[FileEntry]) -> Vec<SmartAction> {
         .iter()
         .filter(|e| e.detected_format.category() == FormatCategory::Image)
         .count();
+    let pngs = selected
+        .iter()
+        .filter(|e| e.detected_format == FileFormat::Png)
+        .count();
+    let meta_images = selected
+        .iter()
+        .filter(|e| {
+            matches!(
+                e.detected_format,
+                FileFormat::Jpeg | FileFormat::Png | FileFormat::WebP | FileFormat::Tiff
+            )
+        })
+        .count();
     let pdfs = selected
         .iter()
         .filter(|e| e.detected_format == FileFormat::Pdf)
@@ -59,6 +72,24 @@ pub fn evaluate_smart_actions(entries: &[FileEntry]) -> Vec<SmartAction> {
             id: "images-convert-webp",
             label: "Optimize → WebP",
             description: "Set all selected images to lossless WebP via built-in engine.",
+            available: true,
+            requirement_note: None,
+        });
+    }
+    if pngs >= 1 {
+        actions.push(SmartAction {
+            id: "png-optimize",
+            label: "Optimize PNG",
+            description: "Losslessly shrink selected PNG(s) with built-in oxipng.",
+            available: true,
+            requirement_note: None,
+        });
+    }
+    if meta_images >= 1 {
+        actions.push(SmartAction {
+            id: "img-strip-meta",
+            label: "Strip Image Metadata",
+            description: "Remove EXIF/XMP/TIFF metadata from selected JPEG/PNG/WebP/TIFF.",
             available: true,
             requirement_note: None,
         });
@@ -136,10 +167,10 @@ pub fn evaluate_smart_actions(entries: &[FileEntry]) -> Vec<SmartAction> {
     if media >= 1 {
         actions.push(SmartAction {
             id: "media-hint",
-            label: "Native Audio/Video",
-            description: "Built-in audio/video converter is planned in pure Rust (no 3rd-party apps).",
+            label: "Audio → WAV/FLAC Built-in",
+            description: "Built-in audio decoding exports WAV/FLAC. Video & lossy MP3/AAC encoding are planned natively.",
             available: false,
-            requirement_note: Some("Native engine planned"),
+            requirement_note: Some("Lossy/video planned"),
         });
     }
 

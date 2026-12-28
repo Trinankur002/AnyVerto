@@ -6,8 +6,9 @@ mod views;
 use anyvert_app::{
     AnyvertService, HistoryRecord, LocalStore, RenameItem, apply_rename_plan,
     combine_images_to_pdf, create_zip, extract_container_media, find_duplicates, merge_csv_files,
-    merge_pdfs, merge_text_files, now_timestamp_display, plan_sequential_rename, split_pdf_pages,
-    strip_pdf_metadata, undo_rename_plan,
+    merge_pdfs, merge_text_files, now_timestamp_display, optimize_png_lossless,
+    plan_sequential_rename, split_pdf_pages, strip_image_metadata, strip_pdf_metadata,
+    undo_rename_plan,
 };
 use anyvert_core::{
     CollisionPolicy, ConversionOptions, FileEntry, FileFormat, FormatCategory, JobStatus,
@@ -521,6 +522,69 @@ impl AnyvertApp {
                         }
                     }
                 }
+            }
+            "png-optimize" => {
+                let sources: Vec<PathBuf> = self
+                    .entries
+                    .iter()
+                    .filter(|e| e.selected && e.detected_format == FileFormat::Png)
+                    .map(|e| e.path.clone())
+                    .collect();
+                let mut ok = 0usize;
+                let mut saved_total = 0u64;
+                for src in sources {
+                    if let Ok(planned) = plan_output_path(&src, FileFormat::Png, &policy, &[])
+                        && let Ok((orig, opt)) = optimize_png_lossless(&src, &planned.path, false)
+                    {
+                        ok += 1;
+                        saved_total += orig.saturating_sub(opt);
+                    }
+                }
+                self.push_toast(
+                    ToastKind::Success,
+                    format!(
+                        "Optimized {ok} PNG(s), saved {}.",
+                        format_bytes(saved_total)
+                    ),
+                    cx,
+                );
+            }
+            "img-strip-meta" => {
+                let sources: Vec<(PathBuf, FileFormat)> = self
+                    .entries
+                    .iter()
+                    .filter(|e| {
+                        e.selected
+                            && matches!(
+                                e.detected_format,
+                                FileFormat::Jpeg
+                                    | FileFormat::Png
+                                    | FileFormat::WebP
+                                    | FileFormat::Tiff
+                            )
+                    })
+                    .map(|e| (e.path.clone(), e.detected_format))
+                    .collect();
+                let mut ok = 0usize;
+                let mut failed = 0usize;
+                for (src, fmt) in sources {
+                    if let Ok(planned) = plan_output_path(&src, fmt, &policy, &[]) {
+                        match strip_image_metadata(&src, &planned.path, false) {
+                            Ok(_) => ok += 1,
+                            Err(_) => failed += 1,
+                        }
+                    }
+                }
+                let kind = if failed > 0 {
+                    ToastKind::Warning
+                } else {
+                    ToastKind::Success
+                };
+                self.push_toast(
+                    kind,
+                    format!("Stripped metadata from {ok} image(s) ({failed} failed)."),
+                    cx,
+                );
             }
             "pdf-merge" => {
                 let sources: Vec<PathBuf> = self

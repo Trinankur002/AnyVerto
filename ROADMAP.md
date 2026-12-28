@@ -12,14 +12,18 @@
   - [x] `anyvert-win`: Single-instance named-pipe IPC (`\\.\pipe\Anyvert.SingleInstance.<user>`) + `reveal_in_explorer`.
   - [x] Opt-in Explorer packaging templates: `packaging/sparse/AppxManifest.xml`, `scripts/install-context-menu.ps1` (`SendTo` / per-user HKCU), `scripts/uninstall-context-menu.ps1` (NOT executed automatically).
   - [ ] Compiled `IExplorerCommand` COM DLL (`anyvert_shell_ext.dll`) + code-signing for top-level Win11 menu.
-- [x] **Phase 4 — External Engine Discovery & Adapters (Scaffolded & Wired)**
-  - [x] Lazy discovery (`PATH` + standard Windows folders) for **FFmpeg**, **7-Zip**, **Pandoc**, and **LibreOffice**.
-  - [x] Process-isolated `FfmpegEngine` and `PandocEngine` adapters (`CREATE_NO_WINDOW`, argv only, no shell strings).
-  - [x] **Engines** tab with live status, licenses, notes, `winget` install hints, and `Rescan System` button.
-  - [ ] Full 7-Zip & LibreOffice execution adapters + FFmpeg live progress parsing & Job Object kill-on-close (once user installs optional tools).
+- [x] **Phase 4 — 100% Self-Contained Native Engines (Zero 3rd-Party Apps)**
+  - [x] Removed external CLI wrappers (`FFmpeg`, `Pandoc`, `7-Zip`, `LibreOffice`) — all active converters compile directly into Anyvert.
+  - [x] **Images & SVG**: 13 inputs × 12 raster outputs (`image 0.25.10` + `resvg 0.49.0`) + lossless PNG optimization (`oxipng`) + EXIF/XMP/TIFF stripping (`little_exif`).
+  - [x] **Archives & Containers**: `ZIP ↔ 7Z ↔ TAR ↔ TAR.GZ` (`zip`, `sevenz-rust2`, `tar`, `flate2`), Zip-Slip guards, `CBZ → PDF`, Office/EPUB text & media extraction, binary split/rejoin.
+  - [x] **Audio**: `MP3`, `WAV`, `FLAC`, `OGG`, `MP4` audio track decode → `WAV` / lossless `FLAC` (`symphonia`, `hound`, `flacenc`).
+  - [x] **Data, Markup & Office**: `CSV ↔ TSV ↔ JSON ↔ JSONL ↔ TOML`, `XLSX/ODS → CSV/TSV/JSON`, `CSV/TSV/JSON → XLSX`, `Markdown/TXT → DOCX/HTML/TXT`, `SRT ↔ VTT ↔ TXT`, `Base64`.
+  - [x] **PDF**: `Images → PDF`, merge, split, inspect, strip metadata, extract embedded images (`lopdf`).
+  - [ ] Native pure-Rust lossy audio encoders (MP3/AAC/Opus), exact Office → PDF pagination, and video pipeline research.
 - [x] **Phase 5 — Local History, Settings & Sequential Renaming**
   - [x] Atomic JSON persistence (`%LOCALAPPDATA%\Anyvert\history.json` & `settings.json`, pluggable for SQLite later).
   - [x] **History** tab with reveal buttons & clear; **Settings** tab with output folder reset & conflict toggle.
   - [x] Two-phase **Sequential Rename** with Windows collision safety & **Undo Rename**.
-  - [ ] SQLite backend (`rusqlite`), metadata inspection/removal, BLAKE3 duplicate detector, conversion presets.
+  - [x] **SHA-256 Duplicate Finder** & **EXIF/XMP/TIFF Metadata Stripping** (`little_exif`).
+  - [ ] SQLite backend (`rusqlite`), metadata inspection viewer, conversion presets.
 - [ ] **Phase 6 — Hardening & Release** — Fuzz/property tests, release installer, third-party license automation (`cargo-about`), public signing evaluation.

@@ -9,7 +9,9 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use crate::{DataMarkupEngine, PureArchiveEngine, RasterImageEngine};
+use crate::{
+    DataMarkupEngine, NativeAudioEngine, NativeOfficeWriter, PureArchiveEngine, RasterImageEngine,
+};
 
 #[derive(Debug, Clone, Default)]
 pub struct BatchSummary {
@@ -38,6 +40,8 @@ impl AnyvertService {
         registry.register(Arc::new(RasterImageEngine::new()));
         registry.register(Arc::new(DataMarkupEngine::new()));
         registry.register(Arc::new(PureArchiveEngine::new()));
+        registry.register(Arc::new(NativeAudioEngine::new()));
+        registry.register(Arc::new(NativeOfficeWriter::new()));
         Self {
             registry,
             config: AppConfig::default(),
@@ -63,6 +67,8 @@ impl AnyvertService {
         registry.register(Arc::new(RasterImageEngine::new()));
         registry.register(Arc::new(DataMarkupEngine::new()));
         registry.register(Arc::new(PureArchiveEngine::new()));
+        registry.register(Arc::new(NativeAudioEngine::new()));
+        registry.register(Arc::new(NativeOfficeWriter::new()));
         self.registry = registry;
     }
 

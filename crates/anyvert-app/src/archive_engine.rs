@@ -14,7 +14,7 @@ use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 use crate::combine_images_to_pdf;
 
-/// Pure-Rust engine for ZIP, TAR, TAR.GZ, GZIP, CBZ -> PDF, and Office/EPUB text extraction.
+/// Pure-Rust engine for ZIP, 7Z, TAR, TAR.GZ, CBZ -> PDF, and Office/EPUB text extraction.
 /// Zero external `7z.exe` or `pandoc.exe` required.
 pub struct PureArchiveEngine;
 
@@ -45,13 +45,25 @@ impl ConversionEngine for PureArchiveEngine {
             capabilities: vec![
                 EngineCapability {
                     operation: Operation::Convert,
-                    input_formats: vec![FileFormat::Zip, FileFormat::Tar, FileFormat::TarGz],
-                    output_formats: vec![FileFormat::Zip, FileFormat::Tar, FileFormat::TarGz],
+                    input_formats: vec![
+                        FileFormat::Zip,
+                        FileFormat::SevenZip,
+                        FileFormat::Tar,
+                        FileFormat::TarGz,
+                    ],
+                    output_formats: vec![
+                        FileFormat::Zip,
+                        FileFormat::SevenZip,
+                        FileFormat::Tar,
+                        FileFormat::TarGz,
+                    ],
                     arity: CapabilityArity::Batch,
                     supports_resize: false,
                     supports_quality: false,
                     limitations: vec![
                         "Zip-Slip traversal paths are rejected automatically.".to_string(),
+                        "7Z creation and extraction run natively via sevenz-rust2 (LZMA2)."
+                            .to_string(),
                     ],
                 },
                 EngineCapability {
@@ -97,13 +109,20 @@ impl ConversionEngine for PureArchiveEngine {
             // Repack archive formats
             (FileFormat::Zip, FileFormat::Tar)
             | (FileFormat::Zip, FileFormat::TarGz)
+            | (FileFormat::Zip, FileFormat::SevenZip)
+            | (FileFormat::SevenZip, FileFormat::Zip)
+            | (FileFormat::SevenZip, FileFormat::Tar)
+            | (FileFormat::SevenZip, FileFormat::TarGz)
             | (FileFormat::Tar, FileFormat::Zip)
             | (FileFormat::Tar, FileFormat::TarGz)
+            | (FileFormat::Tar, FileFormat::SevenZip)
             | (FileFormat::TarGz, FileFormat::Zip)
-            | (FileFormat::TarGz, FileFormat::Tar) => {
+            | (FileFormat::TarGz, FileFormat::Tar)
+            | (FileFormat::TarGz, FileFormat::SevenZip) => {
                 let tmp = tempfile::tempdir().map_err(|e| AnyvertError::io(&job.source_path, e))?;
                 match job.source_format {
                     FileFormat::Zip => extract_zip_safe(&job.source_path, tmp.path())?,
+                    FileFormat::SevenZip => extract_7z_safe(&job.source_path, tmp.path())?,
                     FileFormat::Tar => extract_tar_safe(&job.source_path, tmp.path(), false)?,
                     FileFormat::TarGz => extract_tar_safe(&job.source_path, tmp.path(), true)?,
                     _ => unreachable!(),
@@ -111,6 +130,7 @@ impl ConversionEngine for PureArchiveEngine {
                 let entries: Vec<PathBuf> = collect_top_entries(tmp.path())?;
                 match job.target_format {
                     FileFormat::Zip => create_zip(&entries, staging_path)?,
+                    FileFormat::SevenZip => create_7z(&entries, staging_path)?,
                     FileFormat::Tar => create_tar(&entries, staging_path, false)?,
                     FileFormat::TarGz => create_tar(&entries, staging_path, true)?,
                     _ => unreachable!(),
@@ -289,6 +309,115 @@ pub fn create_tar(sources: &[PathBuf], destination: &Path, gzip: bool) -> Result
         .finish()
         .map_err(|e| AnyvertError::io(destination, e))?;
     Ok(())
+}
+
+pub fn create_7z(sources: &[PathBuf], destination: &Path) -> Result<()> {
+    let file = File::create(destination).map_err(|e| AnyvertError::io(destination, e))?;
+    let mut writer =
+        sevenz_rust2::ArchiveWriter::new(file).map_err(|e| AnyvertError::ImageError {
+            path: destination.to_path_buf(),
+            message: format!("failed to initialize 7z archive: {e}"),
+        })?;
+
+    for src in sources {
+        let base_name = src
+            .file_name()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_default();
+        if src.is_file() {
+            let entry = sevenz_rust2::ArchiveEntry::from_path(src, base_name);
+            let f =
+                File::open(to_extended_length_path(src)).map_err(|e| AnyvertError::io(src, e))?;
+            writer
+                .push_archive_entry(entry, Some(f))
+                .map_err(|e| AnyvertError::ImageError {
+                    path: src.clone(),
+                    message: format!("failed to add file to 7z: {e}"),
+                })?;
+        } else if src.is_dir() {
+            add_dir_to_7z(&mut writer, src, &base_name)?;
+        }
+    }
+
+    writer.finish().map_err(|e| AnyvertError::ImageError {
+        path: destination.to_path_buf(),
+        message: format!("failed to finalize 7z archive: {e}"),
+    })?;
+    Ok(())
+}
+
+fn add_dir_to_7z<W: Write + io::Seek>(
+    writer: &mut sevenz_rust2::ArchiveWriter<W>,
+    dir: &Path,
+    prefix: &str,
+) -> Result<()> {
+    let dir_entry = sevenz_rust2::ArchiveEntry::from_path(dir, prefix.to_string());
+    writer
+        .push_archive_entry::<&[u8]>(dir_entry, None)
+        .map_err(|e| AnyvertError::ImageError {
+            path: dir.to_path_buf(),
+            message: format!("failed to add directory to 7z: {e}"),
+        })?;
+
+    for entry in fs::read_dir(dir)
+        .map_err(|e| AnyvertError::io(dir, e))?
+        .flatten()
+    {
+        let path = entry.path();
+        let name = format!("{}/{}", prefix, entry.file_name().to_string_lossy());
+        if path.is_file() {
+            let arch_entry = sevenz_rust2::ArchiveEntry::from_path(&path, name);
+            let f = File::open(to_extended_length_path(&path))
+                .map_err(|e| AnyvertError::io(&path, e))?;
+            writer
+                .push_archive_entry(arch_entry, Some(f))
+                .map_err(|e| AnyvertError::ImageError {
+                    path: path.clone(),
+                    message: format!("failed to add file to 7z: {e}"),
+                })?;
+        } else if path.is_dir() {
+            add_dir_to_7z(writer, &path, &name)?;
+        }
+    }
+    Ok(())
+}
+
+pub fn extract_7z_safe(archive_path: &Path, out_dir: &Path) -> Result<()> {
+    fs::create_dir_all(out_dir).map_err(|e| AnyvertError::io(out_dir, e))?;
+    let mut traversal_err: Option<AnyvertError> = None;
+    let res = sevenz_rust2::decompress_file_with_extract_fn(
+        to_extended_length_path(archive_path),
+        out_dir,
+        |entry, reader, _dest_path| {
+            let name = entry.name();
+            let target = match safe_join_entry(out_dir, name) {
+                Ok(p) => p,
+                Err(err) => {
+                    traversal_err = Some(err);
+                    return Err(sevenz_rust2::Error::Other(
+                        "archive entry attempts path traversal (Zip-Slip blocked)".into(),
+                    ));
+                }
+            };
+            if entry.is_directory() {
+                fs::create_dir_all(&target)?;
+            } else {
+                if let Some(parent) = target.parent() {
+                    fs::create_dir_all(parent)?;
+                }
+                let mut out = File::create(&target)?;
+                io::copy(reader, &mut out)?;
+            }
+            Ok(true)
+        },
+    );
+    if let Some(err) = traversal_err {
+        return Err(err);
+    }
+    res.map_err(|e| AnyvertError::ImageError {
+        path: archive_path.to_path_buf(),
+        message: format!("invalid 7z archive: {e}"),
+    })
 }
 
 pub fn extract_tar_safe(archive_path: &Path, out_dir: &Path, gzip: bool) -> Result<()> {
@@ -568,5 +697,28 @@ mod tests {
         let rejoined = dir.path().join("rejoined.bin");
         rejoin_file_chunks(&parts, &rejoined).unwrap();
         assert_eq!(fs::read(&rejoined).unwrap(), payload);
+    }
+
+    #[test]
+    fn creates_and_extracts_7z_natively() {
+        let dir = tempfile::tempdir().unwrap();
+        let f1 = dir.path().join("note.txt");
+        let sub = dir.path().join("nested");
+        fs::create_dir_all(&sub).unwrap();
+        let f2 = sub.join("data.txt");
+        fs::write(&f1, b"pure rust 7z!").unwrap();
+        fs::write(&f2, b"nested payload").unwrap();
+
+        let archive = dir.path().join("bundle.7z");
+        create_7z(&[f1, sub], &archive).unwrap();
+        assert!(archive.exists());
+
+        let out = dir.path().join("out_7z");
+        extract_7z_safe(&archive, &out).unwrap();
+        assert_eq!(fs::read(out.join("note.txt")).unwrap(), b"pure rust 7z!");
+        assert_eq!(
+            fs::read(out.join("nested").join("data.txt")).unwrap(),
+            b"nested payload"
+        );
     }
 }

@@ -2,6 +2,18 @@
 
 All notable changes to Anyvert will be documented in this file.
 
+## [0.3.0] - 2026-12-28 (100% Self-Contained Native Engines)
+
+### Added
+- **Native Audio Engine (`NativeAudioEngine`)**: Pure-Rust decoding (`symphonia 0.6.1`) for `MP3`, `WAV`, `FLAC`, `OGG`, and `MP4/M4A` audio tracks with `WAV` (`hound`) and lossless `FLAC` (`flacenc`) export.
+- **Native `.7z` Archive Engine**: Added `create_7z` and Zip-Slip-guarded `extract_7z_safe` (`sevenz-rust2 0.30.0`) inside `PureArchiveEngine`, supporting `ZIP ↔ 7Z ↔ TAR ↔ TAR.GZ` repacking.
+- **Native Office Writer (`NativeOfficeWriter`)**: Pure-Rust `CSV/TSV/JSON → XLSX` (`rust_xlsxwriter`) and `Markdown/TXT → DOCX` (`docx-rs`).
+- **PNG Optimizer & Image Metadata Stripper**: Lossless PNG shrinking (`oxipng`) and non-destructive EXIF/XMP/TIFF stripping (`little_exif`) for `JPEG`, `PNG`, `WebP`, and `TIFF`.
+- **CLI & UI wiring**: Added `optimize-png` and `strip-meta` CLI subcommands, `.7z` support in `archive-create`/`archive-extract`, and `png-optimize`/`img-strip-meta` Smart Actions in GPUI.
+
+### Removed
+- Removed all external 3rd-party CLI adapter dependencies (`FFmpeg`, `Pandoc`, `7-Zip`, `LibreOffice`).
+
 ## [0.2.0] - 2026-12-28 (Phases 2–5 Core)
 
 ### Added
