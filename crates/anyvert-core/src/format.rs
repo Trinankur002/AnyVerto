@@ -16,7 +16,7 @@ pub enum FormatCategory {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Hash, PartialOrd, Ord, Serialize, Deserialize)]
 #[serde(rename_all = "lowercase")]
 pub enum FileFormat {
-    // Raster images
+    // Raster & vector images
     Png,
     Jpeg,
     WebP,
@@ -24,12 +24,25 @@ pub enum FileFormat {
     Bmp,
     Tiff,
     Ico,
-    // Documents
+    Qoi,
+    Tga,
+    Pnm,
+    Hdr,
+    Exr,
+    Svg,
+    // Documents & Office
     Pdf,
     Docx,
+    Pptx,
+    Odt,
+    Epub,
+    Xlsx,
+    Ods,
     // Archives
     Zip,
+    Cbz,
     Tar,
+    TarGz,
     Gzip,
     Zstd,
     SevenZip,
@@ -42,12 +55,19 @@ pub enum FileFormat {
     Mp4,
     Mkv,
     Webm,
-    // Text / structured data
+    // Subtitles
+    Srt,
+    Vtt,
+    // Text / structured data / encoding
     Csv,
+    Tsv,
     Json,
+    Jsonl,
+    Toml,
     Text,
     Markdown,
     Html,
+    Base64,
     Unknown,
 }
 
@@ -60,16 +80,39 @@ impl FileFormat {
             | Self::Gif
             | Self::Bmp
             | Self::Tiff
-            | Self::Ico => FormatCategory::Image,
-            Self::Pdf | Self::Docx => FormatCategory::Document,
-            Self::Zip | Self::Tar | Self::Gzip | Self::Zstd | Self::SevenZip | Self::Rar => {
-                FormatCategory::Archive
+            | Self::Ico
+            | Self::Qoi
+            | Self::Tga
+            | Self::Pnm
+            | Self::Hdr
+            | Self::Exr
+            | Self::Svg => FormatCategory::Image,
+            Self::Pdf | Self::Docx | Self::Pptx | Self::Odt | Self::Epub => {
+                FormatCategory::Document
             }
+            Self::Zip
+            | Self::Cbz
+            | Self::Tar
+            | Self::TarGz
+            | Self::Gzip
+            | Self::Zstd
+            | Self::SevenZip
+            | Self::Rar => FormatCategory::Archive,
             Self::Mp3 | Self::Wav | Self::Flac | Self::Ogg => FormatCategory::Audio,
             Self::Mp4 | Self::Mkv | Self::Webm => FormatCategory::Video,
-            Self::Csv | Self::Json | Self::Text | Self::Markdown | Self::Html => {
-                FormatCategory::Data
-            }
+            Self::Xlsx
+            | Self::Ods
+            | Self::Csv
+            | Self::Tsv
+            | Self::Json
+            | Self::Jsonl
+            | Self::Toml
+            | Self::Text
+            | Self::Markdown
+            | Self::Html
+            | Self::Srt
+            | Self::Vtt
+            | Self::Base64 => FormatCategory::Data,
             Self::Unknown => FormatCategory::Unknown,
         }
     }
@@ -83,10 +126,23 @@ impl FileFormat {
             Self::Bmp => "bmp",
             Self::Tiff => "tiff",
             Self::Ico => "ico",
+            Self::Qoi => "qoi",
+            Self::Tga => "tga",
+            Self::Pnm => "ppm",
+            Self::Hdr => "hdr",
+            Self::Exr => "exr",
+            Self::Svg => "svg",
             Self::Pdf => "pdf",
             Self::Docx => "docx",
+            Self::Pptx => "pptx",
+            Self::Odt => "odt",
+            Self::Epub => "epub",
+            Self::Xlsx => "xlsx",
+            Self::Ods => "ods",
             Self::Zip => "zip",
+            Self::Cbz => "cbz",
             Self::Tar => "tar",
+            Self::TarGz => "tar.gz",
             Self::Gzip => "gz",
             Self::Zstd => "zst",
             Self::SevenZip => "7z",
@@ -98,11 +154,17 @@ impl FileFormat {
             Self::Mp4 => "mp4",
             Self::Mkv => "mkv",
             Self::Webm => "webm",
+            Self::Srt => "srt",
+            Self::Vtt => "vtt",
             Self::Csv => "csv",
+            Self::Tsv => "tsv",
             Self::Json => "json",
+            Self::Jsonl => "jsonl",
+            Self::Toml => "toml",
             Self::Text => "txt",
             Self::Markdown => "md",
             Self::Html => "html",
+            Self::Base64 => "b64",
             Self::Unknown => "",
         }
     }
@@ -116,10 +178,23 @@ impl FileFormat {
             Self::Bmp => "BMP",
             Self::Tiff => "TIFF",
             Self::Ico => "ICO",
+            Self::Qoi => "QOI",
+            Self::Tga => "TGA",
+            Self::Pnm => "PNM",
+            Self::Hdr => "HDR",
+            Self::Exr => "EXR",
+            Self::Svg => "SVG",
             Self::Pdf => "PDF",
             Self::Docx => "DOCX",
+            Self::Pptx => "PPTX",
+            Self::Odt => "ODT",
+            Self::Epub => "EPUB",
+            Self::Xlsx => "XLSX",
+            Self::Ods => "ODS",
             Self::Zip => "ZIP",
+            Self::Cbz => "CBZ",
             Self::Tar => "TAR",
+            Self::TarGz => "TAR.GZ",
             Self::Gzip => "GZIP",
             Self::Zstd => "ZSTD",
             Self::SevenZip => "7Z",
@@ -131,11 +206,17 @@ impl FileFormat {
             Self::Mp4 => "MP4",
             Self::Mkv => "MKV",
             Self::Webm => "WebM",
+            Self::Srt => "SRT",
+            Self::Vtt => "VTT",
             Self::Csv => "CSV",
+            Self::Tsv => "TSV",
             Self::Json => "JSON",
+            Self::Jsonl => "JSONL",
+            Self::Toml => "TOML",
             Self::Text => "TXT",
             Self::Markdown => "Markdown",
             Self::Html => "HTML",
+            Self::Base64 => "Base64",
             Self::Unknown => "Unknown",
         }
     }
@@ -149,13 +230,27 @@ impl FileFormat {
             Self::Bmp => Some("image/bmp"),
             Self::Tiff => Some("image/tiff"),
             Self::Ico => Some("image/x-icon"),
+            Self::Qoi => Some("image/qoi"),
+            Self::Tga => Some("image/x-tga"),
+            Self::Pnm => Some("image/x-portable-anymap"),
+            Self::Hdr => Some("image/vnd.radiance"),
+            Self::Exr => Some("image/aces"),
+            Self::Svg => Some("image/svg+xml"),
             Self::Pdf => Some("application/pdf"),
             Self::Docx => {
                 Some("application/vnd.openxmlformats-officedocument.wordprocessingml.document")
             }
+            Self::Pptx => {
+                Some("application/vnd.openxmlformats-officedocument.presentationml.presentation")
+            }
+            Self::Odt => Some("application/vnd.oasis.opendocument.text"),
+            Self::Epub => Some("application/epub+zip"),
+            Self::Xlsx => Some("application/vnd.openxmlformats-officedocument.spreadsheetml.sheet"),
+            Self::Ods => Some("application/vnd.oasis.opendocument.spreadsheet"),
             Self::Zip => Some("application/zip"),
+            Self::Cbz => Some("application/vnd.comicbook+zip"),
             Self::Tar => Some("application/x-tar"),
-            Self::Gzip => Some("application/gzip"),
+            Self::TarGz | Self::Gzip => Some("application/gzip"),
             Self::Zstd => Some("application/zstd"),
             Self::SevenZip => Some("application/x-7z-compressed"),
             Self::Rar => Some("application/vnd.rar"),
@@ -166,11 +261,17 @@ impl FileFormat {
             Self::Mp4 => Some("video/mp4"),
             Self::Mkv => Some("video/x-matroska"),
             Self::Webm => Some("video/webm"),
+            Self::Srt => Some("application/x-subrip"),
+            Self::Vtt => Some("text/vtt"),
             Self::Csv => Some("text/csv"),
+            Self::Tsv => Some("text/tab-separated-values"),
             Self::Json => Some("application/json"),
+            Self::Jsonl => Some("application/x-ndjson"),
+            Self::Toml => Some("application/toml"),
             Self::Text => Some("text/plain"),
             Self::Markdown => Some("text/markdown"),
             Self::Html => Some("text/html"),
+            Self::Base64 => Some("text/plain"),
             Self::Unknown => None,
         }
     }
@@ -179,7 +280,15 @@ impl FileFormat {
     pub const fn supports_alpha(self) -> bool {
         matches!(
             self,
-            Self::Png | Self::WebP | Self::Gif | Self::Tiff | Self::Ico
+            Self::Png
+                | Self::WebP
+                | Self::Gif
+                | Self::Tiff
+                | Self::Ico
+                | Self::Qoi
+                | Self::Tga
+                | Self::Exr
+                | Self::Svg
         )
     }
 
@@ -197,10 +306,23 @@ impl FileFormat {
             "bmp" | "dib" => Self::Bmp,
             "tif" | "tiff" => Self::Tiff,
             "ico" => Self::Ico,
+            "qoi" => Self::Qoi,
+            "tga" => Self::Tga,
+            "ppm" | "pgm" | "pbm" | "pnm" => Self::Pnm,
+            "hdr" => Self::Hdr,
+            "exr" => Self::Exr,
+            "svg" => Self::Svg,
             "pdf" => Self::Pdf,
             "docx" => Self::Docx,
+            "pptx" => Self::Pptx,
+            "odt" => Self::Odt,
+            "epub" => Self::Epub,
+            "xlsx" | "xlsm" | "xlsb" | "xls" => Self::Xlsx,
+            "ods" => Self::Ods,
             "zip" => Self::Zip,
+            "cbz" => Self::Cbz,
             "tar" => Self::Tar,
+            "tgz" | "tar.gz" => Self::TarGz,
             "gz" | "gzip" => Self::Gzip,
             "zst" | "zstd" => Self::Zstd,
             "7z" => Self::SevenZip,
@@ -212,11 +334,17 @@ impl FileFormat {
             "mp4" | "m4v" => Self::Mp4,
             "mkv" => Self::Mkv,
             "webm" => Self::Webm,
+            "srt" => Self::Srt,
+            "vtt" => Self::Vtt,
             "csv" => Self::Csv,
+            "tsv" => Self::Tsv,
             "json" => Self::Json,
+            "jsonl" | "ndjson" => Self::Jsonl,
+            "toml" => Self::Toml,
             "txt" | "log" => Self::Text,
             "md" | "markdown" => Self::Markdown,
             "html" | "htm" => Self::Html,
+            "b64" | "base64" => Self::Base64,
             _ => Self::Unknown,
         }
     }
@@ -230,9 +358,23 @@ impl FileFormat {
             "image/bmp" | "image/x-ms-bmp" => Self::Bmp,
             "image/tiff" => Self::Tiff,
             "image/x-icon" | "image/vnd.microsoft.icon" => Self::Ico,
+            "image/qoi" => Self::Qoi,
+            "image/x-tga" => Self::Tga,
+            "image/x-portable-anymap" => Self::Pnm,
+            "image/vnd.radiance" => Self::Hdr,
+            "image/aces" => Self::Exr,
+            "image/svg+xml" => Self::Svg,
             "application/pdf" => Self::Pdf,
             "application/vnd.openxmlformats-officedocument.wordprocessingml.document" => Self::Docx,
+            "application/vnd.openxmlformats-officedocument.presentationml.presentation" => {
+                Self::Pptx
+            }
+            "application/vnd.oasis.opendocument.text" => Self::Odt,
+            "application/epub+zip" => Self::Epub,
+            "application/vnd.openxmlformats-officedocument.spreadsheetml.sheet" => Self::Xlsx,
+            "application/vnd.oasis.opendocument.spreadsheet" => Self::Ods,
             "application/zip" => Self::Zip,
+            "application/vnd.comicbook+zip" => Self::Cbz,
             "application/x-tar" => Self::Tar,
             "application/gzip" => Self::Gzip,
             "application/zstd" => Self::Zstd,
@@ -245,8 +387,13 @@ impl FileFormat {
             "video/mp4" => Self::Mp4,
             "video/x-matroska" => Self::Mkv,
             "video/webm" => Self::Webm,
+            "application/x-subrip" => Self::Srt,
+            "text/vtt" => Self::Vtt,
             "text/csv" => Self::Csv,
+            "text/tab-separated-values" => Self::Tsv,
             "application/json" => Self::Json,
+            "application/x-ndjson" => Self::Jsonl,
+            "application/toml" => Self::Toml,
             "text/plain" => Self::Text,
             "text/markdown" => Self::Markdown,
             "text/html" => Self::Html,

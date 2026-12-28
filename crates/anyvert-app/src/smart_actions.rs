@@ -33,6 +33,15 @@ pub fn evaluate_smart_actions(entries: &[FileEntry]) -> Vec<SmartAction> {
         .iter()
         .filter(|e| matches!(e.detected_format, FileFormat::Text | FileFormat::Markdown))
         .count();
+    let office_containers = selected
+        .iter()
+        .filter(|e| {
+            matches!(
+                e.detected_format,
+                FileFormat::Docx | FileFormat::Pptx | FileFormat::Xlsx | FileFormat::Odt
+            )
+        })
+        .count();
     let media = selected
         .iter()
         .filter(|e| {
@@ -63,6 +72,40 @@ pub fn evaluate_smart_actions(entries: &[FileEntry]) -> Vec<SmartAction> {
             requirement_note: None,
         });
     }
+    if pdfs >= 2 {
+        actions.push(SmartAction {
+            id: "pdf-merge",
+            label: "Merge PDFs",
+            description: "Combine selected PDF documents into one file (pure Rust).",
+            available: true,
+            requirement_note: None,
+        });
+    }
+    if pdfs >= 1 {
+        actions.push(SmartAction {
+            id: "pdf-strip-meta",
+            label: "Strip PDF Metadata",
+            description: "Remove Info/XMP metadata from selected PDFs.",
+            available: true,
+            requirement_note: None,
+        });
+        actions.push(SmartAction {
+            id: "pdf-split",
+            label: "Split PDF Pages",
+            description: "Split selected PDF(s) into individual single-page files.",
+            available: true,
+            requirement_note: None,
+        });
+    }
+    if office_containers >= 1 {
+        actions.push(SmartAction {
+            id: "office-extract-media",
+            label: "Extract Media",
+            description: "Extract embedded images/media from DOCX/PPTX/XLSX/ODT.",
+            available: true,
+            requirement_note: None,
+        });
+    }
     if csvs >= 2 {
         actions.push(SmartAction {
             id: "merge-csv",
@@ -81,22 +124,22 @@ pub fn evaluate_smart_actions(entries: &[FileEntry]) -> Vec<SmartAction> {
             requirement_note: None,
         });
     }
-    if pdfs >= 2 {
+    if selected.len() >= 2 {
         actions.push(SmartAction {
-            id: "pdf-merge",
-            label: "Merge PDFs",
-            description: "Combine selected PDF documents into one file.",
-            available: false,
-            requirement_note: Some("Planned (lopdf)"),
+            id: "zip-selected",
+            label: "Create ZIP",
+            description: "Bundle selected files into a single ZIP archive (pure Rust).",
+            available: true,
+            requirement_note: None,
         });
     }
     if media >= 1 {
         actions.push(SmartAction {
-            id: "media-convert",
-            label: "Convert Media",
-            description: "Convert audio/video or extract audio tracks.",
+            id: "media-hint",
+            label: "Audio/Video (FFmpeg)",
+            description: "Select output format in each row using FFmpeg.",
             available: false,
-            requirement_note: Some("Requires FFmpeg"),
+            requirement_note: Some("Use row format dropdown"),
         });
     }
 

@@ -8,7 +8,7 @@ use std::io::Read;
 use std::path::Path;
 use std::time::UNIX_EPOCH;
 
-const SNIFF_BYTES: usize = 8192;
+const SNIFF_BYTES: usize = 16384;
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct DetectionReport {
@@ -38,10 +38,14 @@ pub fn inspect_file(id: u64, path: &Path) -> Result<FileEntry> {
         .file_name()
         .map(|s| s.to_string_lossy().into_owned())
         .unwrap_or_default();
-    let extension = path
-        .extension()
-        .map(|s| s.to_string_lossy().to_ascii_lowercase())
-        .unwrap_or_default();
+    let lower_name = filename.to_ascii_lowercase();
+    let extension = if lower_name.ends_with(".tar.gz") {
+        "tar.gz".to_string()
+    } else {
+        path.extension()
+            .map(|s| s.to_string_lossy().to_ascii_lowercase())
+            .unwrap_or_default()
+    };
 
     let mut header = vec![0u8; SNIFF_BYTES.min(meta.len() as usize)];
     if !header.is_empty() {
@@ -113,23 +117,42 @@ pub fn detect_bytes(header: &[u8], extension: &str) -> DetectionReport {
     } else if matches!(
         extension_format,
         FileFormat::Csv
+            | FileFormat::Tsv
             | FileFormat::Json
+            | FileFormat::Jsonl
+            | FileFormat::Toml
             | FileFormat::Text
             | FileFormat::Markdown
             | FileFormat::Html
+            | FileFormat::Srt
+            | FileFormat::Vtt
+            | FileFormat::Base64
+            | FileFormat::Svg
             | FileFormat::Tar
-    ) && is_likely_text(header)
+            | FileFormat::Tga
+    ) && (extension_format == FileFormat::Tga || is_likely_text(header))
     {
         extension_format
     } else {
         FileFormat::Unknown
     };
 
+    let zip_family = matches!(
+        extension_format,
+        FileFormat::Docx
+            | FileFormat::Pptx
+            | FileFormat::Xlsx
+            | FileFormat::Odt
+            | FileFormat::Ods
+            | FileFormat::Epub
+            | FileFormat::Cbz
+    );
+
     let extension_matches = match (extension_format, detected) {
         (FileFormat::Unknown, _) => extension.trim().is_empty(),
         (_, FileFormat::Unknown) => false,
-        // DOCX is a ZIP container; treat ZIP detection as matching if extension is .docx.
-        (FileFormat::Docx, FileFormat::Zip) => true,
+        (_, FileFormat::Zip) if zip_family => true,
+        (FileFormat::TarGz, FileFormat::Gzip) => true,
         (ext_fmt, det_fmt) => ext_fmt == det_fmt,
     };
 
@@ -142,7 +165,7 @@ pub fn detect_bytes(header: &[u8], extension: &str) -> DetectionReport {
 }
 
 fn sniff_magic(b: &[u8], ext_hint: FileFormat) -> FileFormat {
-    // Images
+    // Raster images
     if b.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
         return FileFormat::Png;
     }
@@ -164,24 +187,43 @@ fn sniff_magic(b: &[u8], ext_hint: FileFormat) -> FileFormat {
     if b.starts_with(&[0x00, 0x00, 0x01, 0x00]) {
         return FileFormat::Ico;
     }
+    if b.starts_with(b"qoif") {
+        return FileFormat::Qoi;
+    }
+    if b.starts_with(&[0x76, 0x2F, 0x31, 0x01]) {
+        return FileFormat::Exr;
+    }
+    if b.starts_with(b"#?RADIANCE") || b.starts_with(b"#?RGBE") {
+        return FileFormat::Hdr;
+    }
+    if b.len() >= 3 && b[0] == b'P' && matches!(b[1], b'1'..=b'6') && b[2].is_ascii_whitespace() {
+        return FileFormat::Pnm;
+    }
 
     // Documents
     if b.starts_with(b"%PDF-") {
         return FileFormat::Pdf;
     }
 
-    // Archives
+    // Archives & ZIP-based containers
     if b.starts_with(&[0x50, 0x4B, 0x03, 0x04])
         || b.starts_with(&[0x50, 0x4B, 0x05, 0x06])
         || b.starts_with(&[0x50, 0x4B, 0x07, 0x08])
     {
-        if ext_hint == FileFormat::Docx && b.windows(16).any(|w| w.starts_with(b"word/")) {
-            return FileFormat::Docx;
-        }
-        return FileFormat::Zip;
+        return match ext_hint {
+            FileFormat::Docx if b.windows(5).any(|w| w == b"word/") => FileFormat::Docx,
+            FileFormat::Pptx if b.windows(4).any(|w| w == b"ppt/") => FileFormat::Pptx,
+            FileFormat::Xlsx if b.windows(3).any(|w| w == b"xl/") => FileFormat::Xlsx,
+            FileFormat::Odt | FileFormat::Ods | FileFormat::Epub | FileFormat::Cbz => ext_hint,
+            _ => FileFormat::Zip,
+        };
     }
     if b.starts_with(&[0x1F, 0x8B]) {
-        return FileFormat::Gzip;
+        return if ext_hint == FileFormat::TarGz {
+            FileFormat::TarGz
+        } else {
+            FileFormat::Gzip
+        };
     }
     if b.starts_with(&[0x28, 0xB5, 0x2F, 0xFD]) {
         return FileFormat::Zstd;
@@ -220,8 +262,17 @@ fn sniff_magic(b: &[u8], ext_hint: FileFormat) -> FileFormat {
         };
     }
 
-    // HTML sniff
+    // Text-based structured signatures
     let trimmed = trim_leading_ascii_ws(b);
+    if starts_with_ignore_ascii_case(trimmed, b"WEBVTT") {
+        return FileFormat::Vtt;
+    }
+    if starts_with_ignore_ascii_case(trimmed, b"<svg")
+        || (starts_with_ignore_ascii_case(trimmed, b"<?xml")
+            && trimmed.windows(4).any(|w| w.eq_ignore_ascii_case(b"<svg")))
+    {
+        return FileFormat::Svg;
+    }
     if starts_with_ignore_ascii_case(trimmed, b"<!doctype html")
         || starts_with_ignore_ascii_case(trimmed, b"<html")
     {
@@ -235,7 +286,6 @@ fn is_likely_text(b: &[u8]) -> bool {
     if b.is_empty() {
         return true;
     }
-    // Reject obvious binary NUL bytes.
     if b.contains(&0) {
         return false;
     }
@@ -282,6 +332,23 @@ mod tests {
         let wav = b"RIFF\x24\x00\x00\x00WAVEfmt ";
         assert_eq!(detect_bytes(webp, "webp").format, FileFormat::WebP);
         assert_eq!(detect_bytes(wav, "wav").format, FileFormat::Wav);
+    }
+
+    #[test]
+    fn detects_svg_qoi_exr_and_vtt() {
+        assert_eq!(
+            detect_bytes(b"<svg xmlns='http://www.w3.org/2000/svg'></svg>", "svg").format,
+            FileFormat::Svg
+        );
+        assert_eq!(
+            detect_bytes(b"qoif\x00\x00\x00\x01", "qoi").format,
+            FileFormat::Qoi
+        );
+        assert_eq!(
+            detect_bytes(&[0x76, 0x2F, 0x31, 0x01], "exr").format,
+            FileFormat::Exr
+        );
+        assert_eq!(detect_bytes(b"WEBVTT\n\n", "vtt").format, FileFormat::Vtt);
     }
 
     #[test]

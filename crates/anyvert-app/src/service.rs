@@ -9,7 +9,10 @@ use std::path::{Path, PathBuf};
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
-use crate::{FfmpegEngine, LibreOfficeEngine, PandocEngine, RasterImageEngine, SevenZipEngine};
+use crate::{
+    DataMarkupEngine, FfmpegEngine, LibreOfficeEngine, PandocEngine, PureArchiveEngine,
+    RasterImageEngine, SevenZipEngine,
+};
 
 #[derive(Debug, Clone, Default)]
 pub struct BatchSummary {
@@ -36,6 +39,8 @@ impl AnyvertService {
     pub fn new() -> Self {
         let mut registry = EngineRegistry::new();
         registry.register(Arc::new(RasterImageEngine::new()));
+        registry.register(Arc::new(DataMarkupEngine::new()));
+        registry.register(Arc::new(PureArchiveEngine::new()));
         // Lazily discover optional external CLI tools (zero startup spawn cost).
         registry.register(Arc::new(FfmpegEngine::discover()));
         registry.register(Arc::new(PandocEngine::discover()));
@@ -64,6 +69,8 @@ impl AnyvertService {
     pub fn refresh_engines(&mut self) {
         let mut registry = EngineRegistry::new();
         registry.register(Arc::new(RasterImageEngine::new()));
+        registry.register(Arc::new(DataMarkupEngine::new()));
+        registry.register(Arc::new(PureArchiveEngine::new()));
         registry.register(Arc::new(FfmpegEngine::discover()));
         registry.register(Arc::new(PandocEngine::discover()));
         registry.register(Arc::new(SevenZipEngine::discover()));

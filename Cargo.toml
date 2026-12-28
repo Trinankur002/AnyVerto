@@ -11,15 +11,26 @@ members = [
 ]
 
 [workspace.dependencies]
+base64 = "=0.23.1"
+calamine = "=0.41.0"
+flate2 = "=1.2.0"
 gpui = "=0.3.0"
 gpui_platform = "=0.3.0"
-image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "tiff", "ico"] }
+image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "webp", "gif", "bmp", "tiff", "ico", "qoi", "tga", "pnm", "hdr", "exr"] }
 jiff = "=0.2.46"
+lopdf = { version = "=0.48.0", default-features = false, features = ["jiff"] }
+pulldown-cmark = { version = "=0.13.6", default-features = false, features = ["html"] }
+resvg = "=0.49.0"
 serde = { version = "=1.0.230", features = ["derive"] }
 serde_json = "=1.0.157"
+tar = "=0.4.47"
 tempfile = "=3.27.0"
 thiserror = "=2.0.27"
+tiny-skia = "=0.12.0"
+toml = "=1.2.3"
+usvg = "=0.49.0"
 windows-sys = { version = "=0.61.2", features = ["Win32_Foundation", "Win32_Storage_FileSystem", "Win32_System_IO", "Win32_System_Pipes", "Win32_System_Threading", "Win32_Security"] }
+zip = { version = "=9.10.1", default-features = false, features = ["deflate-flate2-zlib-rs"] }
 
 [profile.dev]
 debug = "line-tables-only"

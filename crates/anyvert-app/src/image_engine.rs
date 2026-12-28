@@ -5,14 +5,19 @@ use anyvert_core::{
 use anyvert_registry::ConversionEngine;
 use image::codecs::bmp::BmpEncoder;
 use image::codecs::gif::GifEncoder;
+use image::codecs::hdr::HdrEncoder;
 use image::codecs::ico::IcoEncoder;
 use image::codecs::jpeg::JpegEncoder;
+use image::codecs::openexr::OpenExrEncoder;
 use image::codecs::png::PngEncoder;
+use image::codecs::pnm::{PnmEncoder, PnmSubtype};
+use image::codecs::qoi::QoiEncoder;
+use image::codecs::tga::TgaEncoder;
 use image::codecs::tiff::TiffEncoder;
 use image::codecs::webp::WebPEncoder;
 use image::imageops::FilterType;
 use image::{ColorType, DynamicImage, Frame, ImageEncoder, RgbaImage};
-use std::fs::File;
+use std::fs::{self, File};
 use std::io::BufWriter;
 use std::path::Path;
 
@@ -30,7 +35,7 @@ impl Default for RasterImageEngine {
     }
 }
 
-fn supported_formats() -> Vec<FileFormat> {
+fn input_formats() -> Vec<FileFormat> {
     vec![
         FileFormat::Png,
         FileFormat::Jpeg,
@@ -39,17 +44,41 @@ fn supported_formats() -> Vec<FileFormat> {
         FileFormat::Bmp,
         FileFormat::Tiff,
         FileFormat::Ico,
+        FileFormat::Qoi,
+        FileFormat::Tga,
+        FileFormat::Pnm,
+        FileFormat::Hdr,
+        FileFormat::Exr,
+        FileFormat::Svg,
+    ]
+}
+
+fn output_formats() -> Vec<FileFormat> {
+    vec![
+        FileFormat::Png,
+        FileFormat::Jpeg,
+        FileFormat::WebP,
+        FileFormat::Gif,
+        FileFormat::Bmp,
+        FileFormat::Tiff,
+        FileFormat::Ico,
+        FileFormat::Qoi,
+        FileFormat::Tga,
+        FileFormat::Pnm,
+        FileFormat::Hdr,
+        FileFormat::Exr,
     ]
 }
 
 impl ConversionEngine for RasterImageEngine {
     fn descriptor(&self) -> EngineDescriptor {
-        let supported = supported_formats();
+        let inputs = input_formats();
+        let outputs = output_formats();
         EngineDescriptor {
             id: "rust-image".to_string(),
-            name: "Pure-Rust Image Engine (image-rs)".to_string(),
+            name: "Pure-Rust Image & SVG Engine (image-rs + resvg)".to_string(),
             version: "0.25.10".to_string(),
-            license: "MIT OR Apache-2.0".to_string(),
+            license: "MIT OR Apache-2.0 / MPL-2.0".to_string(),
             external_dependencies: Vec::new(),
             supports_batch: true,
             supports_merge: false,
@@ -58,21 +87,22 @@ impl ConversionEngine for RasterImageEngine {
             capabilities: vec![
                 EngineCapability {
                     operation: Operation::Convert,
-                    input_formats: supported.clone(),
-                    output_formats: supported.clone(),
+                    input_formats: inputs.clone(),
+                    output_formats: outputs.clone(),
                     arity: CapabilityArity::Batch,
                     supports_resize: true,
                     supports_quality: true,
                     limitations: vec![
-                        "JPEG and BMP do not preserve transparency; transparent pixels are composited onto white with a warning.".to_string(),
+                        "JPEG/BMP/PNM/HDR do not preserve transparency; alpha is flattened onto white with a warning.".to_string(),
                         "Pure-Rust WebP encoder writes lossless WebP (quality slider applies to JPEG).".to_string(),
                         "ICO output is automatically capped at 256x256 px with a notice.".to_string(),
+                        "SVG inputs are rasterized crisply via pure-Rust resvg.".to_string(),
                     ],
                 },
                 EngineCapability {
                     operation: Operation::Resize,
-                    input_formats: supported.clone(),
-                    output_formats: supported,
+                    input_formats: inputs,
+                    output_formats: outputs,
                     arity: CapabilityArity::Batch,
                     supports_resize: true,
                     supports_quality: true,
@@ -82,7 +112,8 @@ impl ConversionEngine for RasterImageEngine {
                 },
             ],
             limitations: vec![
-                "Multi-frame animated GIF/WebP export writes the primary frame in this version.".to_string(),
+                "Multi-frame animated GIF/WebP export writes the primary frame in this version."
+                    .to_string(),
                 "EXIF metadata is not preserved across re-encoding.".to_string(),
             ],
         }
@@ -131,22 +162,26 @@ impl ConversionEngine for RasterImageEngine {
             });
         }
 
-        let src_path = to_extended_length_path(&job.source_path);
-        let mut img = image::open(&src_path).map_err(|e| AnyvertError::ImageError {
-            path: job.source_path.clone(),
-            message: e.to_string(),
-        })?;
+        let mut img = if job.source_format == FileFormat::Svg {
+            rasterize_svg(&job.source_path, job.options.width, job.options.height)?
+        } else {
+            let src_path = to_extended_length_path(&job.source_path);
+            let loaded = image::open(&src_path).map_err(|e| AnyvertError::ImageError {
+                path: job.source_path.clone(),
+                message: e.to_string(),
+            })?;
+            if job.options.width.is_some() || job.options.height.is_some() {
+                resize_image(
+                    loaded,
+                    job.options.width,
+                    job.options.height,
+                    job.options.preserve_aspect,
+                )?
+            } else {
+                loaded
+            }
+        };
 
-        if job.options.width.is_some() || job.options.height.is_some() {
-            img = resize_image(
-                img,
-                job.options.width,
-                job.options.height,
-                job.options.preserve_aspect,
-            )?;
-        }
-
-        // ICO format specification caps dimensions at 256x256.
         if job.target_format == FileFormat::Ico && (img.width() > 256 || img.height() > 256) {
             img = resize_image(img, Some(256), Some(256), true)?;
             warnings.push(ConversionWarning::info(
@@ -257,6 +292,58 @@ impl ConversionEngine for RasterImageEngine {
                     .write_image(&rgba, w, h, ColorType::Rgba8.into())
                     .map_err(map_err)?;
             }
+            FileFormat::Qoi => {
+                let rgba = img.to_rgba8();
+                let (w, h) = rgba.dimensions();
+                QoiEncoder::new(writer)
+                    .write_image(&rgba, w, h, ColorType::Rgba8.into())
+                    .map_err(map_err)?;
+            }
+            FileFormat::Tga => {
+                let rgba = img.to_rgba8();
+                let (w, h) = rgba.dimensions();
+                TgaEncoder::new(writer)
+                    .write_image(&rgba, w, h, ColorType::Rgba8.into())
+                    .map_err(map_err)?;
+            }
+            FileFormat::Pnm => {
+                let rgb = if has_transparent {
+                    flatten_alpha_to_white(&img.to_rgba8())
+                } else {
+                    img.to_rgb8()
+                };
+                let (w, h) = rgb.dimensions();
+                PnmEncoder::new(writer)
+                    .with_subtype(PnmSubtype::Pixmap(
+                        image::codecs::pnm::SampleEncoding::Binary,
+                    ))
+                    .write_image(&rgb, w, h, ColorType::Rgb8.into())
+                    .map_err(map_err)?;
+            }
+            FileFormat::Hdr => {
+                let rgb32 = img.to_rgb32f();
+                let (w, h) = rgb32.dimensions();
+                let raw_bytes: Vec<u8> = rgb32
+                    .as_raw()
+                    .iter()
+                    .flat_map(|v| v.to_ne_bytes())
+                    .collect();
+                HdrEncoder::new(writer)
+                    .write_image(&raw_bytes, w, h, ColorType::Rgb32F.into())
+                    .map_err(map_err)?;
+            }
+            FileFormat::Exr => {
+                let rgba32 = img.to_rgba32f();
+                let (w, h) = rgba32.dimensions();
+                let raw_bytes: Vec<u8> = rgba32
+                    .as_raw()
+                    .iter()
+                    .flat_map(|v| v.to_ne_bytes())
+                    .collect();
+                OpenExrEncoder::new(writer)
+                    .write_image(&raw_bytes, w, h, ColorType::Rgba32F.into())
+                    .map_err(map_err)?;
+            }
             other => {
                 return Err(AnyvertError::UnsupportedConversion {
                     from: job.source_format.display_name().to_string(),
@@ -268,6 +355,60 @@ impl ConversionEngine for RasterImageEngine {
 
         Ok(warnings)
     }
+}
+
+fn rasterize_svg(
+    path: &Path,
+    target_w: Option<u32>,
+    target_h: Option<u32>,
+) -> Result<DynamicImage> {
+    let data = fs::read(to_extended_length_path(path)).map_err(|e| AnyvertError::io(path, e))?;
+    let opts = usvg::Options::default();
+    let tree = usvg::Tree::from_data(&data, &opts).map_err(|e| AnyvertError::ImageError {
+        path: path.to_path_buf(),
+        message: format!("invalid SVG: {e}"),
+    })?;
+    let orig = tree.size();
+    let orig_w = orig.width().max(1.0);
+    let orig_h = orig.height().max(1.0);
+
+    let (w, h) = match (target_w, target_h) {
+        (Some(tw), Some(th)) => (tw.max(1), th.max(1)),
+        (Some(tw), None) => {
+            let scale = tw as f32 / orig_w;
+            (tw.max(1), (orig_h * scale).round().max(1.0) as u32)
+        }
+        (None, Some(th)) => {
+            let scale = th as f32 / orig_h;
+            ((orig_w * scale).round().max(1.0) as u32, th.max(1))
+        }
+        (None, None) => (orig_w.ceil() as u32, orig_h.ceil() as u32),
+    };
+
+    let mut pixmap = tiny_skia::Pixmap::new(w, h).ok_or_else(|| AnyvertError::ImageError {
+        path: path.to_path_buf(),
+        message: format!("unable to allocate SVG raster buffer {w}x{h}"),
+    })?;
+    let transform = tiny_skia::Transform::from_scale(w as f32 / orig_w, h as f32 / orig_h);
+    resvg::render(&tree, transform, &mut pixmap.as_mut());
+
+    // Convert premultiplied RGBA from tiny-skia to straight RGBA for `image`.
+    let mut straight = pixmap.take();
+    for px in straight.as_chunks_mut::<4>().0 {
+        let a = px[3];
+        if a > 0 && a < 255 {
+            let scale = 255.0 / a as f32;
+            px[0] = (px[0] as f32 * scale).round().min(255.0) as u8;
+            px[1] = (px[1] as f32 * scale).round().min(255.0) as u8;
+            px[2] = (px[2] as f32 * scale).round().min(255.0) as u8;
+        }
+    }
+
+    let rgba = RgbaImage::from_raw(w, h, straight).ok_or_else(|| AnyvertError::ImageError {
+        path: path.to_path_buf(),
+        message: "failed to construct RGBA buffer from SVG".to_string(),
+    })?;
+    Ok(DynamicImage::ImageRgba8(rgba))
 }
 
 pub(crate) fn resize_image(

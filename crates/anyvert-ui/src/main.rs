@@ -1,7 +1,8 @@
 use anyvert_app::{
     AnyvertService, ExternalToolStatus, HistoryRecord, LocalStore, RenameItem, apply_rename_plan,
-    combine_images_to_pdf, discover_all_external_tools, find_duplicates, merge_csv_files,
-    merge_text_files, now_timestamp_display, plan_sequential_rename, undo_rename_plan,
+    combine_images_to_pdf, create_zip, discover_all_external_tools, extract_container_media,
+    find_duplicates, merge_csv_files, merge_pdfs, merge_text_files, now_timestamp_display,
+    plan_sequential_rename, split_pdf_pages, strip_pdf_metadata, undo_rename_plan,
 };
 use anyvert_core::{
     CollisionPolicy, ConversionOptions, FileEntry, FileFormat, FormatCategory, JobStatus,
@@ -327,6 +328,147 @@ impl AnyvertWorkspace {
                         Err(err) => {
                             self.status_message = format!("Text merge failed: {err}").into()
                         }
+                    }
+                }
+            }
+            "pdf-merge" => {
+                let sources: Vec<PathBuf> = self
+                    .entries
+                    .iter()
+                    .filter(|e| e.selected && e.detected_format == FileFormat::Pdf)
+                    .map(|e| e.path.clone())
+                    .collect();
+                let policy = OutputPolicy {
+                    output_dir: self.output_dir.clone(),
+                    collision: self.collision,
+                    protect_source: true,
+                };
+                if let Some(seed) = sources.first()
+                    && let Ok(planned) = plan_output_path(seed, FileFormat::Pdf, &policy, &[])
+                {
+                    match merge_pdfs(
+                        &sources,
+                        &planned.path,
+                        self.collision == CollisionPolicy::Overwrite,
+                    ) {
+                        Ok(size) => {
+                            self.status_message = format!(
+                                "Merged {} PDFs → {} ({})",
+                                sources.len(),
+                                planned.path.display(),
+                                format_bytes(size)
+                            )
+                            .into();
+                        }
+                        Err(err) => self.status_message = format!("PDF merge failed: {err}").into(),
+                    }
+                }
+            }
+            "pdf-strip-meta" => {
+                let sources: Vec<PathBuf> = self
+                    .entries
+                    .iter()
+                    .filter(|e| e.selected && e.detected_format == FileFormat::Pdf)
+                    .map(|e| e.path.clone())
+                    .collect();
+                let policy = OutputPolicy {
+                    output_dir: self.output_dir.clone(),
+                    collision: self.collision,
+                    protect_source: true,
+                };
+                let mut ok_n = 0usize;
+                for src in sources {
+                    if let Ok(planned) = plan_output_path(&src, FileFormat::Pdf, &policy, &[])
+                        && strip_pdf_metadata(&src, &planned.path, false).is_ok()
+                    {
+                        ok_n += 1;
+                    }
+                }
+                self.status_message = format!("Stripped metadata from {ok_n} PDF(s).").into();
+            }
+            "pdf-split" => {
+                let sources: Vec<PathBuf> = self
+                    .entries
+                    .iter()
+                    .filter(|e| e.selected && e.detected_format == FileFormat::Pdf)
+                    .map(|e| e.path.clone())
+                    .collect();
+                let mut total_pages = 0usize;
+                for src in sources {
+                    let out_dir = self
+                        .output_dir
+                        .clone()
+                        .unwrap_or_else(|| {
+                            src.parent()
+                                .unwrap_or(std::path::Path::new("."))
+                                .to_path_buf()
+                        })
+                        .join("split_pages");
+                    if let Ok(pages) = split_pdf_pages(&src, &out_dir) {
+                        total_pages += pages.len();
+                    }
+                }
+                self.status_message =
+                    format!("Split PDF(s) into {total_pages} single-page file(s).").into();
+            }
+            "office-extract-media" => {
+                let sources: Vec<PathBuf> = self
+                    .entries
+                    .iter()
+                    .filter(|e| {
+                        e.selected
+                            && matches!(
+                                e.detected_format,
+                                FileFormat::Docx
+                                    | FileFormat::Pptx
+                                    | FileFormat::Xlsx
+                                    | FileFormat::Odt
+                            )
+                    })
+                    .map(|e| e.path.clone())
+                    .collect();
+                let mut total = 0usize;
+                for src in sources {
+                    let out_dir = self
+                        .output_dir
+                        .clone()
+                        .unwrap_or_else(|| {
+                            src.parent()
+                                .unwrap_or(std::path::Path::new("."))
+                                .to_path_buf()
+                        })
+                        .join("extracted_media");
+                    if let Ok(n) = extract_container_media(&src, &out_dir) {
+                        total += n;
+                    }
+                }
+                self.status_message = format!("Extracted {total} embedded media file(s).").into();
+            }
+            "zip-selected" => {
+                let sources: Vec<PathBuf> = self
+                    .entries
+                    .iter()
+                    .filter(|e| e.selected)
+                    .map(|e| e.path.clone())
+                    .collect();
+                let policy = OutputPolicy {
+                    output_dir: self.output_dir.clone(),
+                    collision: self.collision,
+                    protect_source: true,
+                };
+                if let Some(seed) = sources.first()
+                    && let Ok(planned) = plan_output_path(seed, FileFormat::Zip, &policy, &[])
+                {
+                    match create_zip(&sources, &planned.path) {
+                        Ok(()) => {
+                            self.status_message = format!(
+                                "Created ZIP with {} file(s) → {}",
+                                sources.len(),
+                                planned.path.display()
+                            )
+                            .into();
+                        }
+                        Err(err) => self.status_message = format!("ZIP failed: {err}").into(),
                     }
                 }
             }
