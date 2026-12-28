@@ -11,8 +11,7 @@ param(
 $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 $targets = @(
-    (Join-Path $repoRoot 'target'),
-    (Join-Path $repoRoot '_poc_gpui\target')
+    (Join-Path $repoRoot 'target')
 )
 
 foreach ($dir in $targets) {

@@ -1,7 +1,5 @@
 # Build artifacts
 /target/
-/_poc_gpui/target/
-/_poc_msvc/target/
 **/*.rs.bk
 *.pdb
 
