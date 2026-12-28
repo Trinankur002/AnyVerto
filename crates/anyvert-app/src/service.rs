@@ -1,0 +1,492 @@
+use anyvert_core::{
+    AppConfig, AtomicStage, CollisionPolicy, ConversionJob, ConversionOptions, ConversionResult,
+    EngineDescriptor, FileEntry, FileFormat, JobStatus, Operation, OutputPolicy, ProgressEvent,
+    Result, plan_output_path,
+};
+use anyvert_detect::inspect_file;
+use anyvert_registry::{EngineRegistry, GlobalFormatOption};
+use std::path::{Path, PathBuf};
+use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
+
+use crate::RasterImageEngine;
+
+#[derive(Debug, Clone, Default)]
+pub struct BatchSummary {
+    pub results: Vec<ConversionResult>,
+    pub succeeded: usize,
+    pub failed: usize,
+    pub skipped: usize,
+    pub cancelled: usize,
+}
+
+pub struct AnyvertService {
+    registry: EngineRegistry,
+    config: AppConfig,
+    next_id: u64,
+}
+
+impl Default for AnyvertService {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl AnyvertService {
+    pub fn new() -> Self {
+        let mut registry = EngineRegistry::new();
+        registry.register(Arc::new(RasterImageEngine::new()));
+        Self {
+            registry,
+            config: AppConfig::default(),
+            next_id: 1,
+        }
+    }
+
+    pub fn registry(&self) -> &EngineRegistry {
+        &self.registry
+    }
+
+    pub fn config(&self) -> &AppConfig {
+        &self.config
+    }
+
+    pub fn engine_descriptors(&self) -> Vec<EngineDescriptor> {
+        self.registry.descriptors()
+    }
+
+    /// Inspects a file path via magic bytes and returns a populated `FileEntry` with a sensible
+    /// default target format derived from the registry (never hardcoded).
+    pub fn import_file(&mut self, path: &Path) -> Result<FileEntry> {
+        let id = self.next_id;
+        self.next_id += 1;
+        let mut entry = inspect_file(id, path)?;
+        let compatible = self
+            .registry
+            .compatible_outputs(entry.detected_format, Operation::Convert);
+        // Pick the first compatible target that differs from the detected source format.
+        entry.target_format = compatible
+            .iter()
+            .copied()
+            .find(|&fmt| fmt != entry.detected_format)
+            .or_else(|| compatible.first().copied());
+        Ok(entry)
+    }
+
+    pub fn compatible_outputs(&self, format: FileFormat) -> Vec<FileFormat> {
+        self.registry.compatible_outputs(format, Operation::Convert)
+    }
+
+    pub fn global_format_options(&self, entries: &[FileEntry]) -> Vec<GlobalFormatOption> {
+        self.registry
+            .global_format_options(entries, Operation::Convert)
+    }
+
+    /// Applies `target` strictly to compatible checked entries and returns `(applied, incompatible)`.
+    pub fn apply_global_format(
+        &self,
+        entries: &mut [FileEntry],
+        target: FileFormat,
+    ) -> (usize, usize) {
+        let mut applied = 0usize;
+        let mut incompatible = 0usize;
+        for entry in entries.iter_mut().filter(|e| e.selected) {
+            let compatible = self
+                .registry
+                .compatible_outputs(entry.detected_format, Operation::Convert);
+            if compatible.contains(&target) {
+                entry.target_format = Some(target);
+                applied += 1;
+            } else {
+                incompatible += 1;
+            }
+        }
+        (applied, incompatible)
+    }
+
+    /// Executes a batch of conversion jobs safely using atomic temp files, collision avoidance,
+    /// cooperative cancellation, and structured progress callbacks.
+    pub fn execute_batch<F>(
+        &self,
+        jobs: &[ConversionJob],
+        cancel_flag: &AtomicBool,
+        mut on_progress: F,
+    ) -> BatchSummary
+    where
+        F: FnMut(ProgressEvent),
+    {
+        let total = jobs.len();
+        on_progress(ProgressEvent::BatchStarted { total });
+
+        let mut summary = BatchSummary::default();
+        let mut reserved_outputs: Vec<PathBuf> = Vec::with_capacity(total);
+
+        for (index, job) in jobs.iter().enumerate() {
+            if cancel_flag.load(Ordering::Relaxed) {
+                let res = ConversionResult {
+                    file_id: job.file_id,
+                    source_path: job.source_path.clone(),
+                    output_path: None,
+                    status: JobStatus::Cancelled,
+                    output_size_bytes: None,
+                    warnings: Vec::new(),
+                    error_message: Some("Cancelled before start.".to_string()),
+                    renamed_from_collision: false,
+                };
+                summary.cancelled += 1;
+                on_progress(ProgressEvent::JobFinished {
+                    index,
+                    total,
+                    result: res.clone(),
+                });
+                summary.results.push(res);
+                continue;
+            }
+
+            let filename = job
+                .source_path
+                .file_name()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            on_progress(ProgressEvent::JobStarted {
+                file_id: job.file_id,
+                index,
+                total,
+                filename,
+            });
+
+            let result = self.execute_single_job(job, cancel_flag, &mut reserved_outputs);
+            match result.status {
+                JobStatus::Succeeded => summary.succeeded += 1,
+                JobStatus::Failed => summary.failed += 1,
+                JobStatus::Skipped => summary.skipped += 1,
+                JobStatus::Cancelled => summary.cancelled += 1,
+                _ => {}
+            }
+            on_progress(ProgressEvent::JobFinished {
+                index,
+                total,
+                result: result.clone(),
+            });
+            summary.results.push(result);
+        }
+
+        on_progress(ProgressEvent::BatchFinished {
+            succeeded: summary.succeeded,
+            failed: summary.failed,
+            skipped: summary.skipped,
+            cancelled: summary.cancelled,
+        });
+        summary
+    }
+
+    fn execute_single_job(
+        &self,
+        job: &ConversionJob,
+        cancel_flag: &AtomicBool,
+        reserved_outputs: &mut Vec<PathBuf>,
+    ) -> ConversionResult {
+        let (engine, _cap) = match self.registry.resolve_engine(
+            Operation::Convert,
+            job.source_format,
+            job.target_format,
+        ) {
+            Ok(pair) => pair,
+            Err(err) => {
+                return ConversionResult {
+                    file_id: job.file_id,
+                    source_path: job.source_path.clone(),
+                    output_path: None,
+                    status: JobStatus::Failed,
+                    output_size_bytes: None,
+                    warnings: Vec::new(),
+                    error_message: Some(err.to_string()),
+                    renamed_from_collision: false,
+                };
+            }
+        };
+
+        let planned = match plan_output_path(
+            &job.source_path,
+            job.target_format,
+            &job.output_policy,
+            reserved_outputs,
+        ) {
+            Ok(p) => p,
+            Err(err) => {
+                return ConversionResult {
+                    file_id: job.file_id,
+                    source_path: job.source_path.clone(),
+                    output_path: None,
+                    status: JobStatus::Failed,
+                    output_size_bytes: None,
+                    warnings: Vec::new(),
+                    error_message: Some(err.to_string()),
+                    renamed_from_collision: false,
+                };
+            }
+        };
+
+        if let Some(reason) = planned.skipped_reason {
+            return ConversionResult {
+                file_id: job.file_id,
+                source_path: job.source_path.clone(),
+                output_path: Some(planned.path),
+                status: JobStatus::Skipped,
+                output_size_bytes: None,
+                warnings: Vec::new(),
+                error_message: Some(reason),
+                renamed_from_collision: false,
+            };
+        }
+
+        let stage = match AtomicStage::create(&planned.path) {
+            Ok(s) => s,
+            Err(err) => {
+                return ConversionResult {
+                    file_id: job.file_id,
+                    source_path: job.source_path.clone(),
+                    output_path: Some(planned.path),
+                    status: JobStatus::Failed,
+                    output_size_bytes: None,
+                    warnings: Vec::new(),
+                    error_message: Some(err.to_string()),
+                    renamed_from_collision: planned.renamed_from_collision,
+                };
+            }
+        };
+
+        let warnings = match engine.execute_to_stage(job, stage.temp_path()) {
+            Ok(w) => w,
+            Err(err) => {
+                drop(stage); // deletes temporary file
+                return ConversionResult {
+                    file_id: job.file_id,
+                    source_path: job.source_path.clone(),
+                    output_path: None,
+                    status: JobStatus::Failed,
+                    output_size_bytes: None,
+                    warnings: Vec::new(),
+                    error_message: Some(err.to_string()),
+                    renamed_from_collision: planned.renamed_from_collision,
+                };
+            }
+        };
+
+        if cancel_flag.load(Ordering::Relaxed) {
+            drop(stage); // deletes temporary file cleanly on cancellation
+            return ConversionResult {
+                file_id: job.file_id,
+                source_path: job.source_path.clone(),
+                output_path: None,
+                status: JobStatus::Cancelled,
+                output_size_bytes: None,
+                warnings,
+                error_message: Some("Cancelled before commit.".to_string()),
+                renamed_from_collision: planned.renamed_from_collision,
+            };
+        }
+
+        let allow_overwrite = job.output_policy.collision == CollisionPolicy::Overwrite;
+        match stage.commit(allow_overwrite) {
+            Ok(size) => {
+                reserved_outputs.push(planned.path.clone());
+                ConversionResult {
+                    file_id: job.file_id,
+                    source_path: job.source_path.clone(),
+                    output_path: Some(planned.path),
+                    status: JobStatus::Succeeded,
+                    output_size_bytes: Some(size),
+                    warnings,
+                    error_message: None,
+                    renamed_from_collision: planned.renamed_from_collision,
+                }
+            }
+            Err(err) => ConversionResult {
+                file_id: job.file_id,
+                source_path: job.source_path.clone(),
+                output_path: None,
+                status: JobStatus::Failed,
+                output_size_bytes: None,
+                warnings,
+                error_message: Some(err.to_string()),
+                renamed_from_collision: planned.renamed_from_collision,
+            },
+        }
+    }
+
+    /// Convenience helper for building a single `ConversionJob` from a `FileEntry`.
+    pub fn build_job(
+        entry: &FileEntry,
+        target_format: FileFormat,
+        options: ConversionOptions,
+        output_policy: OutputPolicy,
+    ) -> ConversionJob {
+        ConversionJob {
+            file_id: entry.id,
+            source_path: entry.path.clone(),
+            source_format: entry.detected_format,
+            target_format,
+            options,
+            output_policy,
+        }
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use image::{Rgba, RgbaImage};
+    use std::fs;
+
+    fn write_sample_png(path: &Path, transparent: bool) {
+        let img = RgbaImage::from_fn(24, 16, |x, y| {
+            if transparent && x < 8 {
+                Rgba([255, 0, 0, 0])
+            } else {
+                Rgba([(x * 10) as u8, (y * 15) as u8, 180, 255])
+            }
+        });
+        img.save_with_format(path, image::ImageFormat::Png).unwrap();
+    }
+
+    #[test]
+    fn converts_png_to_jpeg_with_alpha_warning_and_no_overwrite() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("transparent.png");
+        let out_dir = dir.path().join("out");
+        write_sample_png(&src, true);
+
+        let mut svc = AnyvertService::new();
+        let entry = svc.import_file(&src).unwrap();
+        assert_eq!(entry.detected_format, FileFormat::Png);
+
+        let job = AnyvertService::build_job(
+            &entry,
+            FileFormat::Jpeg,
+            ConversionOptions {
+                quality: Some(80),
+                width: Some(12),
+                height: None,
+                preserve_aspect: true,
+            },
+            OutputPolicy {
+                output_dir: Some(out_dir.clone()),
+                collision: CollisionPolicy::AutoRename,
+                protect_source: true,
+            },
+        );
+
+        let cancel = AtomicBool::new(false);
+        let summary = svc.execute_batch(std::slice::from_ref(&job), &cancel, |_| {});
+        assert_eq!(summary.succeeded, 1);
+        assert_eq!(summary.failed, 0);
+
+        let res = &summary.results[0];
+        let out_path = res.output_path.as_ref().unwrap();
+        assert_eq!(out_path, &out_dir.join("transparent.jpg"));
+        assert!(res.warnings.iter().any(|w| w.code == "alpha_flattened"));
+
+        let decoded = image::open(out_path).unwrap();
+        assert_eq!(decoded.width(), 12);
+        assert_eq!(decoded.height(), 8);
+
+        // Running again must auto-rename rather than overwrite
+        let summary2 = svc.execute_batch(&[job], &cancel, |_| {});
+        assert_eq!(summary2.succeeded, 1);
+        assert!(summary2.results[0].renamed_from_collision);
+        assert_eq!(
+            summary2.results[0].output_path.as_ref().unwrap(),
+            &out_dir.join("transparent (1).jpg")
+        );
+    }
+
+    #[test]
+    fn converts_png_webp_jpeg_round_trip() {
+        let dir = tempfile::tempdir().unwrap();
+        let png = dir.path().join("café.png");
+        write_sample_png(&png, false);
+
+        let mut svc = AnyvertService::new();
+        let entry_png = svc.import_file(&png).unwrap();
+        let cancel = AtomicBool::new(false);
+
+        // PNG -> WebP
+        let s1 = svc.execute_batch(
+            &[AnyvertService::build_job(
+                &entry_png,
+                FileFormat::WebP,
+                ConversionOptions::default(),
+                OutputPolicy::default(),
+            )],
+            &cancel,
+            |_| {},
+        );
+        assert_eq!(s1.succeeded, 1);
+        let webp_path = s1.results[0].output_path.clone().unwrap();
+
+        // WebP -> PNG
+        let entry_webp = svc.import_file(&webp_path).unwrap();
+        assert_eq!(entry_webp.detected_format, FileFormat::WebP);
+        let s2 = svc.execute_batch(
+            &[AnyvertService::build_job(
+                &entry_webp,
+                FileFormat::Png,
+                ConversionOptions::default(),
+                OutputPolicy::default(),
+            )],
+            &cancel,
+            |_| {},
+        );
+        assert_eq!(s2.succeeded, 1);
+        assert!(s2.results[0].output_path.as_ref().unwrap().exists());
+
+        // Original intact
+        assert!(fs::metadata(&png).unwrap().len() > 0);
+    }
+
+    #[test]
+    fn global_format_selector_never_silently_modifies_incompatible_items() {
+        let dir = tempfile::tempdir().unwrap();
+        let png = dir.path().join("img.png");
+        let pdf = dir.path().join("doc.pdf");
+        write_sample_png(&png, false);
+        fs::write(&pdf, b"%PDF-1.7\n").unwrap();
+
+        let mut svc = AnyvertService::new();
+        let mut entries = vec![
+            svc.import_file(&png).unwrap(),
+            svc.import_file(&pdf).unwrap(),
+        ];
+        let (applied, incompatible) = svc.apply_global_format(&mut entries, FileFormat::WebP);
+        assert_eq!(applied, 1);
+        assert_eq!(incompatible, 1);
+        assert_eq!(entries[0].target_format, Some(FileFormat::WebP));
+        assert_eq!(entries[1].target_format, None);
+    }
+
+    #[test]
+    fn cancelled_batch_leaves_no_output_or_temp_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let png = dir.path().join("sample.png");
+        let out_dir = dir.path().join("out");
+        write_sample_png(&png, false);
+
+        let mut svc = AnyvertService::new();
+        let entry = svc.import_file(&png).unwrap();
+        let job = AnyvertService::build_job(
+            &entry,
+            FileFormat::WebP,
+            ConversionOptions::default(),
+            OutputPolicy {
+                output_dir: Some(out_dir.clone()),
+                ..Default::default()
+            },
+        );
+        let cancel = AtomicBool::new(true);
+        let summary = svc.execute_batch(&[job], &cancel, |_| {});
+        assert_eq!(summary.cancelled, 1);
+        assert_eq!(summary.succeeded, 0);
+        assert!(!out_dir.exists());
+    }
+}

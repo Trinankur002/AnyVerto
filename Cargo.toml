@@ -1,0 +1,32 @@
+[workspace]
+resolver = "3"
+members = [
+    "crates/anyvert-core",
+    "crates/anyvert-detect",
+    "crates/anyvert-registry",
+    "crates/anyvert-app",
+    "crates/anyvert-cli",
+    "crates/anyvert-ui",
+]
+
+[workspace.dependencies]
+gpui = "=0.3.0"
+gpui_platform = "=0.3.0"
+image = { version = "=0.25.10", default-features = false, features = ["png", "jpeg", "webp"] }
+jiff = "=0.2.46"
+serde = { version = "=1.0.230", features = ["derive"] }
+serde_json = "=1.0.157"
+tempfile = "=3.27.0"
+thiserror = "=2.0.27"
+
+[profile.dev]
+debug = "line-tables-only"
+
+[profile.dev.package."*"]
+opt-level = 1
+debug = false
+
+[profile.release]
+lto = "thin"
+strip = "symbols"
+codegen-units = 1

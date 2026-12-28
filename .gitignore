@@ -1,0 +1,17 @@
+# Build artifacts
+/target/
+/_poc_gpui/target/
+/_poc_msvc/target/
+**/*.rs.bk
+*.pdb
+
+# Temporary / test output files
+*.tmp
+*.anyvert.tmp
+.env
+.env.*
+
+# Local IDE / OS artifacts
+.DS_Store
+Thumbs.db
+desktop.ini

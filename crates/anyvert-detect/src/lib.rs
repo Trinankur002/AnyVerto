@@ -1,0 +1,301 @@
+use anyvert_core::{
+    AnyvertError, ConversionWarning, FileEntry, FileFormat, JobStatus, Result,
+    to_extended_length_path,
+};
+use jiff::Timestamp;
+use std::fs::{self, File};
+use std::io::Read;
+use std::path::Path;
+use std::time::UNIX_EPOCH;
+
+const SNIFF_BYTES: usize = 8192;
+
+#[derive(Debug, Clone, PartialEq, Eq)]
+pub struct DetectionReport {
+    pub format: FileFormat,
+    pub mime_type: Option<&'static str>,
+    pub extension_format: FileFormat,
+    pub extension_matches: bool,
+}
+
+/// Inspects a file on disk using magic-byte signatures rather than trusting its extension alone.
+pub fn inspect_file(id: u64, path: &Path) -> Result<FileEntry> {
+    let ext_path = to_extended_length_path(path);
+    if !ext_path.exists() {
+        return Err(AnyvertError::FileNotFound {
+            path: path.to_path_buf(),
+        });
+    }
+
+    let meta = fs::metadata(&ext_path).map_err(|e| AnyvertError::io(path, e))?;
+    if !meta.is_file() {
+        return Err(AnyvertError::NotAFile {
+            path: path.to_path_buf(),
+        });
+    }
+
+    let filename = path
+        .file_name()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_default();
+    let extension = path
+        .extension()
+        .map(|s| s.to_string_lossy().to_ascii_lowercase())
+        .unwrap_or_default();
+
+    let mut header = vec![0u8; SNIFF_BYTES.min(meta.len() as usize)];
+    if !header.is_empty() {
+        let mut f = File::open(&ext_path).map_err(|e| AnyvertError::io(path, e))?;
+        let n = f.read(&mut header).map_err(|e| AnyvertError::io(path, e))?;
+        header.truncate(n);
+    }
+
+    let report = detect_bytes(&header, &extension);
+
+    let (modified_unix_secs, modified_display) = match meta.modified() {
+        Ok(st) => match st.duration_since(UNIX_EPOCH) {
+            Ok(dur) => {
+                let secs = dur.as_secs() as i64;
+                let formatted = Timestamp::from_second(secs)
+                    .map(|ts| {
+                        ts.to_zoned(jiff::tz::TimeZone::system())
+                            .strftime("%Y-%m-%d %H:%M")
+                            .to_string()
+                    })
+                    .unwrap_or_else(|_| "Unknown".to_string());
+                (Some(secs), formatted)
+            }
+            Err(_) => (None, "Unknown".to_string()),
+        },
+        Err(_) => (None, "Unknown".to_string()),
+    };
+
+    let mut warnings = Vec::new();
+    if !report.extension_matches && report.format != FileFormat::Unknown {
+        warnings.push(ConversionWarning::warning(
+            "extension_mismatch",
+            format!(
+                "Extension '.{extension}' does not match detected content ({}).",
+                report.format.display_name()
+            ),
+        ));
+    }
+
+    Ok(FileEntry {
+        id,
+        path: path.to_path_buf(),
+        filename,
+        extension,
+        size_bytes: meta.len(),
+        modified_unix_secs,
+        modified_display,
+        detected_format: report.format,
+        extension_format: report.extension_format,
+        mime_type: report.mime_type.map(str::to_string),
+        extension_matches: report.extension_matches,
+        selected: true,
+        target_format: None,
+        status: JobStatus::Ready,
+        warnings,
+        output_path: None,
+        output_size_bytes: None,
+        error_message: None,
+    })
+}
+
+/// Detects format from leading file bytes, falling back to extension only for ambiguous/text formats.
+pub fn detect_bytes(header: &[u8], extension: &str) -> DetectionReport {
+    let extension_format = FileFormat::from_extension(extension);
+    let magic_format = sniff_magic(header, extension_format);
+
+    let detected = if magic_format != FileFormat::Unknown {
+        magic_format
+    } else if matches!(
+        extension_format,
+        FileFormat::Csv
+            | FileFormat::Json
+            | FileFormat::Text
+            | FileFormat::Markdown
+            | FileFormat::Html
+            | FileFormat::Tar
+    ) && is_likely_text(header)
+    {
+        extension_format
+    } else {
+        FileFormat::Unknown
+    };
+
+    let extension_matches = match (extension_format, detected) {
+        (FileFormat::Unknown, _) => extension.trim().is_empty(),
+        (_, FileFormat::Unknown) => false,
+        // DOCX is a ZIP container; treat ZIP detection as matching if extension is .docx.
+        (FileFormat::Docx, FileFormat::Zip) => true,
+        (ext_fmt, det_fmt) => ext_fmt == det_fmt,
+    };
+
+    DetectionReport {
+        format: detected,
+        mime_type: detected.mime_type(),
+        extension_format,
+        extension_matches,
+    }
+}
+
+fn sniff_magic(b: &[u8], ext_hint: FileFormat) -> FileFormat {
+    // Images
+    if b.starts_with(&[0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]) {
+        return FileFormat::Png;
+    }
+    if b.starts_with(&[0xFF, 0xD8, 0xFF]) {
+        return FileFormat::Jpeg;
+    }
+    if b.len() >= 12 && &b[0..4] == b"RIFF" && &b[8..12] == b"WEBP" {
+        return FileFormat::WebP;
+    }
+    if b.starts_with(b"GIF87a") || b.starts_with(b"GIF89a") {
+        return FileFormat::Gif;
+    }
+    if b.starts_with(b"BM") && b.len() >= 14 {
+        return FileFormat::Bmp;
+    }
+    if b.starts_with(&[b'I', b'I', 0x2A, 0x00]) || b.starts_with(&[b'M', b'M', 0x00, 0x2A]) {
+        return FileFormat::Tiff;
+    }
+    if b.starts_with(&[0x00, 0x00, 0x01, 0x00]) {
+        return FileFormat::Ico;
+    }
+
+    // Documents
+    if b.starts_with(b"%PDF-") {
+        return FileFormat::Pdf;
+    }
+
+    // Archives
+    if b.starts_with(&[0x50, 0x4B, 0x03, 0x04])
+        || b.starts_with(&[0x50, 0x4B, 0x05, 0x06])
+        || b.starts_with(&[0x50, 0x4B, 0x07, 0x08])
+    {
+        if ext_hint == FileFormat::Docx && b.windows(16).any(|w| w.starts_with(b"word/")) {
+            return FileFormat::Docx;
+        }
+        return FileFormat::Zip;
+    }
+    if b.starts_with(&[0x1F, 0x8B]) {
+        return FileFormat::Gzip;
+    }
+    if b.starts_with(&[0x28, 0xB5, 0x2F, 0xFD]) {
+        return FileFormat::Zstd;
+    }
+    if b.starts_with(&[0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C]) {
+        return FileFormat::SevenZip;
+    }
+    if b.starts_with(b"Rar!\x1A\x07\x00") || b.starts_with(b"Rar!\x1A\x07\x01\x00") {
+        return FileFormat::Rar;
+    }
+    if b.len() >= 262 && &b[257..262] == b"ustar" {
+        return FileFormat::Tar;
+    }
+
+    // Audio / Video
+    if b.len() >= 12 && &b[0..4] == b"RIFF" && &b[8..12] == b"WAVE" {
+        return FileFormat::Wav;
+    }
+    if b.starts_with(b"fLaC") {
+        return FileFormat::Flac;
+    }
+    if b.starts_with(b"OggS") {
+        return FileFormat::Ogg;
+    }
+    if b.starts_with(b"ID3") || (b.len() >= 2 && b[0] == 0xFF && (b[1] & 0xE0) == 0xE0) {
+        return FileFormat::Mp3;
+    }
+    if b.len() >= 12 && &b[4..8] == b"ftyp" {
+        return FileFormat::Mp4;
+    }
+    if b.starts_with(&[0x1A, 0x45, 0xDF, 0xA3]) {
+        return if ext_hint == FileFormat::Webm {
+            FileFormat::Webm
+        } else {
+            FileFormat::Mkv
+        };
+    }
+
+    // HTML sniff
+    let trimmed = trim_leading_ascii_ws(b);
+    if starts_with_ignore_ascii_case(trimmed, b"<!doctype html")
+        || starts_with_ignore_ascii_case(trimmed, b"<html")
+    {
+        return FileFormat::Html;
+    }
+
+    FileFormat::Unknown
+}
+
+fn is_likely_text(b: &[u8]) -> bool {
+    if b.is_empty() {
+        return true;
+    }
+    // Reject obvious binary NUL bytes.
+    if b.contains(&0) {
+        return false;
+    }
+    std::str::from_utf8(b).is_ok()
+}
+
+fn trim_leading_ascii_ws(mut b: &[u8]) -> &[u8] {
+    while let Some((first, rest)) = b.split_first() {
+        if first.is_ascii_whitespace() {
+            b = rest;
+        } else {
+            break;
+        }
+    }
+    b
+}
+
+fn starts_with_ignore_ascii_case(haystack: &[u8], needle: &[u8]) -> bool {
+    haystack.len() >= needle.len()
+        && haystack[..needle.len()]
+            .iter()
+            .zip(needle)
+            .all(|(a, b)| a.eq_ignore_ascii_case(b))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use std::fs;
+
+    #[test]
+    fn detects_magic_bytes_and_flags_extension_mismatch() {
+        let png_sig = [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A, 0, 0, 0, 13];
+        let rep = detect_bytes(&png_sig, "jpg");
+        assert_eq!(rep.format, FileFormat::Png);
+        assert_eq!(rep.extension_format, FileFormat::Jpeg);
+        assert!(!rep.extension_matches);
+        assert_eq!(rep.mime_type, Some("image/png"));
+    }
+
+    #[test]
+    fn detects_webp_vs_wav_riff_containers() {
+        let webp = b"RIFF\x24\x00\x00\x00WEBPVP8 ";
+        let wav = b"RIFF\x24\x00\x00\x00WAVEfmt ";
+        assert_eq!(detect_bytes(webp, "webp").format, FileFormat::WebP);
+        assert_eq!(detect_bytes(wav, "wav").format, FileFormat::Wav);
+    }
+
+    #[test]
+    fn inspects_unicode_filename_on_disk() {
+        let dir = tempfile::tempdir().unwrap();
+        let file = dir.path().join("日本語_photo.jpg");
+        fs::write(&file, [0x89, b'P', b'N', b'G', 0x0D, 0x0A, 0x1A, 0x0A]).unwrap();
+
+        let entry = inspect_file(7, &file).unwrap();
+        assert_eq!(entry.id, 7);
+        assert_eq!(entry.filename, "日本語_photo.jpg");
+        assert_eq!(entry.detected_format, FileFormat::Png);
+        assert!(!entry.extension_matches);
+        assert_eq!(entry.warnings.len(), 1);
+        assert_eq!(entry.warnings[0].code, "extension_mismatch");
+    }
+}
