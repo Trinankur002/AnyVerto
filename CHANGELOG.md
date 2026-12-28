@@ -10,6 +10,10 @@ All notable changes to Anyvert will be documented in this file.
 - **Native Office Writer (`NativeOfficeWriter`)**: Pure-Rust `CSV/TSV/JSON → XLSX` (`rust_xlsxwriter`) and `Markdown/TXT → DOCX` (`docx-rs`).
 - **PNG Optimizer & Image Metadata Stripper**: Lossless PNG shrinking (`oxipng`) and non-destructive EXIF/XMP/TIFF stripping (`little_exif`) for `JPEG`, `PNG`, `WebP`, and `TIFF`.
 - **CLI & UI wiring**: Added `optimize-png` and `strip-meta` CLI subcommands, `.7z` support in `archive-create`/`archive-extract`, and `png-optimize`/`img-strip-meta` Smart Actions in GPUI.
+- **Modern Obsidian UI redesign (`anyvert-ui`)**: Replaced flat table chrome with layered obsidian cards, translucent hairline borders, elevation shadows, category icon tiles, and a right contextual Inspector Panel. Replaced cycling buttons and segmented strips with real draggable sliders (quality `1–100%`, workers `1–8`) and floating anchored dropdown menus (`deferred(anchored())`) with click-outside dismiss.
+
+### Fixed
+- **Scroll clipping across views**: Added `.min_h_0()` and non-shrinking `.flex_none()` wrappers to scrollable views (`Settings`, `Engines`, `Inspector`, `Queue`, `History`) so section headings and cards never squash or clip at smaller window heights.
 
 ### Removed
 - Removed all external 3rd-party CLI adapter dependencies (`FFmpeg`, `Pandoc`, `7-Zip`, `LibreOffice`).
