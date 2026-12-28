@@ -121,7 +121,7 @@ Anyvert **never modifies the Windows registry automatically**. To add opt-in rig
 ## Building from Source
 
 ### Prerequisites
-- Windows 11 x64
+- Windows 11 x64 (tested) or Windows 10 x64 1809+ (experimental, untested)
 - Rust **1.100.0+** (`stable-x86_64-pc-windows-msvc` — required by GPUI `0.3.0`)
 - Visual Studio 2022 Build Tools (`Desktop development with C++`) + Windows 11 SDK
 
