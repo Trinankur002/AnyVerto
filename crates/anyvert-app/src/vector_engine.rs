@@ -1,7 +1,7 @@
 use anyvert_core::{
     AnyvertError, CapabilityArity, ConversionEdgeDescriptor, ConversionFidelity, ConversionJob,
-    ConversionWarning, EngineCapability, EngineDescriptor, FileFormat, Operation,
-    OperationSemantic, Result, to_extended_length_path,
+    ConversionWarning, DEFAULT_MAX_MEMORY_FILE_BYTES, EngineCapability, EngineDescriptor,
+    FileFormat, Operation, OperationSemantic, Result, read_file_bounded, read_to_string_bounded,
 };
 use anyvert_registry::ConversionEngine;
 use std::fs::{self, File};
@@ -101,15 +101,21 @@ impl ConversionEngine for VectorPdfEngine {
     ) -> Result<Vec<ConversionWarning>> {
         match (job.source_format, job.target_format) {
             (FileFormat::Dxf, FileFormat::Svg) => {
-                let text = fs::read_to_string(to_extended_length_path(&job.source_path))
-                    .map_err(|e| AnyvertError::io(&job.source_path, e))?;
+                let text = read_to_string_bounded(
+                    &job.source_path,
+                    DEFAULT_MAX_MEMORY_FILE_BYTES,
+                    "DXF drawing",
+                )?;
                 let (svg, warns) = dxf_to_svg(&text, &job.source_path)?;
                 fs::write(staging_path, svg).map_err(|e| AnyvertError::io(staging_path, e))?;
                 Ok(warns)
             }
             (FileFormat::Dxf, FileFormat::Pdf) => {
-                let text = fs::read_to_string(to_extended_length_path(&job.source_path))
-                    .map_err(|e| AnyvertError::io(&job.source_path, e))?;
+                let text = read_to_string_bounded(
+                    &job.source_path,
+                    DEFAULT_MAX_MEMORY_FILE_BYTES,
+                    "DXF drawing",
+                )?;
                 let (svg, mut warns) = dxf_to_svg(&text, &job.source_path)?;
                 let pdf_warns =
                     convert_svg_bytes_to_pdf(svg.as_bytes(), &job.source_path, staging_path)?;
@@ -117,8 +123,11 @@ impl ConversionEngine for VectorPdfEngine {
                 Ok(warns)
             }
             (FileFormat::Svg, FileFormat::Pdf) => {
-                let raw = fs::read(to_extended_length_path(&job.source_path))
-                    .map_err(|e| AnyvertError::io(&job.source_path, e))?;
+                let raw = read_file_bounded(
+                    &job.source_path,
+                    DEFAULT_MAX_MEMORY_FILE_BYTES,
+                    "SVG vector",
+                )?;
                 convert_svg_bytes_to_pdf(&raw, &job.source_path, staging_path)
             }
             (FileFormat::Svgz, FileFormat::Pdf) => {

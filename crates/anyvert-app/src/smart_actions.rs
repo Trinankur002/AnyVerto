@@ -55,14 +55,13 @@ pub fn evaluate_smart_actions(entries: &[FileEntry]) -> Vec<SmartAction> {
             )
         })
         .count();
-    let media = selected
+    let audios = selected
         .iter()
-        .filter(|e| {
-            matches!(
-                e.detected_format.category(),
-                FormatCategory::Audio | FormatCategory::Video
-            )
-        })
+        .filter(|e| e.detected_format.category() == FormatCategory::Audio)
+        .count();
+    let videos = selected
+        .iter()
+        .filter(|e| e.detected_format.category() == FormatCategory::Video)
         .count();
 
     let mut actions = Vec::new();
@@ -164,13 +163,22 @@ pub fn evaluate_smart_actions(entries: &[FileEntry]) -> Vec<SmartAction> {
             requirement_note: None,
         });
     }
-    if media >= 1 {
+    if audios >= 1 {
         actions.push(SmartAction {
-            id: "media-hint",
-            label: "Audio → WAV/FLAC Built-in",
-            description: "Built-in audio decoding exports WAV/FLAC. Video & lossy MP3/AAC encoding are planned natively.",
-            available: false,
-            requirement_note: Some("Lossy/video planned"),
+            id: "audio-to-flac",
+            label: "Audio → Lossless FLAC",
+            description: "Set selected audio files to lossless FLAC via built-in encoder.",
+            available: true,
+            requirement_note: None,
+        });
+    }
+    if videos >= 1 {
+        actions.push(SmartAction {
+            id: "video-extract-wav",
+            label: "Extract Audio → WAV",
+            description: "Extract audio track from selected video containers into PCM WAV.",
+            available: true,
+            requirement_note: None,
         });
     }
 

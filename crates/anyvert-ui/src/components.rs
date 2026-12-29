@@ -1027,6 +1027,37 @@ pub fn format_chip(format: FileFormat) -> Div {
         .child(format.display_name())
 }
 
+/// Accessible queue-row status pill — distinguishes `Ready` vs `Needs format` when no
+/// output target is selected, and pairs every status with an icon glyph and text label.
+pub fn row_status_badge(status: JobStatus, has_target: bool) -> Div {
+    if status == JobStatus::Ready && !has_target {
+        let c_style = theme::card_style();
+        return div()
+            .px_2()
+            .py(px(2.5))
+            .flex()
+            .flex_row()
+            .items_center()
+            .gap_1()
+            .rounded(metrics::radius_pill())
+            .bg(colors::warning_soft())
+            .when(c_style != CardStyle::Tonal, |d| {
+                d.border_1().border_color(colors::warning_border())
+            })
+            .text_xs()
+            .font_weight(FontWeight::MEDIUM)
+            .text_color(colors::warning_text())
+            .whitespace_nowrap()
+            .child(icons::icon(
+                icons::INFO,
+                metrics::ICON_XS,
+                colors::warning_text(),
+            ))
+            .child("Needs format");
+    }
+    status_badge(status)
+}
+
 /// Accessible status pill — always pairs an icon glyph with a readable text label.
 pub fn status_badge(status: JobStatus) -> Div {
     let (bg, border, fg, ico) = match status {
@@ -1158,30 +1189,34 @@ pub fn toggle_switch(id: impl Into<ElementId>, on: bool) -> Stateful<Div> {
                         colors::knob_off()
                     }),
             ),
-        ToggleStyle::Apple => div()
-            .id(id)
-            .w(px(42.0))
-            .h(px(24.0))
-            .p(px(2.0))
-            .flex()
-            .flex_row()
-            .items_center()
-            .justify_start()
-            .when(on, |d| d.justify_end())
-            .rounded(px(12.0))
-            .bg(if on {
-                colors::accent()
-            } else {
+        ToggleStyle::Apple => {
+            let track_off = if theme::active_is_dark() {
                 colors::bg_control_hover()
-            })
-            .cursor_pointer()
-            .child(
-                div()
-                    .size(px(20.0))
-                    .rounded(px(10.0))
-                    .bg(colors::knob_on())
-                    .shadow(shadows::thumb()),
-            ),
+            } else {
+                rgba(0x0f172a2e)
+            };
+            div()
+                .id(id)
+                .w(px(42.0))
+                .h(px(24.0))
+                .p(px(2.0))
+                .flex()
+                .flex_row()
+                .items_center()
+                .justify_start()
+                .when(on, |d| d.justify_end())
+                .rounded(px(12.0))
+                .bg(if on { colors::accent() } else { track_off })
+                .when(!on, |d| d.border_1().border_color(colors::border_default()))
+                .cursor_pointer()
+                .child(
+                    div()
+                        .size(px(18.0))
+                        .rounded(px(9.0))
+                        .bg(colors::knob_on())
+                        .shadow(shadows::thumb()),
+                )
+        }
         ToggleStyle::Architectural => div()
             .id(id)
             .w(px(36.0))
@@ -1700,5 +1735,31 @@ pub fn progress_rail(fraction: f32, active: bool) -> Div {
             } else {
                 colors::success()
             })
+        }))
+}
+
+/// Visualizes normalized `0.0..=1.0` audio peak samples as crisp theme-aware waveform bars.
+pub fn waveform_strip(peaks: &[f32], height_px: f32) -> Div {
+    div()
+        .w_full()
+        .h(px(height_px))
+        .px_2()
+        .py_1()
+        .flex()
+        .flex_row()
+        .items_center()
+        .justify_between()
+        .gap(px(2.0))
+        .rounded(metrics::radius_md())
+        .bg(colors::bg_input())
+        .border_1()
+        .border_color(colors::border_subtle())
+        .children(peaks.iter().map(|&p| {
+            let bar_h = (p.clamp(0.06, 1.0) * (height_px - 8.0)).max(3.0);
+            div()
+                .flex_1()
+                .h(px(bar_h))
+                .rounded(px(1.5))
+                .bg(colors::accent())
         }))
 }

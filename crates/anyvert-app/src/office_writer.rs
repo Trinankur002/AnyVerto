@@ -1,14 +1,14 @@
 use anyvert_core::{
     AnyvertError, CapabilityArity, ConversionEdgeDescriptor, ConversionFidelity, ConversionJob,
-    ConversionWarning, EngineCapability, EngineDescriptor, FileFormat, Operation,
-    OperationSemantic, Result, to_extended_length_path,
+    ConversionWarning, DEFAULT_MAX_MEMORY_FILE_BYTES, EngineCapability, EngineDescriptor,
+    FileFormat, Operation, OperationSemantic, Result, read_to_string_bounded,
 };
 use anyvert_registry::ConversionEngine;
 use docx_rs::{Docx, Paragraph, Run};
 use pulldown_cmark::{Event, HeadingLevel, Options as MdOptions, Parser, Tag, TagEnd};
 use rust_xlsxwriter::{Format as XlsxFormat, Workbook};
 use serde_json::Value;
-use std::fs::{self, File};
+use std::fs::File;
 use std::io::{BufWriter, Write};
 use std::path::Path;
 
@@ -125,8 +125,7 @@ impl ConversionEngine for NativeOfficeWriter {
         staging_path: &Path,
     ) -> Result<Vec<ConversionWarning>> {
         let src = &job.source_path;
-        let text = fs::read_to_string(to_extended_length_path(src))
-            .map_err(|e| AnyvertError::io(src, e))?;
+        let text = read_to_string_bounded(src, DEFAULT_MAX_MEMORY_FILE_BYTES, "Office/PDF input")?;
 
         match (job.source_format, job.target_format) {
             (FileFormat::Csv, FileFormat::Xlsx) => {
@@ -587,6 +586,7 @@ fn json_to_rows(src: &Path, input: &str) -> Result<Vec<Vec<String>>> {
 #[cfg(test)]
 mod tests {
     use super::*;
+    use std::fs;
 
     #[test]
     fn writes_xlsx_docx_and_pdf_natively() {

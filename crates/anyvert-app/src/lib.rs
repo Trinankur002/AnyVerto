@@ -5,6 +5,7 @@ pub mod dedup;
 pub mod ebook_engine;
 pub mod history;
 pub mod image_engine;
+pub mod logging;
 pub mod mesh_gis_font_engine;
 pub mod office_writer;
 pub mod optimize_engine;
@@ -34,10 +35,11 @@ pub use data_markup_engine::{
 pub use dedup::{DuplicateGroup, Sha256, find_duplicates, sha256_file};
 pub use ebook_engine::{EbookDocumentEngine, EpubInfo, inspect_epub, rtf_to_text};
 pub use history::{
-    AppearanceMode, HistoryRecord, LocalStore, OutputMode, PersistedSettings, SessionQueueItem,
-    ThemePreset, default_concurrency, now_timestamp_display,
+    AppearanceMode, ConversionPreset, HistoryRecord, LocalStore, OutputMode, PersistedSettings,
+    SessionQueueItem, ThemePreset, default_concurrency, now_timestamp_display,
 };
 pub use image_engine::{RasterImageEngine, create_contact_sheet, decode_jxl, split_tiff_pages};
+pub use logging::{install_panic_hook, log_error, log_info, log_warn, logs_dir};
 pub use mesh_gis_font_engine::{
     FontConvertEngine, FontInfo, GisInfo, GisVectorEngine, Mesh3dEngine, MeshInfo, inspect_font,
     inspect_gis, inspect_mesh, sfnt_to_woff, unpack_ttc_faces, woff_to_sfnt,

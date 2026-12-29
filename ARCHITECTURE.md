@@ -8,11 +8,14 @@ Anyvert separates domain logic, detection, capability discovery, native engine e
 anyvert-core      Domain types, formats, operations, safe paths, atomic writes, errors
 anyvert-detect    Magic-byte format detection, MIME mapping, extension mismatch checks
 anyvert-registry  Capability-based engine registry & compatibility queries
-anyvert-app       Orchestration, parallel worker pool, Smart Actions, 5 native engines,
-                  PDF utilities, SHA-256 dedup, sequential rename, local JSON store
-anyvert-win       Per-user single-instance named-pipe IPC & Reveal in Explorer
+anyvert-app       Orchestration, parallel worker pool, Smart Actions, 10 native engines,
+                  PDF/archive/audio/image/3D/GIS/font utilities & deep inspectors,
+                  SHA-256 dedup, sequential rename, local JSON store
+anyvert-win       Per-user single-instance mutex + hardened DACL named-pipe IPC,
+                  SHA-256-verified CLI install/PATH helpers & Reveal in Explorer
 anyvert-cli       Headless CLI (anyvert-cli.exe) for scripting and verification
-anyvert-ui        GPUI 0.3.0 Obsidian dark desktop interface (anyvert-ui.exe)
+anyvert-ui        GPUI 0.3.0 multi-theme desktop interface (Home, Queue, Toolbox,
+                  History, Settings, About, Ctrl+K Command Palette)
 ```
 
 Future crate (introduced only when needed):

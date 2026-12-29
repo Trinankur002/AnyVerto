@@ -216,9 +216,12 @@ AnyVert/
 - [docs/CONVERSION_ARCHITECTURE.md](docs/CONVERSION_ARCHITECTURE.md) — Directed-edge capability graph & engine architecture
 - [docs/FORMAT_COMPATIBILITY.md](docs/FORMAT_COMPATIBILITY.md) — Format & conversion edge matrix
 - [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) — Design tokens, sliders, floating dropdowns
-- [ROADMAP.md](ROADMAP.md) — Completed milestones and planned native engines
+- [docs/BENCHMARKS.md](docs/BENCHMARKS.md) — Windows x64 release binary sizes, startup, and workload benchmarks
+- [docs/KNOWN_LIMITATIONS.md](docs/KNOWN_LIMITATIONS.md) — Scope boundaries and pure-Rust engine guardrails
+- [docs/TROUBLESHOOTING.md](docs/TROUBLESHOOTING.md) — Local logs, JSON recovery, and common error resolutions
+- [docs/RELEASE_CHECKLIST.md](docs/RELEASE_CHECKLIST.md) — Packaging, install/uninstall, and release verification
 - [CHANGELOG.md](CHANGELOG.md) — Version history
-- [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) — Direct crate inventory and licenses
+- [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) — Direct & transitive crate license audit
 
 ## License
 

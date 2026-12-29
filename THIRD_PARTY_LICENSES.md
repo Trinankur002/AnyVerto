@@ -43,5 +43,11 @@ Anyvert ships **zero external third-party applications**. All active functionali
 | `tempfile` | `=3.27.0` | Atomic temporary staging files | MIT OR Apache-2.0 |
 | `thiserror` | `=2.0.27` | Structured error types | MIT OR Apache-2.0 |
 | `windows-sys` | `=0.61.2` | Single-instance named-pipe IPC | MIT OR Apache-2.0 |
+| `embed-resource` | `=3.0.12` | Build-script Windows `.rc` application icon & `VERSIONINFO` embedding | MIT |
 
-*(Full transitive license inventory can be generated with `cargo-about` in Phase 6.)*
+## Transitive Dependency Audit (`cargo metadata`, 690 External Packages)
+
+Resolved across `Cargo.lock` for `windows-x64`:
+- **Total third-party crates**: **690** external packages (`697` including the 7 workspace crates).
+- **License breakdown**: Permissive / weak-copyleft SPDX expressions (`MIT OR Apache-2.0`: 320, `MIT`: 125, `Apache-2.0 OR MIT`: 60, `Apache-2.0`: 34, `MIT/Apache-2.0`: 26, `Unicode-3.0`: 22, `MPL-2.0`: 17, `Zlib`/`BSD`/`ISC`/`Unlicense`/`CC0`: 85, dual `Apache-2.0 OR GPL-2.0-only`: 1 chosen under Apache-2.0).
+- **No unexpected copyleft-only crates**: Zero GPL-only or missing-license crates; `unrar`/`unrar_sys` remains extract-only under RARLAB's UnRAR license as noted above.

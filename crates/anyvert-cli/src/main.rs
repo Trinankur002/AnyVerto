@@ -3,7 +3,7 @@ use anyvert_app::{
     create_cbz, create_tar, create_zip, extract_7z_safe, extract_container_media,
     extract_pdf_images, extract_pdf_text, extract_rar_safe, extract_tar_safe, extract_zip_safe,
     find_duplicates, inspect_audio, inspect_epub, inspect_font, inspect_gis,
-    inspect_image_metadata, inspect_mesh, inspect_pdf, inspect_video_container,
+    inspect_image_metadata, inspect_mesh, inspect_pdf, inspect_video_container, install_panic_hook,
     list_archive_entries, list_spreadsheet_sheets, merge_csv_files, merge_pdfs, merge_text_files,
     optimize_png_lossless, plan_sequential_rename, rejoin_file_chunks, rotate_pdf_pages,
     split_file_chunks, split_pdf_pages, strip_image_metadata, strip_pdf_metadata,
@@ -20,6 +20,7 @@ use std::process::ExitCode;
 use std::sync::atomic::AtomicBool;
 
 fn main() -> ExitCode {
+    install_panic_hook("anyvert-cli");
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() || matches!(args[0].as_str(), "-h" | "--help" | "help") {
         print_help();

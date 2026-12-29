@@ -1,4 +1,7 @@
-use anyvert_core::{AnyvertError, AtomicStage, FileFormat, Result, to_extended_length_path};
+use anyvert_core::{
+    AnyvertError, AtomicStage, DEFAULT_MAX_MEMORY_FILE_BYTES, FileFormat, Result,
+    read_file_bounded, to_extended_length_path,
+};
 use anyvert_detect::inspect_file;
 use little_exif::filetype::FileExtension;
 use little_exif::metadata::Metadata;
@@ -24,7 +27,7 @@ pub fn optimize_png_lossless(
     destination: &Path,
     allow_overwrite: bool,
 ) -> Result<(u64, u64)> {
-    let raw = fs::read(to_extended_length_path(source)).map_err(|e| AnyvertError::io(source, e))?;
+    let raw = read_file_bounded(source, DEFAULT_MAX_MEMORY_FILE_BYTES, "PNG optimization")?;
     let orig_size = raw.len() as u64;
 
     let opts = oxipng::Options::from_preset(3);
@@ -78,8 +81,11 @@ pub fn strip_image_metadata(
         reason: "metadata stripping supports JPEG, PNG, WebP, and TIFF".to_string(),
     })?;
 
-    let mut buffer =
-        fs::read(to_extended_length_path(source)).map_err(|e| AnyvertError::io(source, e))?;
+    let mut buffer = read_file_bounded(
+        source,
+        DEFAULT_MAX_MEMORY_FILE_BYTES,
+        "image metadata strip",
+    )?;
     Metadata::clear_metadata(&mut buffer, file_ext).map_err(|e| AnyvertError::ImageError {
         path: source.to_path_buf(),
         message: format!("failed to clear metadata: {e}"),

@@ -27,7 +27,9 @@ anyvert-registry  Dynamic EngineRegistry, directed-edge resolution,
 anyvert-app       10 native engines + deep inspectors + video container probe + PDF/archive/dedup/rename tools
 anyvert-win       Single-instance named-pipe IPC & Reveal in Explorer
 anyvert-cli       Headless CLI with full tool parity + `matrix` & `inspect-deep`
-anyvert-ui        GPUI 0.3.0 Obsidian dark desktop interface
+anyvert-ui        GPUI 0.3.0 multi-theme desktop interface (5 design languages,
+                  Light/Dark/System polarity, searchable Toolbox, deep inspectors,
+                  per-file presets, Ctrl+K Command Palette)
 ```
 
 ## 3. Built-in Native Engines (10)

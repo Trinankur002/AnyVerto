@@ -119,6 +119,16 @@ impl ThemePreset {
     }
 }
 
+/// Named reusable conversion preset persisted locally in `settings.json`.
+#[derive(Debug, Clone, Serialize, Deserialize)]
+pub struct ConversionPreset {
+    pub name: String,
+    #[serde(default)]
+    pub target_format: Option<FileFormat>,
+    #[serde(default)]
+    pub options: ConversionOptions,
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PersistedSettings {
     pub output_dir: Option<PathBuf>,
@@ -134,6 +144,8 @@ pub struct PersistedSettings {
     pub appearance_mode: AppearanceMode,
     #[serde(default)]
     pub first_run_context_menu_prompted: bool,
+    #[serde(default)]
+    pub presets: Vec<ConversionPreset>,
 }
 
 impl Default for PersistedSettings {
@@ -148,6 +160,7 @@ impl Default for PersistedSettings {
             theme_preset: ThemePreset::NativeWindows,
             appearance_mode: AppearanceMode::System,
             first_run_context_menu_prompted: false,
+            presets: Vec::new(),
         }
     }
 }
@@ -198,10 +211,12 @@ fn load_json_with_recovery<T: serde::de::DeserializeOwned>(
                     .unwrap_or_else(|| label.to_string())
             ));
             let _ = fs::copy(path, &backup);
-            notices.push(format!(
+            let msg = format!(
                 "Recovered {label} after a read error ({err}); backed up to {}.",
                 backup.display()
-            ));
+            );
+            crate::logging::log_warn("store", &msg);
+            notices.push(msg);
             None
         }
     }
@@ -351,6 +366,38 @@ mod tests {
         assert_eq!(
             ThemePreset::default(),
             PersistedSettings::default().theme_preset
+        );
+    }
+
+    #[test]
+    fn settings_presets_round_trip_and_preserve_legacy_json() {
+        let dir = tempfile::tempdir().unwrap();
+        // Legacy JSON without `presets` field loads cleanly
+        fs::write(
+            dir.path().join("settings.json"),
+            r#"{"output_dir":null,"collision":"auto_rename","quality":90,"max_width":1920,"concurrency":4}"#,
+        )
+        .unwrap();
+        let mut store = LocalStore::load_from(dir.path().to_path_buf());
+        assert!(store.settings.presets.is_empty());
+
+        store.settings.presets.push(ConversionPreset {
+            name: "Web JPEG 80%".to_string(),
+            target_format: Some(FileFormat::Jpeg),
+            options: ConversionOptions {
+                quality: Some(80),
+                width: Some(1280),
+                strip_metadata: true,
+                ..Default::default()
+            },
+        });
+        store.save_settings().unwrap();
+        let reloaded = LocalStore::load_from(dir.path().to_path_buf());
+        assert_eq!(reloaded.settings.presets.len(), 1);
+        assert_eq!(reloaded.settings.presets[0].name, "Web JPEG 80%");
+        assert_eq!(
+            reloaded.settings.presets[0].target_format,
+            Some(FileFormat::Jpeg)
         );
     }
 }

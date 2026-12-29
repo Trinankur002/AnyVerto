@@ -1,7 +1,11 @@
 use crate::{AnyvertError, CollisionPolicy, FileFormat, OutputPolicy, Result};
-use std::fs;
+use std::collections::HashSet;
+use std::fs::{self, File};
+use std::io::Read;
 use std::path::{Path, PathBuf};
 use tempfile::NamedTempFile;
+
+pub const DEFAULT_MAX_MEMORY_FILE_BYTES: u64 = 512 * 1024 * 1024; // 512 MiB safety ceiling for DOM / in-memory parsers
 
 const RESERVED_WINDOWS_NAMES: &[&str] = &[
     "CON", "PRN", "AUX", "NUL", "COM1", "COM2", "COM3", "COM4", "COM5", "COM6", "COM7", "COM8",
@@ -79,6 +83,63 @@ pub fn ensure_safe_parent_dir(path: &Path) -> Result<()> {
     Ok(())
 }
 
+/// Normalizes a path into a canonical lookup key for `O(1)` batch collision checks.
+pub fn normalize_path_key(path: &Path) -> String {
+    let raw = path.to_string_lossy();
+    let trimmed = raw.strip_prefix(r"\\?\").unwrap_or(&raw);
+    #[cfg(windows)]
+    {
+        trimmed.replace('/', "\\").to_ascii_lowercase()
+    }
+    #[cfg(not(windows))]
+    {
+        trimmed.to_string()
+    }
+}
+
+/// Reads at most `max_bytes` from `path`, returning a clear error instead of risking OOM on huge files.
+pub fn read_file_bounded(path: &Path, max_bytes: u64, context: &str) -> Result<Vec<u8>> {
+    let ext = to_extended_length_path(path);
+    let file = File::open(&ext).map_err(|e| AnyvertError::io(path, e))?;
+    let meta = file.metadata().map_err(|e| AnyvertError::io(path, e))?;
+    if meta.len() > max_bytes {
+        return Err(AnyvertError::InvalidOption {
+            name: "file_size".to_string(),
+            reason: format!(
+                "{context} exceeds the {} MiB in-memory processing limit (file is {} MiB)",
+                max_bytes / (1024 * 1024),
+                meta.len() / (1024 * 1024)
+            ),
+        });
+    }
+    let mut buf = Vec::with_capacity((meta.len() as usize).min(16 * 1024 * 1024));
+    let mut limited = file.take(max_bytes + 1);
+    limited
+        .read_to_end(&mut buf)
+        .map_err(|e| AnyvertError::io(path, e))?;
+    if buf.len() as u64 > max_bytes {
+        return Err(AnyvertError::InvalidOption {
+            name: "file_size".to_string(),
+            reason: format!(
+                "{context} exceeds the {} MiB in-memory processing limit",
+                max_bytes / (1024 * 1024)
+            ),
+        });
+    }
+    Ok(buf)
+}
+
+/// Reads a UTF-8 text file safely up to `max_bytes`, failing cleanly if oversized.
+pub fn read_to_string_bounded(path: &Path, max_bytes: u64, context: &str) -> Result<String> {
+    let bytes = read_file_bounded(path, max_bytes, context)?;
+    String::from_utf8(bytes).map_err(|e| {
+        AnyvertError::io(
+            path,
+            std::io::Error::new(std::io::ErrorKind::InvalidData, e.to_string()),
+        )
+    })
+}
+
 /// Normalizes paths for reliable same-file comparison on Windows (case-insensitive when UTF-8).
 fn paths_refer_to_same_target(a: &Path, b: &Path) -> bool {
     if a == b {
@@ -103,12 +164,38 @@ fn paths_refer_to_same_target(a: &Path, b: &Path) -> bool {
     }
 }
 
+/// Resolves a safe, collision-handled output path using `O(1)` normalized `HashSet` lookups
+/// for large batch scaling.
+pub fn plan_output_path_set(
+    source: &Path,
+    target_format: FileFormat,
+    policy: &OutputPolicy,
+    reserved_keys: &HashSet<String>,
+) -> Result<PlannedOutput> {
+    plan_output_path_impl(source, target_format, policy, |p| {
+        reserved_keys.contains(&normalize_path_key(p))
+    })
+}
+
 /// Resolves a safe, collision-handled output path without overwriting the original by default.
 pub fn plan_output_path(
     source: &Path,
     target_format: FileFormat,
     policy: &OutputPolicy,
     reserved_in_batch: &[PathBuf],
+) -> Result<PlannedOutput> {
+    plan_output_path_impl(source, target_format, policy, |p| {
+        reserved_in_batch
+            .iter()
+            .any(|r| paths_refer_to_same_target(r, p))
+    })
+}
+
+fn plan_output_path_impl(
+    source: &Path,
+    target_format: FileFormat,
+    policy: &OutputPolicy,
+    is_reserved: impl Fn(&Path) -> bool,
 ) -> Result<PlannedOutput> {
     let ext = target_format.extension();
     if ext.is_empty() {
@@ -139,9 +226,7 @@ pub fn plan_output_path(
     let candidate = out_dir.join(format!("{stem}.{ext}"));
     let is_same_as_source = paths_refer_to_same_target(source, &candidate);
     let exists_on_disk = to_extended_length_path(&candidate).exists();
-    let clashes_in_batch = reserved_in_batch
-        .iter()
-        .any(|p| paths_refer_to_same_target(p, &candidate));
+    let clashes_in_batch = is_reserved(&candidate);
 
     let conflict =
         exists_on_disk || clashes_in_batch || (policy.protect_source && is_same_as_source);
@@ -168,7 +253,7 @@ pub fn plan_output_path(
             }
             if clashes_in_batch {
                 return Ok(PlannedOutput {
-                    path: find_non_colliding_path(&out_dir, &stem, ext, reserved_in_batch)?,
+                    path: find_non_colliding_path(&out_dir, &stem, ext, &is_reserved)?,
                     skipped_reason: None,
                     renamed_from_collision: true,
                 });
@@ -180,7 +265,7 @@ pub fn plan_output_path(
             })
         }
         CollisionPolicy::AutoRename => {
-            let unique = find_non_colliding_path(&out_dir, &stem, ext, reserved_in_batch)?;
+            let unique = find_non_colliding_path(&out_dir, &stem, ext, &is_reserved)?;
             Ok(PlannedOutput {
                 path: unique,
                 skipped_reason: None,
@@ -194,15 +279,12 @@ fn find_non_colliding_path(
     out_dir: &Path,
     stem: &str,
     ext: &str,
-    reserved_in_batch: &[PathBuf],
+    is_reserved: &impl Fn(&Path) -> bool,
 ) -> Result<PathBuf> {
     for n in 1..=10_000u32 {
         let candidate = out_dir.join(format!("{stem} ({n}).{ext}"));
         let exists = to_extended_length_path(&candidate).exists();
-        let reserved = reserved_in_batch
-            .iter()
-            .any(|p| paths_refer_to_same_target(p, &candidate));
-        if !exists && !reserved {
+        if !exists && !is_reserved(&candidate) {
             return Ok(candidate);
         }
     }
@@ -372,5 +454,17 @@ mod tests {
         assert!(matches!(err, AnyvertError::EmptyOutput { .. }));
         assert!(!tmp_path.exists());
         assert!(!dest.exists());
+    }
+
+    #[test]
+    fn bounded_read_rejects_oversized_files_cleanly() {
+        let dir = tempfile::tempdir().unwrap();
+        let p = dir.path().join("big.bin");
+        fs::write(&p, vec![1u8; 4096]).unwrap();
+        assert!(read_file_bounded(&p, 2048, "test payload").is_err());
+        assert_eq!(
+            read_file_bounded(&p, 4096, "test payload").unwrap().len(),
+            4096
+        );
     }
 }

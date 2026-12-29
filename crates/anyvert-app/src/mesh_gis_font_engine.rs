@@ -1,7 +1,8 @@
 use anyvert_core::{
     AnyvertError, CapabilityArity, ConversionEdgeDescriptor, ConversionFidelity, ConversionJob,
-    ConversionWarning, EngineCapability, EngineDescriptor, FileFormat, Operation,
-    OperationSemantic, Result, to_extended_length_path,
+    ConversionWarning, DEFAULT_MAX_MEMORY_FILE_BYTES, EngineCapability, EngineDescriptor,
+    FileFormat, Operation, OperationSemantic, Result, read_file_bounded, read_to_string_bounded,
+    to_extended_length_path,
 };
 use anyvert_registry::ConversionEngine;
 use base64::Engine as _;
@@ -123,8 +124,11 @@ impl ConversionEngine for Mesh3dEngine {
         job: &ConversionJob,
         staging_path: &Path,
     ) -> Result<Vec<ConversionWarning>> {
-        let raw = fs::read(to_extended_length_path(&job.source_path))
-            .map_err(|e| AnyvertError::io(&job.source_path, e))?;
+        let raw = read_file_bounded(
+            &job.source_path,
+            DEFAULT_MAX_MEMORY_FILE_BYTES,
+            "3D mesh file",
+        )?;
         let mesh = parse_mesh_bytes(&job.source_path, job.source_format, &raw)?;
 
         let mut warnings = Vec::new();
@@ -197,7 +201,7 @@ fn parse_mesh_bytes(path: &Path, fmt: FileFormat, raw: &[u8]) -> Result<Triangle
 }
 
 pub fn inspect_mesh(path: &Path, fmt: FileFormat) -> Result<MeshInfo> {
-    let raw = fs::read(to_extended_length_path(path)).map_err(|e| AnyvertError::io(path, e))?;
+    let raw = read_file_bounded(path, DEFAULT_MAX_MEMORY_FILE_BYTES, "3D mesh file")?;
     let mesh = parse_mesh_bytes(path, fmt, &raw)?;
     let mut min_b = [f32::INFINITY; 3];
     let mut max_b = [f32::NEG_INFINITY; 3];
@@ -524,12 +528,13 @@ fn parse_ply(path: &Path, raw: &[u8]) -> Result<TriangleMesh> {
         let stride = vertex_props.max(3) * 4;
         let mut vertices = Vec::with_capacity(nv);
         for _ in 0..nv {
-            if cur + 12 > raw.len() {
+            let (Some(x), Some(y), Some(z)) = (
+                read_f32_le(raw, cur),
+                read_f32_le(raw, cur + 4),
+                read_f32_le(raw, cur + 8),
+            ) else {
                 break;
-            }
-            let x = f32::from_le_bytes(raw[cur..cur + 4].try_into().unwrap());
-            let y = f32::from_le_bytes(raw[cur + 4..cur + 8].try_into().unwrap());
-            let z = f32::from_le_bytes(raw[cur + 8..cur + 12].try_into().unwrap());
+            };
             vertices.push([x, y, z]);
             cur += stride;
         }
@@ -540,12 +545,15 @@ fn parse_ply(path: &Path, raw: &[u8]) -> Result<TriangleMesh> {
             }
             let count = raw[cur] as usize;
             cur += 1;
-            if cur + count * 4 > raw.len() {
+            if cur.checked_add(count * 4).is_none_or(|end| end > raw.len()) {
                 break;
             }
             let mut poly = Vec::with_capacity(count);
             for _ in 0..count {
-                poly.push(u32::from_le_bytes(raw[cur..cur + 4].try_into().unwrap()) as usize);
+                let Some(v) = read_u32_le(raw, cur) else {
+                    break;
+                };
+                poly.push(v as usize);
                 cur += 4;
             }
             for w in poly.windows(2).skip(1) {
@@ -685,11 +693,10 @@ fn parse_glb(path: &Path, raw: &[u8]) -> Result<TriangleMesh> {
     let mut pos = 12usize;
     let mut json_slice: Option<&[u8]> = None;
     let mut bin_slice: Option<&[u8]> = None;
-    while pos + 8 <= raw.len() {
-        let len = u32::from_le_bytes(raw[pos..pos + 4].try_into().unwrap()) as usize;
-        let kind = u32::from_le_bytes(raw[pos + 4..pos + 8].try_into().unwrap());
+    while let (Some(len_u32), Some(kind)) = (read_u32_le(raw, pos), read_u32_le(raw, pos + 4)) {
+        let len = len_u32 as usize;
         pos += 8;
-        if pos + len > raw.len() {
+        if pos.checked_add(len).is_none_or(|end| end > raw.len()) {
             break;
         }
         match kind {
@@ -772,14 +779,14 @@ fn extract_gltf_mesh(path: &Path, val: &Value, bin: &[u8]) -> Result<TriangleMes
     let mut vertices = Vec::with_capacity(pos_count);
     for i in 0..pos_count {
         let o = pos_off + i * 12;
-        if o + 12 > bin.len() {
+        let (Some(x), Some(y), Some(z)) = (
+            read_f32_le(bin, o),
+            read_f32_le(bin, o + 4),
+            read_f32_le(bin, o + 8),
+        ) else {
             break;
-        }
-        vertices.push([
-            f32::from_le_bytes(bin[o..o + 4].try_into().unwrap()),
-            f32::from_le_bytes(bin[o + 4..o + 8].try_into().unwrap()),
-            f32::from_le_bytes(bin[o + 8..o + 12].try_into().unwrap()),
-        ]);
+        };
+        vertices.push([x, y, z]);
     }
 
     let mut triangles = Vec::new();
@@ -803,9 +810,8 @@ fn extract_gltf_mesh(path: &Path, val: &Value, bin: &[u8]) -> Result<TriangleMes
             _ => {
                 for i in 0..idx_count {
                     let o = idx_off + i * 4;
-                    if o + 4 <= bin.len() {
-                        indices
-                            .push(u32::from_le_bytes(bin[o..o + 4].try_into().unwrap()) as usize);
+                    if let Some(idx) = read_u32_le(bin, o) {
+                        indices.push(idx as usize);
                     }
                 }
             }
@@ -1115,36 +1121,43 @@ pub fn inspect_gis(path: &Path, fmt: FileFormat) -> Result<GisInfo> {
 }
 
 fn read_gis_features(path: &Path, fmt: FileFormat) -> Result<Vec<GisFeature>> {
-    let ext = to_extended_length_path(path);
     match fmt {
         FileFormat::GeoJson => {
-            let txt = fs::read_to_string(&ext).map_err(|e| AnyvertError::io(path, e))?;
+            let txt = read_to_string_bounded(path, DEFAULT_MAX_MEMORY_FILE_BYTES, "GeoJSON file")?;
             parse_geojson(path, &txt)
         }
         FileFormat::Gpx => {
-            let txt = fs::read_to_string(&ext).map_err(|e| AnyvertError::io(path, e))?;
+            let txt = read_to_string_bounded(path, DEFAULT_MAX_MEMORY_FILE_BYTES, "GPX file")?;
             parse_gpx(path, &txt)
         }
         FileFormat::Kml => {
-            let txt = fs::read_to_string(&ext).map_err(|e| AnyvertError::io(path, e))?;
+            let txt = read_to_string_bounded(path, DEFAULT_MAX_MEMORY_FILE_BYTES, "KML file")?;
             parse_kml(path, &txt)
         }
         FileFormat::Kmz => {
+            let ext = anyvert_core::to_extended_length_path(path);
             let file = File::open(&ext).map_err(|e| AnyvertError::io(path, e))?;
             let mut zip = ZipArchive::new(file).map_err(|e| AnyvertError::ImageError {
                 path: path.to_path_buf(),
                 message: format!("invalid KMZ archive: {e}"),
             })?;
             for i in 0..zip.len() {
-                if let Ok(mut entry) = zip.by_index(i)
+                if let Ok(entry) = zip.by_index(i)
                     && entry
                         .name()
                         .is_ok_and(|n| n.to_ascii_lowercase().ends_with(".kml"))
                 {
                     let mut kml = String::new();
                     entry
+                        .take(DEFAULT_MAX_MEMORY_FILE_BYTES + 1)
                         .read_to_string(&mut kml)
                         .map_err(|e| AnyvertError::io(path, e))?;
+                    if kml.len() as u64 > DEFAULT_MAX_MEMORY_FILE_BYTES {
+                        return Err(AnyvertError::InvalidOption {
+                            name: "file_size".to_string(),
+                            reason: "KMZ embedded KML exceeds in-memory limit".to_string(),
+                        });
+                    }
                     return parse_kml(path, &kml);
                 }
             }
@@ -1154,7 +1167,7 @@ fn read_gis_features(path: &Path, fmt: FileFormat) -> Result<Vec<GisFeature>> {
             })
         }
         FileFormat::Shp => {
-            let raw = fs::read(&ext).map_err(|e| AnyvertError::io(path, e))?;
+            let raw = read_file_bounded(path, DEFAULT_MAX_MEMORY_FILE_BYTES, "Shapefile")?;
             parse_shapefile(path, &raw)
         }
         other => Err(AnyvertError::InvalidOption {
@@ -1441,23 +1454,26 @@ fn parse_shapefile(path: &Path, raw: &[u8]) -> Result<Vec<GisFeature>> {
     }
     let mut features = Vec::new();
     let mut pos = 100usize;
-    while pos + 8 <= raw.len() {
-        let content_words = u32::from_be_bytes(raw[pos + 4..pos + 8].try_into().unwrap()) as usize;
+    while let Some(content_words_u32) = read_u32_be(raw, pos + 4) {
+        let content_words = content_words_u32 as usize;
         pos += 8;
         let rec_len = content_words.saturating_mul(2);
-        if rec_len < 4 || pos + rec_len > raw.len() {
+        if rec_len < 4 || pos.checked_add(rec_len).is_none_or(|end| end > raw.len()) {
             break;
         }
         let rec = &raw[pos..pos + rec_len];
         pos += rec_len;
-        let shape_type = u32::from_le_bytes(rec[0..4].try_into().unwrap());
+        let Some(shape_type) = read_u32_le(rec, 0) else {
+            continue;
+        };
         match shape_type {
             1 | 11 | 21 if rec.len() >= 20 => {
                 // Point / PointZ / PointM
-                let x = f64::from_le_bytes(rec[4..12].try_into().unwrap());
-                let y = f64::from_le_bytes(rec[12..20].try_into().unwrap());
-                let z = if shape_type == 11 && rec.len() >= 28 {
-                    Some(f64::from_le_bytes(rec[20..28].try_into().unwrap()))
+                let (Some(x), Some(y)) = (read_f64_le(rec, 4), read_f64_le(rec, 12)) else {
+                    continue;
+                };
+                let z = if shape_type == 11 {
+                    read_f64_le(rec, 20)
                 } else {
                     None
                 };
@@ -1469,26 +1485,33 @@ fn parse_shapefile(path: &Path, raw: &[u8]) -> Result<Vec<GisFeature>> {
             }
             3 | 5 | 13 | 15 | 23 | 25 if rec.len() >= 44 => {
                 // PolyLine / Polygon variants
-                let num_parts = u32::from_le_bytes(rec[36..40].try_into().unwrap()) as usize;
-                let num_points = u32::from_le_bytes(rec[40..44].try_into().unwrap()) as usize;
-                let pts_start = 44 + num_parts * 4;
-                if pts_start + num_points * 16 > rec.len() {
+                let (Some(np), Some(npts)) = (read_u32_le(rec, 36), read_u32_le(rec, 40)) else {
+                    continue;
+                };
+                let num_parts = np as usize;
+                let num_points = npts as usize;
+                let pts_start = 44 + num_parts.saturating_mul(4);
+                if pts_start
+                    .checked_add(num_points.saturating_mul(16))
+                    .is_none_or(|end| end > rec.len())
+                {
                     continue;
                 }
                 let mut part_starts = Vec::with_capacity(num_parts + 1);
                 for p in 0..num_parts {
                     let o = 44 + p * 4;
-                    part_starts
-                        .push(u32::from_le_bytes(rec[o..o + 4].try_into().unwrap()) as usize);
+                    if let Some(ps) = read_u32_le(rec, o) {
+                        part_starts.push(ps as usize);
+                    }
                 }
                 part_starts.push(num_points);
                 for w in part_starts.windows(2) {
                     let mut coords = Vec::new();
                     for idx in w[0]..w[1].min(num_points) {
                         let o = pts_start + idx * 16;
-                        let x = f64::from_le_bytes(rec[o..o + 8].try_into().unwrap());
-                        let y = f64::from_le_bytes(rec[o + 8..o + 16].try_into().unwrap());
-                        coords.push((x, y, None));
+                        if let (Some(x), Some(y)) = (read_f64_le(rec, o), read_f64_le(rec, o + 8)) {
+                            coords.push((x, y, None));
+                        }
                     }
                     if !coords.is_empty() {
                         features.push(GisFeature {
@@ -1595,8 +1618,7 @@ impl ConversionEngine for FontConvertEngine {
         job: &ConversionJob,
         staging_path: &Path,
     ) -> Result<Vec<ConversionWarning>> {
-        let raw = fs::read(to_extended_length_path(&job.source_path))
-            .map_err(|e| AnyvertError::io(&job.source_path, e))?;
+        let raw = read_file_bounded(&job.source_path, DEFAULT_MAX_MEMORY_FILE_BYTES, "Font file")?;
         let out = match (job.source_format, job.target_format) {
             (FileFormat::Ttf | FileFormat::Otf, FileFormat::Woff) => {
                 sfnt_to_woff(&job.source_path, &raw)?
@@ -1647,11 +1669,20 @@ pub fn sfnt_to_woff(path: &Path, sfnt: &[u8]) -> Result<Vec<u8>> {
     let mut total_sfnt_size = (12 + num_tables * 16) as u32;
     for i in 0..num_tables {
         let e = 12 + i * 16;
-        let tag: [u8; 4] = sfnt[e..e + 4].try_into().unwrap();
-        let checksum = u32::from_be_bytes(sfnt[e + 4..e + 8].try_into().unwrap());
-        let offset = u32::from_be_bytes(sfnt[e + 8..e + 12].try_into().unwrap()) as usize;
-        let length = u32::from_be_bytes(sfnt[e + 12..e + 16].try_into().unwrap()) as usize;
-        if offset + length > sfnt.len() {
+        let Some(tag_slice) = sfnt.get(e..e + 4) else {
+            return Err(AnyvertError::ImageError {
+                path: path.to_path_buf(),
+                message: "truncated SFNT table directory".to_string(),
+            });
+        };
+        let tag: [u8; 4] = [tag_slice[0], tag_slice[1], tag_slice[2], tag_slice[3]];
+        let checksum = read_u32_be(sfnt, e + 4).unwrap_or(0);
+        let offset = read_u32_be(sfnt, e + 8).unwrap_or(0) as usize;
+        let length = read_u32_be(sfnt, e + 12).unwrap_or(0) as usize;
+        if offset
+            .checked_add(length)
+            .is_none_or(|end| end > sfnt.len())
+        {
             return Err(AnyvertError::ImageError {
                 path: path.to_path_buf(),
                 message: "SFNT table out of bounds".to_string(),
@@ -1730,12 +1761,25 @@ pub fn woff_to_sfnt(path: &Path, woff: &[u8]) -> Result<Vec<u8>> {
     let data_start = 12 + num_tables * 16;
     for i in 0..num_tables {
         let e = 44 + i * 20;
-        let tag = &woff[e..e + 4];
-        let offset = u32::from_be_bytes(woff[e + 4..e + 8].try_into().unwrap()) as usize;
-        let comp_len = u32::from_be_bytes(woff[e + 8..e + 12].try_into().unwrap()) as usize;
-        let orig_len = u32::from_be_bytes(woff[e + 12..e + 16].try_into().unwrap()) as usize;
-        let checksum = &woff[e + 16..e + 20];
-        if offset + comp_len > woff.len() {
+        let Some(tag) = woff.get(e..e + 4) else {
+            return Err(AnyvertError::ImageError {
+                path: path.to_path_buf(),
+                message: "truncated WOFF table directory".to_string(),
+            });
+        };
+        let offset = read_u32_be(woff, e + 4).unwrap_or(0) as usize;
+        let comp_len = read_u32_be(woff, e + 8).unwrap_or(0) as usize;
+        let orig_len = read_u32_be(woff, e + 12).unwrap_or(0) as usize;
+        let Some(checksum) = woff.get(e + 16..e + 20) else {
+            return Err(AnyvertError::ImageError {
+                path: path.to_path_buf(),
+                message: "truncated WOFF table directory".to_string(),
+            });
+        };
+        if offset
+            .checked_add(comp_len)
+            .is_none_or(|end| end > woff.len())
+        {
             return Err(AnyvertError::ImageError {
                 path: path.to_path_buf(),
                 message: "WOFF table out of bounds".to_string(),
@@ -1789,15 +1833,14 @@ pub fn woff_to_sfnt(path: &Path, woff: &[u8]) -> Result<Vec<u8>> {
 
 /// Unpacks individual font faces from a TrueType/OpenType Collection (`.ttc`/`.otc`).
 pub fn unpack_ttc_faces(ttc_path: &Path, output_dir: &Path) -> Result<Vec<PathBuf>> {
-    let data =
-        fs::read(to_extended_length_path(ttc_path)).map_err(|e| AnyvertError::io(ttc_path, e))?;
+    let data = read_file_bounded(ttc_path, DEFAULT_MAX_MEMORY_FILE_BYTES, "Font collection")?;
     if data.len() < 12 || &data[0..4] != b"ttcf" {
         return Err(AnyvertError::ImageError {
             path: ttc_path.to_path_buf(),
             message: "not a valid TTC/OTC collection".to_string(),
         });
     }
-    let count = u32::from_be_bytes(data[8..12].try_into().unwrap()) as usize;
+    let count = read_u32_be(&data, 8).unwrap_or(0) as usize;
     fs::create_dir_all(output_dir).map_err(|e| AnyvertError::io(output_dir, e))?;
     let stem = ttc_path
         .file_stem()
@@ -1806,10 +1849,9 @@ pub fn unpack_ttc_faces(ttc_path: &Path, output_dir: &Path) -> Result<Vec<PathBu
     let mut outputs = Vec::with_capacity(count);
     for i in 0..count {
         let off_pos = 12 + i * 4;
-        if off_pos + 4 > data.len() {
+        let Some(f_off) = read_u32_be(&data, off_pos).map(|v| v as usize) else {
             break;
-        }
-        let f_off = u32::from_be_bytes(data[off_pos..off_pos + 4].try_into().unwrap()) as usize;
+        };
         if f_off + 12 > data.len() {
             continue;
         }
@@ -1825,9 +1867,17 @@ pub fn unpack_ttc_faces(ttc_path: &Path, output_dir: &Path) -> Result<Vec<PathBu
             let e = f_off + 12 + t * 16;
             let tag = &data[e..e + 4];
             let checksum = &data[e + 4..e + 8];
-            let tbl_off = u32::from_be_bytes(data[e + 8..e + 12].try_into().unwrap()) as usize;
-            let tbl_len = u32::from_be_bytes(data[e + 12..e + 16].try_into().unwrap()) as usize;
-            if tbl_off + tbl_len > data.len() {
+            let (Some(tbl_off_u), Some(tbl_len_u)) =
+                (read_u32_be(&data, e + 8), read_u32_be(&data, e + 12))
+            else {
+                continue;
+            };
+            let tbl_off = tbl_off_u as usize;
+            let tbl_len = tbl_len_u as usize;
+            if tbl_off
+                .checked_add(tbl_len)
+                .is_none_or(|end| end > data.len())
+            {
                 continue;
             }
             let new_off = (data_start + body.len()) as u32;
@@ -1869,7 +1919,7 @@ pub struct FontInfo {
 
 /// Inspects TrueType, OpenType, and Font Collection metadata without modifying the font.
 pub fn inspect_font(path: &Path) -> Result<FontInfo> {
-    let data = fs::read(to_extended_length_path(path)).map_err(|e| AnyvertError::io(path, e))?;
+    let data = read_file_bounded(path, DEFAULT_MAX_MEMORY_FILE_BYTES, "Font file")?;
     let face_count = ttf_parser::fonts_in_collection(&data).unwrap_or(1);
     let face = ttf_parser::Face::parse(&data, 0).map_err(|e| AnyvertError::ImageError {
         path: path.to_path_buf(),
@@ -1912,6 +1962,28 @@ pub fn inspect_font(path: &Path) -> Result<FontInfo> {
         is_variable: face.is_variable(),
         tables,
     })
+}
+
+fn read_u32_le(slice: &[u8], off: usize) -> Option<u32> {
+    let b = slice.get(off..off.checked_add(4)?)?;
+    Some(u32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+}
+
+fn read_u32_be(slice: &[u8], off: usize) -> Option<u32> {
+    let b = slice.get(off..off.checked_add(4)?)?;
+    Some(u32::from_be_bytes([b[0], b[1], b[2], b[3]]))
+}
+
+fn read_f32_le(slice: &[u8], off: usize) -> Option<f32> {
+    let b = slice.get(off..off.checked_add(4)?)?;
+    Some(f32::from_le_bytes([b[0], b[1], b[2], b[3]]))
+}
+
+fn read_f64_le(slice: &[u8], off: usize) -> Option<f64> {
+    let b = slice.get(off..off.checked_add(8)?)?;
+    Some(f64::from_le_bytes([
+        b[0], b[1], b[2], b[3], b[4], b[5], b[6], b[7],
+    ]))
 }
 
 #[cfg(test)]

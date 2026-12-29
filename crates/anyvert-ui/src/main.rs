@@ -1,14 +1,21 @@
 mod components;
 mod icons;
 mod theme;
+mod ui_state;
 mod views;
 
 use anyvert_app::{
-    AnyvertService, AppearanceMode, HistoryRecord, LocalStore, OutputMode, RenameItem,
-    SessionQueueItem, ThemePreset, apply_rename_plan, combine_images_to_pdf, create_zip,
-    extract_container_media, find_duplicates, list_spreadsheet_sheets, merge_csv_files, merge_pdfs,
-    merge_text_files, now_timestamp_display, optimize_png_lossless, plan_sequential_rename,
-    split_pdf_pages, strip_image_metadata, strip_pdf_metadata, undo_rename_plan,
+    AnyvertService, AppearanceMode, ConversionPreset, HistoryRecord, LocalStore, OutputMode,
+    RenameItem, SessionQueueItem, ThemePreset, apply_rename_plan, combine_images_to_pdf,
+    create_contact_sheet, create_zip, extract_7z_safe, extract_audio_waveform,
+    extract_container_media, extract_pdf_images, extract_pdf_text, extract_rar_safe,
+    extract_tar_safe, extract_zip_safe, find_duplicates, inspect_audio, inspect_epub, inspect_font,
+    inspect_gis, inspect_image_metadata, inspect_mesh, inspect_pdf, inspect_video_container,
+    install_panic_hook, list_archive_entries, list_spreadsheet_sheets, log_error, log_info,
+    logs_dir, merge_csv_files, merge_pdfs, merge_text_files, now_timestamp_display,
+    optimize_png_lossless, plan_sequential_rename, rejoin_file_chunks, rotate_pdf_pages,
+    split_file_chunks, split_pdf_pages, split_tiff_pages, strip_image_metadata, strip_pdf_metadata,
+    undo_rename_plan, unpack_ttc_faces, verify_archive_integrity,
 };
 use anyvert_core::{
     CollisionPolicy, ConversionOptions, FileEntry, FileFormat, FormatCategory, JobStatus,
@@ -16,13 +23,14 @@ use anyvert_core::{
 };
 use anyvert_win::{
     InstallKind, detect_install_kind, download_cli_from_github, find_installed_cli,
-    install_context_menu_elevated, is_dir_in_user_path, launch_uninstall,
+    install_context_menu_elevated, is_dir_in_user_path, launch_uninstall, open_folder_in_explorer,
     remove_context_menu_entries, remove_installed_cli, set_dir_in_user_path, start_ipc_server,
     try_acquire_single_instance, try_forward_to_running_instance,
 };
 use components::{
-    ActiveSlider, Toast, ToastKind, danger_btn, glass_ambient_backdrop, icon_btn, nav_item,
-    primary_btn, progress_rail, section_label, toast_banner,
+    ActiveSlider, Toast, ToastKind, danger_btn, dropdown_option, floating_menu,
+    glass_ambient_backdrop, icon_btn, nav_item, primary_btn, progress_rail, secondary_btn,
+    section_label, toast_banner,
 };
 use gpui::{
     App, Bounds, Context, ExternalPaths, FontWeight, MouseButton, MouseMoveEvent, MouseUpEvent,
@@ -30,7 +38,7 @@ use gpui::{
     WindowOptions, div, linear_color_stop, linear_gradient, prelude::*, px, size,
 };
 use std::cell::Cell;
-use std::collections::HashMap;
+use std::collections::{HashMap, HashSet};
 use std::path::{Path, PathBuf};
 use std::rc::Rc;
 use std::sync::Arc;
@@ -38,6 +46,10 @@ use std::sync::atomic::{AtomicBool, Ordering};
 use std::sync::mpsc;
 use std::time::Duration;
 use theme::{colors, metrics, shadows};
+use ui_state::{
+    DeepInspectData, PaletteCommand, TOOLBOX_TOOLS, ToolboxCategory, filter_palette_commands,
+    supports_deep_inspection,
+};
 
 pub const RESIZE_PRESETS: &[(Option<u32>, &str, &str)] = &[
     (None, "Original size", "No scaling"),
@@ -50,7 +62,9 @@ pub const RESIZE_PRESETS: &[(Option<u32>, &str, &str)] = &[
 
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActivePage {
+    Home,
     Workspace,
+    Toolbox,
     History,
     Settings,
     About,
@@ -64,6 +78,20 @@ pub struct AnyvertApp {
     pub active_entry_id: Option<u64>,
     pub per_file_options: HashMap<u64, ConversionOptions>,
     pub sheet_cache: HashMap<u64, Vec<String>>,
+    pub deep_inspect_cache: HashMap<u64, DeepInspectData>,
+    pub deep_inspect_pending: HashSet<u64>,
+    pub toolbox_category: ToolboxCategory,
+    pub toolbox_query: String,
+    pub toolbox_search_focused: bool,
+    pub toolbox_selected_tool: &'static str,
+    pub toolbox_running: bool,
+    pub toolbox_target_path: Option<PathBuf>,
+    pub toolbox_result: Option<DeepInspectData>,
+    pub palette_open: bool,
+    pub palette_query: String,
+    pub palette_selected_idx: usize,
+    pub preset_name_draft: String,
+    pub preset_input_focused: bool,
     pub output_dir: Option<PathBuf>,
     pub output_mode: OutputMode,
     pub theme_preset: ThemePreset,
@@ -127,7 +155,7 @@ impl AnyvertApp {
         let show_first_run_prompt = !store.settings.first_run_context_menu_prompted;
 
         let mut app = Self {
-            page: ActivePage::Workspace,
+            page: ActivePage::Home,
             service: AnyvertService::new(),
             output_dir: store.settings.output_dir.clone(),
             output_mode: store.settings.output_mode,
@@ -145,6 +173,20 @@ impl AnyvertApp {
             active_entry_id: None,
             per_file_options: HashMap::new(),
             sheet_cache: HashMap::new(),
+            deep_inspect_cache: HashMap::new(),
+            deep_inspect_pending: HashSet::new(),
+            toolbox_category: ToolboxCategory::All,
+            toolbox_query: String::new(),
+            toolbox_search_focused: false,
+            toolbox_selected_tool: "img-inspect",
+            toolbox_running: false,
+            toolbox_target_path: None,
+            toolbox_result: None,
+            palette_open: false,
+            palette_query: String::new(),
+            palette_selected_idx: 0,
+            preset_name_draft: String::new(),
+            preset_input_focused: false,
             quality,
             resize_idx,
             workers,
@@ -171,6 +213,7 @@ impl AnyvertApp {
 
         let args: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
         if !args.is_empty() {
+            app.page = ActivePage::Workspace;
             app.import_paths(&args);
         } else {
             let saved = app.store.load_session();
@@ -191,6 +234,7 @@ impl AnyvertApp {
                 }
             }
             if !app.entries.is_empty() {
+                app.page = ActivePage::Workspace;
                 app.status_message =
                     format!("Restored {} file(s) from last session", app.entries.len()).into();
             }
@@ -216,6 +260,438 @@ impl AnyvertApp {
         self.open_collision_menu = false;
         self.open_output_mode_menu = false;
         self.open_theme_menu = false;
+        self.toolbox_search_focused = false;
+        self.preset_input_focused = false;
+    }
+
+    pub fn ensure_active_deep_inspect(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.active_entry_id else {
+            return;
+        };
+        if self.deep_inspect_cache.contains_key(&id) || self.deep_inspect_pending.contains(&id) {
+            return;
+        }
+        let Some(entry) = self.entries.iter().find(|e| e.id == id) else {
+            return;
+        };
+        if !supports_deep_inspection(entry.detected_format) {
+            return;
+        }
+        let path = entry.path.clone();
+        let fmt = entry.detected_format;
+        self.deep_inspect_pending.insert(id);
+
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let res = run_deep_inspect_for_format(&path, fmt);
+            let _ = tx.send(res);
+        });
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(60))
+                    .await;
+                if let Ok(data) = rx.try_recv() {
+                    let _ = this.update(cx, |app, cx| {
+                        app.deep_inspect_pending.remove(&id);
+                        app.deep_inspect_cache.insert(id, data);
+                        cx.notify();
+                    });
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    pub fn save_active_as_preset(&mut self, cx: &mut Context<Self>) {
+        let Some(id) = self.active_entry_id else {
+            self.push_toast(
+                ToastKind::Warning,
+                "Focus a file first to save a preset.",
+                cx,
+            );
+            return;
+        };
+        let Some(entry) = self.entries.iter().find(|e| e.id == id) else {
+            return;
+        };
+        let raw_name = self.preset_name_draft.trim();
+        let name = if raw_name.is_empty() {
+            match entry.target_format {
+                Some(t) => format!(
+                    "{} → {}",
+                    entry.detected_format.display_name(),
+                    t.display_name()
+                ),
+                None => format!("{} Preset", entry.detected_format.display_name()),
+            }
+        } else {
+            raw_name.to_string()
+        };
+        let preset = ConversionPreset {
+            name: name.clone(),
+            target_format: entry.target_format,
+            options: self.effective_options(id),
+        };
+        self.store.settings.presets.retain(|p| p.name != name);
+        self.store.settings.presets.insert(0, preset);
+        self.preset_name_draft.clear();
+        self.preset_input_focused = false;
+        self.save_settings();
+        self.push_toast(ToastKind::Success, format!("Saved preset \"{name}\"."), cx);
+    }
+
+    pub fn apply_preset_to_active(&mut self, idx: usize, cx: &mut Context<Self>) {
+        let Some(preset) = self.store.settings.presets.get(idx).cloned() else {
+            return;
+        };
+        let Some(id) = self.active_entry_id else {
+            self.apply_preset_to_checked(idx, cx);
+            return;
+        };
+        if let Some(target) = preset.target_format
+            && let Some(entry) = self.entries.iter_mut().find(|e| e.id == id)
+        {
+            let compatible = self.service.compatible_outputs(entry.detected_format);
+            if compatible.contains(&target) {
+                entry.target_format = Some(target);
+            }
+        }
+        self.per_file_options.insert(id, preset.options);
+        self.save_session();
+        self.push_toast(
+            ToastKind::Info,
+            format!("Applied preset \"{}\" to focused file.", preset.name),
+            cx,
+        );
+    }
+
+    pub fn apply_preset_to_checked(&mut self, idx: usize, cx: &mut Context<Self>) {
+        let Some(preset) = self.store.settings.presets.get(idx).cloned() else {
+            return;
+        };
+        let mut applied = 0usize;
+        let ids: Vec<u64> = self
+            .entries
+            .iter()
+            .filter(|e| e.selected)
+            .map(|e| e.id)
+            .collect();
+        for id in ids {
+            if let Some(target) = preset.target_format
+                && let Some(entry) = self.entries.iter_mut().find(|e| e.id == id)
+            {
+                let compatible = self.service.compatible_outputs(entry.detected_format);
+                if compatible.contains(&target) {
+                    entry.target_format = Some(target);
+                }
+            }
+            self.per_file_options.insert(id, preset.options.clone());
+            applied += 1;
+        }
+        self.save_session();
+        self.push_toast(
+            ToastKind::Success,
+            format!("Applied preset \"{}\" to {applied} file(s).", preset.name),
+            cx,
+        );
+    }
+
+    pub fn delete_preset(&mut self, idx: usize, cx: &mut Context<Self>) {
+        if idx < self.store.settings.presets.len() {
+            let removed = self.store.settings.presets.remove(idx);
+            self.save_settings();
+            self.push_toast(
+                ToastKind::Info,
+                format!("Deleted preset \"{}\".", removed.name),
+                cx,
+            );
+        }
+    }
+
+    pub fn open_toolbox_tool(&mut self, tool_id: &'static str, cx: &mut Context<Self>) {
+        self.close_all_menus();
+        self.toolbox_selected_tool = tool_id;
+        if let Some(spec) = TOOLBOX_TOOLS.iter().find(|t| t.id == tool_id) {
+            self.toolbox_category = spec.category;
+        }
+        self.page = ActivePage::Toolbox;
+        cx.notify();
+    }
+
+    pub fn inspect_focused_in_toolbox(&mut self, tool_id: &'static str, cx: &mut Context<Self>) {
+        let Some(id) = self.active_entry_id else {
+            self.open_toolbox_tool(tool_id, cx);
+            return;
+        };
+        let Some(path) = self
+            .entries
+            .iter()
+            .find(|e| e.id == id)
+            .map(|e| e.path.clone())
+        else {
+            return;
+        };
+        self.open_toolbox_tool(tool_id, cx);
+        self.run_toolbox_tool_on_paths(tool_id, vec![path], cx);
+    }
+
+    pub fn prompt_and_run_toolbox_tool(&mut self, tool_id: &'static str, cx: &mut Context<Self>) {
+        let is_multi = TOOLBOX_TOOLS
+            .iter()
+            .find(|t| t.id == tool_id)
+            .is_some_and(|t| t.is_multi_file);
+        let rx = cx.prompt_for_paths(PathPromptOptions {
+            files: true,
+            directories: false,
+            multiple: is_multi,
+            prompt: Some("Select input file(s) for Toolbox utility".into()),
+        });
+        cx.spawn(async move |this, cx| {
+            if let Ok(Ok(Some(paths))) = rx.await
+                && !paths.is_empty()
+            {
+                let _ = this.update(cx, |app, cx| {
+                    app.run_toolbox_tool_on_paths(tool_id, paths, cx);
+                });
+            }
+        })
+        .detach();
+    }
+
+    pub fn run_toolbox_tool_on_paths(
+        &mut self,
+        tool_id: &'static str,
+        paths: Vec<PathBuf>,
+        cx: &mut Context<Self>,
+    ) {
+        if paths.is_empty() || self.toolbox_running {
+            return;
+        }
+        self.toolbox_running = true;
+        self.toolbox_target_path = paths.first().cloned();
+        self.toolbox_result = None;
+        cx.notify();
+
+        let out_root = self.output_dir.clone();
+        let collision = self.collision;
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let res = execute_toolbox_tool(tool_id, &paths, out_root.as_deref(), collision);
+            let _ = tx.send(res);
+        });
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(80))
+                    .await;
+                if let Ok((data, toast_msg)) = rx.try_recv() {
+                    let _ = this.update(cx, |app, cx| {
+                        app.toolbox_running = false;
+                        let is_err = matches!(&data, DeepInspectData::Error(_));
+                        app.toolbox_result = Some(data);
+                        if let Some(msg) = toast_msg {
+                            app.push_toast(
+                                if is_err {
+                                    ToastKind::Error
+                                } else {
+                                    ToastKind::Success
+                                },
+                                msg,
+                                cx,
+                            );
+                        }
+                        cx.notify();
+                    });
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    pub fn open_command_palette(&mut self, cx: &mut Context<Self>) {
+        self.close_all_menus();
+        self.palette_open = true;
+        self.palette_query.clear();
+        self.palette_selected_idx = 0;
+        cx.notify();
+    }
+
+    pub fn palette_commands(&self) -> Vec<PaletteCommand> {
+        let mut cmds = vec![
+            PaletteCommand {
+                id: "nav:home".into(),
+                title: "Go to Home".into(),
+                group: "Navigate".into(),
+                shortcut: Some("Ctrl+1"),
+            },
+            PaletteCommand {
+                id: "nav:queue".into(),
+                title: "Go to Queue & Inspector".into(),
+                group: "Navigate".into(),
+                shortcut: Some("Ctrl+2"),
+            },
+            PaletteCommand {
+                id: "nav:toolbox".into(),
+                title: "Go to Toolbox".into(),
+                group: "Navigate".into(),
+                shortcut: Some("Ctrl+3"),
+            },
+            PaletteCommand {
+                id: "nav:history".into(),
+                title: "Go to History".into(),
+                group: "Navigate".into(),
+                shortcut: Some("Ctrl+4"),
+            },
+            PaletteCommand {
+                id: "nav:settings".into(),
+                title: "Go to Settings".into(),
+                group: "Navigate".into(),
+                shortcut: Some("Ctrl+5"),
+            },
+            PaletteCommand {
+                id: "nav:about".into(),
+                title: "Go to About".into(),
+                group: "Navigate".into(),
+                shortcut: Some("Ctrl+6"),
+            },
+            PaletteCommand {
+                id: "act:add-files".into(),
+                title: "Add Files to Queue".into(),
+                group: "Queue".into(),
+                shortcut: Some("Ctrl+O"),
+            },
+            PaletteCommand {
+                id: "act:add-folder".into(),
+                title: "Import Folder to Queue".into(),
+                group: "Queue".into(),
+                shortcut: Some("Ctrl+Shift+O"),
+            },
+            PaletteCommand {
+                id: "act:convert".into(),
+                title: "Start Batch Conversion".into(),
+                group: "Queue".into(),
+                shortcut: Some("Ctrl+Enter"),
+            },
+            PaletteCommand {
+                id: "act:dedup".into(),
+                title: "Find SHA-256 Duplicates".into(),
+                group: "Queue".into(),
+                shortcut: None,
+            },
+            PaletteCommand {
+                id: "act:rename".into(),
+                title: "Sequential Rename Checked Files".into(),
+                group: "Queue".into(),
+                shortcut: None,
+            },
+            PaletteCommand {
+                id: "act:save-preset".into(),
+                title: "Save Focused File Settings as Preset".into(),
+                group: "Preset".into(),
+                shortcut: None,
+            },
+            PaletteCommand {
+                id: "act:open-logs".into(),
+                title: "Open Local Diagnostic Logs Folder".into(),
+                group: "Diagnostics".into(),
+                shortcut: None,
+            },
+            PaletteCommand {
+                id: "pol:light".into(),
+                title: "Appearance: Light Mode".into(),
+                group: "Theme".into(),
+                shortcut: None,
+            },
+            PaletteCommand {
+                id: "pol:dark".into(),
+                title: "Appearance: Dark Mode".into(),
+                group: "Theme".into(),
+                shortcut: None,
+            },
+            PaletteCommand {
+                id: "pol:system".into(),
+                title: "Appearance: Follow Windows".into(),
+                group: "Theme".into(),
+                shortcut: None,
+            },
+        ];
+        for preset in ThemePreset::ALL {
+            cmds.push(PaletteCommand {
+                id: format!("theme:{preset:?}"),
+                title: format!("Switch Theme: {}", preset.label()),
+                group: "Theme".into(),
+                shortcut: None,
+            });
+        }
+        for tool in TOOLBOX_TOOLS {
+            cmds.push(PaletteCommand {
+                id: format!("tool:{}", tool.id),
+                title: tool.title.to_string(),
+                group: format!("Toolbox · {}", tool.category.label()),
+                shortcut: None,
+            });
+        }
+        cmds
+    }
+
+    pub fn execute_palette_command(
+        &mut self,
+        cmd_id: &str,
+        window: &mut Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.palette_open = false;
+        match cmd_id {
+            "nav:home" => self.page = ActivePage::Home,
+            "nav:queue" => self.page = ActivePage::Workspace,
+            "nav:toolbox" => self.page = ActivePage::Toolbox,
+            "nav:history" => {
+                self.confirm_clear_history = false;
+                self.page = ActivePage::History;
+            }
+            "nav:settings" => {
+                self.confirm_uninstall = false;
+                self.page = ActivePage::Settings;
+            }
+            "nav:about" => self.page = ActivePage::About,
+            "act:add-files" => self.prompt_add_files(cx),
+            "act:add-folder" => self.prompt_add_folder(cx),
+            "act:convert" => {
+                self.page = ActivePage::Workspace;
+                self.start_conversion(cx);
+            }
+            "act:dedup" => {
+                self.page = ActivePage::Workspace;
+                self.run_find_duplicates(cx);
+            }
+            "act:rename" => {
+                self.page = ActivePage::Workspace;
+                self.run_sequential_rename(cx);
+            }
+            "act:save-preset" => self.save_active_as_preset(cx),
+            "act:open-logs" => self.open_logs_folder(cx),
+            "pol:light" => self.set_appearance_mode(AppearanceMode::Light, window, cx),
+            "pol:dark" => self.set_appearance_mode(AppearanceMode::Dark, window, cx),
+            "pol:system" => self.set_appearance_mode(AppearanceMode::System, window, cx),
+            other => {
+                if let Some(rest) = other.strip_prefix("theme:") {
+                    for preset in ThemePreset::ALL {
+                        if format!("{preset:?}") == rest {
+                            self.set_theme(*preset, window, cx);
+                            break;
+                        }
+                    }
+                } else if let Some(tid) = other.strip_prefix("tool:")
+                    && let Some(tool) = TOOLBOX_TOOLS.iter().find(|t| t.id == tid)
+                {
+                    self.open_toolbox_tool(tool.id, cx);
+                }
+            }
+        }
+        cx.notify();
     }
 
     pub fn sync_theme_with_window(&self, window: &Window) {
@@ -435,6 +911,25 @@ impl AnyvertApp {
             }
         })
         .detach();
+    }
+
+    pub fn open_logs_folder(&mut self, cx: &mut Context<Self>) {
+        let dir = logs_dir();
+        log_info(
+            "diagnostics",
+            &format!("Opening logs folder: {}", dir.display()),
+        );
+        if let Err(err) = open_folder_in_explorer(&dir) {
+            log_error("diagnostics", &format!("Failed to open logs folder: {err}"));
+            self.push_toast(
+                ToastKind::Error,
+                format!("Could not open logs folder: {err}"),
+                cx,
+            );
+        } else {
+            self.push_toast(ToastKind::Info, format!("Opened {}", dir.display()), cx);
+        }
+        cx.notify();
     }
 
     pub fn trigger_uninstall(&mut self, cx: &mut Context<Self>) {
@@ -980,6 +1475,8 @@ impl AnyvertApp {
 
         match action_id {
             "images-convert-webp" => self.apply_global_format(FileFormat::WebP, cx),
+            "audio-to-flac" => self.apply_global_format(FileFormat::Flac, cx),
+            "video-extract-wav" => self.apply_global_format(FileFormat::Wav, cx),
             "images-to-pdf" => {
                 let sources: Vec<PathBuf> = self
                     .entries
@@ -1508,6 +2005,7 @@ impl AnyvertApp {
 
 impl Render for AnyvertApp {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
+        self.ensure_active_deep_inspect(cx);
         let queue_count = self.entries.len();
         let selected_count = self.entries.iter().filter(|e| e.selected).count();
         let hist_count = self.store.history.len();
@@ -1528,9 +2026,11 @@ impl Render for AnyvertApp {
         };
 
         let content = match self.page {
+            ActivePage::Home => views::home::render_home_view(self, cx).into_any_element(),
             ActivePage::Workspace => {
                 views::workspace::render_workspace_view(self, cx).into_any_element()
             }
+            ActivePage::Toolbox => views::toolbox::render_toolbox_view(self, cx).into_any_element(),
             ActivePage::History => views::history::render_history_view(self, cx).into_any_element(),
             ActivePage::Settings => {
                 views::settings::render_settings_view(self, cx).into_any_element()
@@ -1672,14 +2172,144 @@ impl Render for AnyvertApp {
                 }
                 cx.notify();
             }))
-            .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, _, cx| {
+            .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
                 let key = event.keystroke.key.as_str();
                 let ctrl = event.keystroke.modifiers.control;
                 let shift = event.keystroke.modifiers.shift;
+                let alt = event.keystroke.modifiers.alt;
+
+                if ctrl && key.eq_ignore_ascii_case("k") {
+                    if this.palette_open {
+                        this.palette_open = false;
+                    } else {
+                        this.open_command_palette(cx);
+                    }
+                    cx.notify();
+                    return;
+                }
+
+                // Command Palette modal keyboard handling
+                if this.palette_open {
+                    let all_cmds = this.palette_commands();
+                    let filtered = filter_palette_commands(&all_cmds, &this.palette_query);
+                    match key {
+                        "escape" => {
+                            this.palette_open = false;
+                            cx.notify();
+                        }
+                        "down" => {
+                            if !filtered.is_empty() {
+                                this.palette_selected_idx =
+                                    (this.palette_selected_idx + 1).min(filtered.len() - 1);
+                            }
+                            cx.notify();
+                        }
+                        "up" => {
+                            this.palette_selected_idx = this.palette_selected_idx.saturating_sub(1);
+                            cx.notify();
+                        }
+                        "enter" => {
+                            if let Some(cmd) = filtered.get(
+                                this.palette_selected_idx
+                                    .min(filtered.len().saturating_sub(1)),
+                            ) {
+                                let cid = cmd.id.clone();
+                                this.execute_palette_command(&cid, window, cx);
+                            }
+                        }
+                        "backspace" => {
+                            this.palette_query.pop();
+                            this.palette_selected_idx = 0;
+                            cx.notify();
+                        }
+                        _ if !ctrl && !alt => {
+                            if let Some(ch) = event.keystroke.key_char.as_deref()
+                                && !ch.chars().any(char::is_control)
+                            {
+                                this.palette_query.push_str(ch);
+                                this.palette_selected_idx = 0;
+                                cx.notify();
+                            }
+                        }
+                        _ => {}
+                    }
+                    return;
+                }
+
+                // Focused inline text input handling (Toolbox search / Preset name)
+                if (this.toolbox_search_focused && this.page == ActivePage::Toolbox)
+                    || (this.preset_input_focused && this.page == ActivePage::Workspace)
+                {
+                    match key {
+                        "escape" => {
+                            this.toolbox_search_focused = false;
+                            this.preset_input_focused = false;
+                            cx.notify();
+                            return;
+                        }
+                        "enter" => {
+                            if this.preset_input_focused {
+                                this.save_active_as_preset(cx);
+                            }
+                            this.toolbox_search_focused = false;
+                            this.preset_input_focused = false;
+                            cx.notify();
+                            return;
+                        }
+                        "backspace" => {
+                            if this.toolbox_search_focused {
+                                this.toolbox_query.pop();
+                            } else {
+                                this.preset_name_draft.pop();
+                            }
+                            cx.notify();
+                            return;
+                        }
+                        _ if !ctrl && !alt => {
+                            if let Some(ch) = event.keystroke.key_char.as_deref()
+                                && !ch.chars().any(char::is_control)
+                            {
+                                if this.toolbox_search_focused {
+                                    this.toolbox_query.push_str(ch);
+                                } else {
+                                    this.preset_name_draft.push_str(ch);
+                                }
+                                cx.notify();
+                                return;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+
                 if ctrl && shift && key.eq_ignore_ascii_case("o") {
                     this.prompt_add_folder(cx);
                 } else if ctrl && key.eq_ignore_ascii_case("o") {
                     this.prompt_add_files(cx);
+                } else if ctrl && key == "1" {
+                    this.close_all_menus();
+                    this.page = ActivePage::Home;
+                    cx.notify();
+                } else if ctrl && key == "2" {
+                    this.close_all_menus();
+                    this.page = ActivePage::Workspace;
+                    cx.notify();
+                } else if ctrl && key == "3" {
+                    this.close_all_menus();
+                    this.page = ActivePage::Toolbox;
+                    cx.notify();
+                } else if ctrl && key == "4" {
+                    this.close_all_menus();
+                    this.page = ActivePage::History;
+                    cx.notify();
+                } else if ctrl && key == "5" {
+                    this.close_all_menus();
+                    this.page = ActivePage::Settings;
+                    cx.notify();
+                } else if ctrl && key == "6" {
+                    this.close_all_menus();
+                    this.page = ActivePage::About;
+                    cx.notify();
                 } else if ctrl
                     && key.eq_ignore_ascii_case("a")
                     && this.page == ActivePage::Workspace
@@ -1692,6 +2322,43 @@ impl Render for AnyvertApp {
                     cx.notify();
                 } else if ctrl && key == "enter" && this.page == ActivePage::Workspace {
                     this.start_conversion(cx);
+                } else if key == "down" && this.page == ActivePage::Workspace && !this.entries.is_empty() {
+                    let next_idx = this
+                        .active_entry_id
+                        .and_then(|id| this.entries.iter().position(|e| e.id == id))
+                        .map(|i| (i + 1).min(this.entries.len() - 1))
+                        .unwrap_or(0);
+                    let next_id = this.entries[next_idx].id;
+                    this.focus_entry(next_id);
+                    cx.notify();
+                } else if key == "up" && this.page == ActivePage::Workspace && !this.entries.is_empty() {
+                    let prev_idx = this
+                        .active_entry_id
+                        .and_then(|id| this.entries.iter().position(|e| e.id == id))
+                        .map(|i| i.saturating_sub(1))
+                        .unwrap_or(0);
+                    let prev_id = this.entries[prev_idx].id;
+                    this.focus_entry(prev_id);
+                    cx.notify();
+                } else if key == "tab" && !ctrl && !alt {
+                    let pages = [
+                        ActivePage::Home,
+                        ActivePage::Workspace,
+                        ActivePage::Toolbox,
+                        ActivePage::History,
+                        ActivePage::Settings,
+                        ActivePage::About,
+                    ];
+                    if let Some(pos) = pages.iter().position(|p| *p == this.page) {
+                        let next = if shift {
+                            (pos + pages.len() - 1) % pages.len()
+                        } else {
+                            (pos + 1) % pages.len()
+                        };
+                        this.close_all_menus();
+                        this.page = pages[next];
+                        cx.notify();
+                    }
                 } else if key == "escape" {
                     if this.open_format_menu_for.is_some()
                         || this.open_global_menu
@@ -1772,6 +2439,22 @@ impl Render for AnyvertApp {
                                     .child(div().px_2p5().pb_1().child(section_label("Workspace")))
                                     .child(
                                         nav_item(
+                                            "nav-home",
+                                            "Home",
+                                            icons::HOME,
+                                            self.page == ActivePage::Home,
+                                            None,
+                                        )
+                                        .on_click(
+                                            cx.listener(|this, _, _, cx| {
+                                                this.close_all_menus();
+                                                this.page = ActivePage::Home;
+                                                cx.notify();
+                                            }),
+                                        ),
+                                    )
+                                    .child(
+                                        nav_item(
                                             "nav-ws",
                                             "Queue",
                                             icons::FILES,
@@ -1782,6 +2465,22 @@ impl Render for AnyvertApp {
                                             cx.listener(|this, _, _, cx| {
                                                 this.close_all_menus();
                                                 this.page = ActivePage::Workspace;
+                                                cx.notify();
+                                            }),
+                                        ),
+                                    )
+                                    .child(
+                                        nav_item(
+                                            "nav-toolbox",
+                                            "Toolbox",
+                                            icons::WRENCH,
+                                            self.page == ActivePage::Toolbox,
+                                            Some(TOOLBOX_TOOLS.len().to_string()),
+                                        )
+                                        .on_click(
+                                            cx.listener(|this, _, _, cx| {
+                                                this.close_all_menus();
+                                                this.page = ActivePage::Toolbox;
                                                 cx.notify();
                                             }),
                                         ),
@@ -1845,90 +2544,199 @@ impl Render for AnyvertApp {
                                     ),
                             ),
                     )
-                    // Compact theme & polarity indicator at sidebar bottom
-                    .child({
-                        let mut pill = div()
-                            .id("sidebar-theme-pill")
-                            .px_2p5()
-                            .py_2()
+                    // Bottom sidebar controls: Quick Command trigger + anchored Theme & Polarity selector
+                    .child(
+                        div()
                             .flex()
-                            .flex_row()
-                            .items_center()
-                            .justify_between()
+                            .flex_col()
                             .gap_2()
-                            .rounded(metrics::radius_md())
-                            .border_1()
-                            .cursor_pointer();
-                        if is_glass {
-                            let g = theme::glass();
-                            pill = pill
-                                .bg(linear_gradient(
-                                    180.0,
-                                    linear_color_stop(g.interactive_top, 0.0),
-                                    linear_color_stop(g.interactive_bottom, 1.0),
-                                ))
-                                .border_color(g.interactive_border)
-                                .shadow(g.interactive_shadows())
-                                .hover(move |s| {
-                                    s.bg(linear_gradient(
-                                        180.0,
-                                        linear_color_stop(g.interactive_hover_top, 0.0),
-                                        linear_color_stop(g.interactive_hover_bottom, 1.0),
-                                    ))
-                                });
-                        } else {
-                            pill = pill
-                                .bg(colors::bg_surface())
-                                .border_color(colors::border_subtle())
-                                .hover(|s| s.bg(colors::bg_surface_hover()));
-                        }
-                        pill
-                    }
-                            .on_click(cx.listener(|this, _, window, cx| {
-                                let next = match this.appearance_mode {
-                                    AppearanceMode::System => AppearanceMode::Light,
-                                    AppearanceMode::Light => AppearanceMode::Dark,
-                                    AppearanceMode::Dark => AppearanceMode::System,
-                                };
-                                this.set_appearance_mode(next, window, cx);
-                            }))
                             .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .overflow_hidden()
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .text_color(colors::text_primary())
-                                            .truncate()
-                                            .child(self.theme_preset.label()),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_size(px(10.5))
-                                            .text_color(colors::text_muted())
-                                            .child(format!(
-                                                "{} · click to cycle",
-                                                self.appearance_mode.label()
-                                            )),
-                                    ),
+                                secondary_btn(
+                                    "sidebar-palette-btn",
+                                    "Commands · Ctrl+K",
+                                    Some(icons::SEARCH),
+                                )
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.open_command_palette(cx);
+                                })),
                             )
                             .child(
                                 div()
-                                    .px_1p5()
-                                    .py(px(1.5))
-                                    .rounded(metrics::radius_pill())
-                                    .bg(colors::bg_control())
-                                    .text_size(px(10.0))
-                                    .font_weight(FontWeight::SEMIBOLD)
-                                    .text_color(colors::text_secondary())
-                                    .child(if theme::active_is_dark() {
-                                        "DARK"
-                                    } else {
-                                        "LIGHT"
-                                    }),
+                                    .relative()
+                                    .flex()
+                                    .flex_col()
+                                    .child({
+                                        let mut pill = div()
+                                            .id("sidebar-theme-pill")
+                                            .px_2p5()
+                                            .py_2()
+                                            .flex()
+                                            .flex_row()
+                                            .items_center()
+                                            .justify_between()
+                                            .gap_2()
+                                            .rounded(metrics::radius_md())
+                                            .border_1()
+                                            .cursor_pointer();
+                                        if is_glass {
+                                            let g = theme::glass();
+                                            pill = pill
+                                                .bg(linear_gradient(
+                                                    180.0,
+                                                    linear_color_stop(g.interactive_top, 0.0),
+                                                    linear_color_stop(g.interactive_bottom, 1.0),
+                                                ))
+                                                .border_color(if self.open_theme_menu {
+                                                    colors::focus_ring()
+                                                } else {
+                                                    g.interactive_border
+                                                })
+                                                .shadow(g.interactive_shadows())
+                                                .hover(move |s| {
+                                                    s.bg(linear_gradient(
+                                                        180.0,
+                                                        linear_color_stop(
+                                                            g.interactive_hover_top,
+                                                            0.0,
+                                                        ),
+                                                        linear_color_stop(
+                                                            g.interactive_hover_bottom,
+                                                            1.0,
+                                                        ),
+                                                    ))
+                                                });
+                                        } else {
+                                            pill = pill
+                                                .bg(colors::bg_surface())
+                                                .border_color(if self.open_theme_menu {
+                                                    colors::focus_ring()
+                                                } else {
+                                                    colors::border_subtle()
+                                                })
+                                                .hover(|s| s.bg(colors::bg_surface_hover()));
+                                        }
+                                        pill
+                                    }
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        let next = !this.open_theme_menu;
+                                        this.close_all_menus();
+                                        this.open_theme_menu = next;
+                                        cx.notify();
+                                    }))
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .flex_col()
+                                            .overflow_hidden()
+                                            .child(
+                                                div()
+                                                    .text_xs()
+                                                    .font_weight(FontWeight::MEDIUM)
+                                                    .text_color(colors::text_primary())
+                                                    .truncate()
+                                                    .child(self.theme_preset.label()),
+                                            )
+                                            .child(
+                                                div()
+                                                    .text_size(px(10.5))
+                                                    .text_color(colors::text_muted())
+                                                    .child(format!(
+                                                        "{} · switch theme",
+                                                        self.appearance_mode.label()
+                                                    )),
+                                            ),
+                                    )
+                                    .child(
+                                        div()
+                                            .px_1p5()
+                                            .py(px(1.5))
+                                            .rounded(metrics::radius_pill())
+                                            .bg(colors::bg_control())
+                                            .text_size(px(10.0))
+                                            .font_weight(FontWeight::SEMIBOLD)
+                                            .text_color(colors::text_secondary())
+                                            .child(if theme::active_is_dark() {
+                                                "DARK"
+                                            } else {
+                                                "LIGHT"
+                                            }),
+                                    ))
+                                    .children(self.open_theme_menu.then(|| {
+                                        floating_menu(
+                                            px(216.0),
+                                            div()
+                                                .id("sidebar-theme-menu")
+                                                .flex()
+                                                .flex_col()
+                                                .gap(px(2.0))
+                                                .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                                                    this.open_theme_menu = false;
+                                                    cx.notify();
+                                                }))
+                                                .child(
+                                                    div()
+                                                        .px_2()
+                                                        .py_1()
+                                                        .text_xs()
+                                                        .font_weight(FontWeight::MEDIUM)
+                                                        .text_color(colors::text_muted())
+                                                        .child("Design Language"),
+                                                )
+                                                .children(ThemePreset::ALL.iter().copied().map(
+                                                    |preset| {
+                                                        dropdown_option(
+                                                            SharedString::from(format!(
+                                                                "sb-thm-{preset:?}"
+                                                            )),
+                                                            preset.label(),
+                                                            None,
+                                                            self.theme_preset == preset,
+                                                        )
+                                                        .on_click(cx.listener(
+                                                            move |this, _, window, cx| {
+                                                                this.set_theme(preset, window, cx);
+                                                            },
+                                                        ))
+                                                    },
+                                                ))
+                                                .child(
+                                                    div()
+                                                        .my_1()
+                                                        .border_t_1()
+                                                        .border_color(colors::border_subtle()),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .px_2()
+                                                        .py_1()
+                                                        .text_xs()
+                                                        .font_weight(FontWeight::MEDIUM)
+                                                        .text_color(colors::text_muted())
+                                                        .child("Color Mode"),
+                                                )
+                                                .children(
+                                                    AppearanceMode::ALL.iter().copied().map(
+                                                        |mode| {
+                                                            dropdown_option(
+                                                                SharedString::from(format!(
+                                                                    "sb-pol-{mode:?}"
+                                                                )),
+                                                                mode.label(),
+                                                                None,
+                                                                self.appearance_mode == mode,
+                                                            )
+                                                            .on_click(cx.listener(
+                                                                move |this, _, window, cx| {
+                                                                    this.set_appearance_mode(
+                                                                        mode, window, cx,
+                                                                    );
+                                                                },
+                                                            ))
+                                                        },
+                                                    ),
+                                                ),
+                                        )
+                                    })),
                             ),
                     ),
             )
@@ -2032,8 +2840,8 @@ impl Render for AnyvertApp {
                     }))
                     // Active page
                     .child(content)
-                    // Execution Dock (floating glass capsule in Apple Liquid Glass)
-                    .child(
+                    // Execution Dock (shown on Queue or while a batch is actively running so other views stay unclipped)
+                    .children((self.page == ActivePage::Workspace || self.is_running).then(|| {
                         dock_el
                             // Sleek progress rail
                             .child(progress_rail(progress_pct, self.is_running))
@@ -2160,9 +2968,463 @@ impl Render for AnyvertApp {
                                         }))
                                         .into_any_element()
                                     }),
-                            ),
-                    ),
+                            )
+                    })),
             )
+            .children(
+                self.palette_open
+                    .then(|| views::palette::render_command_palette(self, cx)),
+            )
+    }
+}
+
+fn run_deep_inspect_for_format(path: &Path, fmt: FileFormat) -> DeepInspectData {
+    match fmt {
+        FileFormat::Pdf => match inspect_pdf(path) {
+            Ok(info) => DeepInspectData::Pdf {
+                info,
+                text_preview: None,
+            },
+            Err(e) => DeepInspectData::Error(e.to_string()),
+        },
+        FileFormat::Epub => match inspect_epub(path) {
+            Ok(info) => DeepInspectData::Epub { info },
+            Err(e) => DeepInspectData::Error(e.to_string()),
+        },
+        FileFormat::Stl
+        | FileFormat::Obj
+        | FileFormat::Off
+        | FileFormat::Ply
+        | FileFormat::Gltf
+        | FileFormat::Glb
+        | FileFormat::ThreeMf => match inspect_mesh(path, fmt) {
+            Ok(info) => DeepInspectData::Mesh { info },
+            Err(e) => DeepInspectData::Error(e.to_string()),
+        },
+        FileFormat::GeoJson
+        | FileFormat::Gpx
+        | FileFormat::Kml
+        | FileFormat::Kmz
+        | FileFormat::Shp => match inspect_gis(path, fmt) {
+            Ok(info) => DeepInspectData::Gis { info },
+            Err(e) => DeepInspectData::Error(e.to_string()),
+        },
+        FileFormat::Ttf | FileFormat::Otf | FileFormat::Ttc | FileFormat::Woff => {
+            match inspect_font(path) {
+                Ok(info) => DeepInspectData::Font { info },
+                Err(e) => DeepInspectData::Error(e.to_string()),
+            }
+        }
+        _ => match fmt.category() {
+            FormatCategory::Image => match inspect_image_metadata(path) {
+                Ok(info) => DeepInspectData::Image { info },
+                Err(e) => DeepInspectData::Error(e.to_string()),
+            },
+            FormatCategory::Audio => match inspect_audio(path) {
+                Ok(info) => {
+                    let waveform = extract_audio_waveform(path, 48).unwrap_or_default();
+                    DeepInspectData::Audio { info, waveform }
+                }
+                Err(e) => DeepInspectData::Error(e.to_string()),
+            },
+            FormatCategory::Video => match inspect_video_container(path) {
+                Ok(info) => DeepInspectData::Video { info },
+                Err(e) => DeepInspectData::Error(e.to_string()),
+            },
+            FormatCategory::Archive => match list_archive_entries(path, fmt) {
+                Ok(entries) => DeepInspectData::Archive {
+                    format_label: fmt.display_name().to_string(),
+                    entries,
+                    integrity: None,
+                },
+                Err(e) => DeepInspectData::Error(e.to_string()),
+            },
+            _ => DeepInspectData::Error("Deep inspection not available for this format.".into()),
+        },
+    }
+}
+
+fn execute_toolbox_tool(
+    tool_id: &str,
+    paths: &[PathBuf],
+    out_root: Option<&Path>,
+    collision: CollisionPolicy,
+) -> (DeepInspectData, Option<String>) {
+    let first = &paths[0];
+    let mut svc = AnyvertService::new();
+    let detected = svc
+        .import_file(first)
+        .map(|e| e.detected_format)
+        .unwrap_or(FileFormat::Unknown);
+    let policy = OutputPolicy {
+        output_dir: out_root.map(Path::to_path_buf),
+        collision,
+        protect_source: true,
+    };
+    let overwrite = collision == CollisionPolicy::Overwrite;
+    let base_dir = out_root
+        .map(Path::to_path_buf)
+        .or_else(|| first.parent().map(Path::to_path_buf))
+        .unwrap_or_else(|| PathBuf::from("."));
+
+    match tool_id {
+        "img-inspect" => match inspect_image_metadata(first) {
+            Ok(info) => (DeepInspectData::Image { info }, None),
+            Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+        },
+        "img-contact-sheet" => {
+            let dest = plan_output_path(first, FileFormat::Png, &policy, &[])
+                .map(|p| p.path)
+                .unwrap_or_else(|_| base_dir.join("contact_sheet.png"));
+            match create_contact_sheet(paths, &dest, 4, 240) {
+                Ok((w, h)) => {
+                    let msg = format!(
+                        "Created {w}×{h} contact sheet → {}",
+                        dest.file_name().unwrap_or_default().to_string_lossy()
+                    );
+                    (
+                        DeepInspectData::TextPreview {
+                            title: "Contact Sheet Created".into(),
+                            body: format!("Saved {w}×{h} PNG grid to:\n{}", dest.display()),
+                        },
+                        Some(msg),
+                    )
+                }
+                Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+            }
+        }
+        "img-tiff-split" => {
+            let out_dir = base_dir.join("tiff_pages");
+            match split_tiff_pages(first, &out_dir) {
+                Ok(files) => {
+                    let msg = format!(
+                        "Extracted {} TIFF frame(s) into {}",
+                        files.len(),
+                        out_dir.display()
+                    );
+                    (
+                        DeepInspectData::TextPreview {
+                            title: "TIFF Split Complete".into(),
+                            body: files
+                                .iter()
+                                .map(|p| p.display().to_string())
+                                .collect::<Vec<_>>()
+                                .join("\n"),
+                        },
+                        Some(msg),
+                    )
+                }
+                Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+            }
+        }
+        "img-optimize-png" => match plan_output_path(first, FileFormat::Png, &policy, &[]) {
+            Ok(planned) => match optimize_png_lossless(first, &planned.path, overwrite) {
+                Ok((orig, opt)) => {
+                    let saved = orig.saturating_sub(opt);
+                    let msg = format!(
+                        "Optimized PNG: {} → {} (saved {})",
+                        format_bytes(orig),
+                        format_bytes(opt),
+                        format_bytes(saved)
+                    );
+                    (
+                        DeepInspectData::TextPreview {
+                            title: "PNG Optimization Complete".into(),
+                            body: format!("{msg}\nSaved to: {}", planned.path.display()),
+                        },
+                        Some(msg),
+                    )
+                }
+                Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+            },
+            Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+        },
+        "img-strip-meta" => match plan_output_path(first, detected, &policy, &[]) {
+            Ok(planned) => match strip_image_metadata(first, &planned.path, overwrite) {
+                Ok(sz) => {
+                    let msg = format!(
+                        "Stripped metadata → {} ({})",
+                        planned
+                            .path
+                            .file_name()
+                            .unwrap_or_default()
+                            .to_string_lossy(),
+                        format_bytes(sz)
+                    );
+                    (
+                        DeepInspectData::TextPreview {
+                            title: "Metadata Stripped".into(),
+                            body: format!("Clean output written to:\n{}", planned.path.display()),
+                        },
+                        Some(msg),
+                    )
+                }
+                Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+            },
+            Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+        },
+        "audio-inspect" => match inspect_audio(first) {
+            Ok(info) => {
+                let waveform = extract_audio_waveform(first, 64).unwrap_or_default();
+                (DeepInspectData::Audio { info, waveform }, None)
+            }
+            Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+        },
+        "video-inspect" => match inspect_video_container(first) {
+            Ok(info) => (DeepInspectData::Video { info }, None),
+            Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+        },
+        "pdf-inspect" => match inspect_pdf(first) {
+            Ok(info) => (
+                DeepInspectData::Pdf {
+                    info,
+                    text_preview: None,
+                },
+                None,
+            ),
+            Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+        },
+        "pdf-extract-text" => match inspect_pdf(first) {
+            Ok(info) => match extract_pdf_text(first) {
+                Ok(text) => (
+                    DeepInspectData::Pdf {
+                        info,
+                        text_preview: Some(if text.trim().is_empty() {
+                            "(No extractable embedded text found on PDF pages.)".to_string()
+                        } else {
+                            text.chars().take(12_000).collect()
+                        }),
+                    },
+                    None,
+                ),
+                Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+            },
+            Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+        },
+        "pdf-rotate" => match plan_output_path(first, FileFormat::Pdf, &policy, &[]) {
+            Ok(planned) => match rotate_pdf_pages(first, &planned.path, 90, overwrite) {
+                Ok(sz) => {
+                    let msg = format!(
+                        "Rotated PDF 90° → {} ({})",
+                        planned
+                            .path
+                            .file_name()
+                            .unwrap_or_default()
+                            .to_string_lossy(),
+                        format_bytes(sz)
+                    );
+                    (
+                        DeepInspectData::TextPreview {
+                            title: "PDF Rotated 90° CW".into(),
+                            body: format!("Saved to:\n{}", planned.path.display()),
+                        },
+                        Some(msg),
+                    )
+                }
+                Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+            },
+            Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+        },
+        "pdf-split" => {
+            let out_dir = base_dir.join("split_pages");
+            match split_pdf_pages(first, &out_dir) {
+                Ok(pages) => {
+                    let msg = format!("Split PDF into {} single-page file(s).", pages.len());
+                    (
+                        DeepInspectData::TextPreview {
+                            title: "PDF Split Complete".into(),
+                            body: pages
+                                .iter()
+                                .map(|p| p.display().to_string())
+                                .collect::<Vec<_>>()
+                                .join("\n"),
+                        },
+                        Some(msg),
+                    )
+                }
+                Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+            }
+        }
+        "pdf-extract-images" => {
+            let out_dir = base_dir.join("pdf_images");
+            match extract_pdf_images(first, &out_dir) {
+                Ok(imgs) => {
+                    let msg = format!("Extracted {} JPEG image(s) from PDF.", imgs.len());
+                    (
+                        DeepInspectData::TextPreview {
+                            title: "PDF Images Extracted".into(),
+                            body: if imgs.is_empty() {
+                                "No embedded DCTDecode (JPEG) images found.".to_string()
+                            } else {
+                                imgs.iter()
+                                    .map(|p| p.display().to_string())
+                                    .collect::<Vec<_>>()
+                                    .join("\n")
+                            },
+                        },
+                        Some(msg),
+                    )
+                }
+                Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+            }
+        }
+        "archive-list" => match list_archive_entries(first, detected) {
+            Ok(entries) => (
+                DeepInspectData::Archive {
+                    format_label: detected.display_name().to_string(),
+                    entries,
+                    integrity: None,
+                },
+                None,
+            ),
+            Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+        },
+        "archive-verify" => {
+            let entries = list_archive_entries(first, detected).unwrap_or_default();
+            match verify_archive_integrity(first, detected) {
+                Ok(rep) => (
+                    DeepInspectData::Archive {
+                        format_label: detected.display_name().to_string(),
+                        entries,
+                        integrity: Some(rep),
+                    },
+                    None,
+                ),
+                Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+            }
+        }
+        "archive-extract" => {
+            let stem = first
+                .file_stem()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "extracted".to_string());
+            let out_dir = base_dir.join(format!("{stem}_extracted"));
+            let res = match detected {
+                FileFormat::Zip | FileFormat::Cbz => extract_zip_safe(first, &out_dir),
+                FileFormat::SevenZip => extract_7z_safe(first, &out_dir),
+                FileFormat::Tar | FileFormat::Cbt => {
+                    extract_tar_safe(first, &out_dir, anyvert_app::TarCompression::None)
+                }
+                FileFormat::TarGz => {
+                    extract_tar_safe(first, &out_dir, anyvert_app::TarCompression::Gzip)
+                }
+                FileFormat::TarXz => {
+                    extract_tar_safe(first, &out_dir, anyvert_app::TarCompression::Xz)
+                }
+                FileFormat::TarBz2 => {
+                    extract_tar_safe(first, &out_dir, anyvert_app::TarCompression::Bzip2)
+                }
+                FileFormat::Rar | FileFormat::Cbr => extract_rar_safe(first, &out_dir),
+                other => Err(anyvert_core::AnyvertError::UnsupportedConversion {
+                    from: other.display_name().to_string(),
+                    to: "extracted folder".to_string(),
+                    reason: "not a supported multi-file archive".to_string(),
+                }),
+            };
+            match res {
+                Ok(()) => {
+                    let msg = format!("Extracted archive safely to {}", out_dir.display());
+                    (
+                        DeepInspectData::TextPreview {
+                            title: "Archive Extracted Safely".into(),
+                            body: format!("Output folder:\n{}", out_dir.display()),
+                        },
+                        Some(msg),
+                    )
+                }
+                Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+            }
+        }
+        "epub-inspect" => match inspect_epub(first) {
+            Ok(info) => (DeepInspectData::Epub { info }, None),
+            Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+        },
+        "mesh-inspect" => match inspect_mesh(first, detected) {
+            Ok(info) => (DeepInspectData::Mesh { info }, None),
+            Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+        },
+        "gis-inspect" => match inspect_gis(first, detected) {
+            Ok(info) => (DeepInspectData::Gis { info }, None),
+            Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+        },
+        "font-inspect" => match inspect_font(first) {
+            Ok(info) => (DeepInspectData::Font { info }, None),
+            Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+        },
+        "font-unpack-ttc" => {
+            let out_dir = base_dir.join("unpacked_fonts");
+            match unpack_ttc_faces(first, &out_dir) {
+                Ok(faces) => {
+                    let msg = format!("Unpacked {} font face(s).", faces.len());
+                    (
+                        DeepInspectData::TextPreview {
+                            title: "TTC Font Faces Unpacked".into(),
+                            body: faces
+                                .iter()
+                                .map(|p| p.display().to_string())
+                                .collect::<Vec<_>>()
+                                .join("\n"),
+                        },
+                        Some(msg),
+                    )
+                }
+                Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+            }
+        }
+        "file-split-chunks" => {
+            let out_dir = base_dir.join("chunks");
+            match split_file_chunks(first, &out_dir, 10 * 1024 * 1024) {
+                Ok(parts) => {
+                    let msg = format!("Split file into {} × 10 MiB chunk(s).", parts.len());
+                    (
+                        DeepInspectData::TextPreview {
+                            title: "File Split Complete".into(),
+                            body: parts
+                                .iter()
+                                .map(|p| p.display().to_string())
+                                .collect::<Vec<_>>()
+                                .join("\n"),
+                        },
+                        Some(msg),
+                    )
+                }
+                Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+            }
+        }
+        "file-rejoin-chunks" => {
+            let mut sorted = paths.to_vec();
+            sorted.sort();
+            let stem = first
+                .file_name()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_else(|| "rejoined.bin".to_string());
+            let clean_name = stem
+                .rsplit_once(".part")
+                .map(|(prefix, _)| prefix.to_string())
+                .unwrap_or_else(|| format!("rejoined_{stem}"));
+            let dest = base_dir.join(clean_name);
+            match rejoin_file_chunks(&sorted, &dest) {
+                Ok(sz) => {
+                    let msg = format!("Rejoined {} chunk(s) ({})", sorted.len(), format_bytes(sz));
+                    (
+                        DeepInspectData::TextPreview {
+                            title: "Chunks Rejoined".into(),
+                            body: format!(
+                                "Reassembled {} into:\n{}",
+                                format_bytes(sz),
+                                dest.display()
+                            ),
+                        },
+                        Some(msg),
+                    )
+                }
+                Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+            }
+        }
+        _ => (
+            DeepInspectData::Error(format!("Unknown utility '{tool_id}'")),
+            None,
+        ),
     }
 }
 
@@ -2187,6 +3449,11 @@ fn collect_folder_files(dir: &Path, out: &mut Vec<PathBuf>, limit: usize) {
 }
 
 fn main() {
+    install_panic_hook("anyvert-ui");
+    log_info(
+        "startup",
+        &format!("AnyVert UI v{} starting", env!("CARGO_PKG_VERSION")),
+    );
     let cli_paths: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
     if !cli_paths.is_empty() && try_forward_to_running_instance(&cli_paths) {
         return;

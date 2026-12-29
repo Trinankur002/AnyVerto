@@ -13,8 +13,9 @@ use quick_xml::events::Event as XmlEvent;
 use serde::{Deserialize, Serialize};
 use std::collections::HashSet;
 use std::fs::{self, File};
-use std::io::{self, Read, Write};
+use std::io::{self, BufReader, Read, Write};
 use std::path::{Component, Path, PathBuf};
+use std::sync::atomic::{AtomicBool, Ordering};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
@@ -261,6 +262,19 @@ impl ConversionEngine for PureArchiveEngine {
         job: &ConversionJob,
         staging_path: &Path,
     ) -> Result<Vec<ConversionWarning>> {
+        let never = AtomicBool::new(false);
+        self.execute_to_stage_cancellable(job, staging_path, &never)
+    }
+
+    fn execute_to_stage_cancellable(
+        &self,
+        job: &ConversionJob,
+        staging_path: &Path,
+        cancel: &AtomicBool,
+    ) -> Result<Vec<ConversionWarning>> {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(AnyvertError::Cancelled);
+        }
         let is_archive_in = |f: FileFormat| {
             matches!(
                 f,
@@ -309,22 +323,43 @@ impl ConversionEngine for PureArchiveEngine {
         if is_archive_in(job.source_format) && is_archive_out(job.target_format) {
             let tmp = tempfile::tempdir().map_err(|e| AnyvertError::io(&job.source_path, e))?;
             match job.source_format {
-                FileFormat::Zip => extract_zip_safe(&job.source_path, tmp.path())?,
-                FileFormat::SevenZip => extract_7z_safe(&job.source_path, tmp.path())?,
-                FileFormat::Rar => extract_rar_safe(&job.source_path, tmp.path())?,
-                FileFormat::Tar => {
-                    extract_tar_safe(&job.source_path, tmp.path(), TarCompression::None)?
+                FileFormat::Zip => {
+                    extract_zip_safe_cancellable(&job.source_path, tmp.path(), Some(cancel))?
                 }
-                FileFormat::TarGz => {
-                    extract_tar_safe(&job.source_path, tmp.path(), TarCompression::Gzip)?
+                FileFormat::SevenZip => {
+                    extract_7z_safe_cancellable(&job.source_path, tmp.path(), Some(cancel))?
                 }
-                FileFormat::TarXz => {
-                    extract_tar_safe(&job.source_path, tmp.path(), TarCompression::Xz)?
+                FileFormat::Rar => {
+                    extract_rar_safe_cancellable(&job.source_path, tmp.path(), Some(cancel))?
                 }
-                FileFormat::TarBz2 => {
-                    extract_tar_safe(&job.source_path, tmp.path(), TarCompression::Bzip2)?
-                }
+                FileFormat::Tar => extract_tar_safe_cancellable(
+                    &job.source_path,
+                    tmp.path(),
+                    TarCompression::None,
+                    Some(cancel),
+                )?,
+                FileFormat::TarGz => extract_tar_safe_cancellable(
+                    &job.source_path,
+                    tmp.path(),
+                    TarCompression::Gzip,
+                    Some(cancel),
+                )?,
+                FileFormat::TarXz => extract_tar_safe_cancellable(
+                    &job.source_path,
+                    tmp.path(),
+                    TarCompression::Xz,
+                    Some(cancel),
+                )?,
+                FileFormat::TarBz2 => extract_tar_safe_cancellable(
+                    &job.source_path,
+                    tmp.path(),
+                    TarCompression::Bzip2,
+                    Some(cancel),
+                )?,
                 _ => unreachable!(),
+            }
+            if cancel.load(Ordering::Relaxed) {
+                return Err(AnyvertError::Cancelled);
             }
             let entries: Vec<PathBuf> = collect_top_entries(tmp.path())?;
             let level = job.options.compression_level.map(|l| l.min(9));
@@ -342,14 +377,28 @@ impl ConversionEngine for PureArchiveEngine {
         }
 
         if is_stream_out(job.target_format) {
-            let raw = if is_stream_in(job.source_format) {
-                decompress_stream_bytes(&job.source_path, job.source_format)?
-            } else {
-                fs::read(to_extended_length_path(&job.source_path))
-                    .map_err(|e| AnyvertError::io(&job.source_path, e))?
-            };
             let level = job.options.compression_level.map(|l| l.min(9));
-            compress_stream_bytes_with_level(&raw, staging_path, job.target_format, level)?;
+            if is_stream_in(job.source_format) {
+                let raw = decompress_stream_bytes(&job.source_path, job.source_format)?;
+                if cancel.load(Ordering::Relaxed) {
+                    return Err(AnyvertError::Cancelled);
+                }
+                compress_stream_bytes_with_level(&raw, staging_path, job.target_format, level)?;
+            } else {
+                // Stream directly from disk in 64 KiB chunks (zero whole-file RAM allocation).
+                let file = File::open(to_extended_length_path(&job.source_path))
+                    .map_err(|e| AnyvertError::io(&job.source_path, e))?;
+                let len = file.metadata().ok().map(|m| m.len());
+                let mut reader = BufReader::new(file);
+                compress_stream_reader_with_level(
+                    &mut reader,
+                    len,
+                    staging_path,
+                    job.target_format,
+                    level,
+                    Some(cancel),
+                )?;
+            }
             return Ok(Vec::new());
         }
 
@@ -364,7 +413,10 @@ impl ConversionEngine for PureArchiveEngine {
             }
             (FileFormat::Cbz, FileFormat::Pdf) => {
                 let tmp = tempfile::tempdir().map_err(|e| AnyvertError::io(&job.source_path, e))?;
-                extract_zip_safe(&job.source_path, tmp.path())?;
+                extract_zip_safe_cancellable(&job.source_path, tmp.path(), Some(cancel))?;
+                if cancel.load(Ordering::Relaxed) {
+                    return Err(AnyvertError::Cancelled);
+                }
                 let mut imgs = Vec::new();
                 collect_images_sorted(tmp.path(), &mut imgs);
                 imgs.sort();
@@ -382,7 +434,15 @@ impl ConversionEngine for PureArchiveEngine {
             }
             (FileFormat::Cbt, FileFormat::Pdf) => {
                 let tmp = tempfile::tempdir().map_err(|e| AnyvertError::io(&job.source_path, e))?;
-                extract_tar_safe(&job.source_path, tmp.path(), TarCompression::None)?;
+                extract_tar_safe_cancellable(
+                    &job.source_path,
+                    tmp.path(),
+                    TarCompression::None,
+                    Some(cancel),
+                )?;
+                if cancel.load(Ordering::Relaxed) {
+                    return Err(AnyvertError::Cancelled);
+                }
                 let mut imgs = Vec::new();
                 collect_images_sorted(tmp.path(), &mut imgs);
                 imgs.sort();
@@ -400,7 +460,10 @@ impl ConversionEngine for PureArchiveEngine {
             }
             (FileFormat::Cbr, FileFormat::Pdf) => {
                 let tmp = tempfile::tempdir().map_err(|e| AnyvertError::io(&job.source_path, e))?;
-                extract_rar_safe(&job.source_path, tmp.path())?;
+                extract_rar_safe_cancellable(&job.source_path, tmp.path(), Some(cancel))?;
+                if cancel.load(Ordering::Relaxed) {
+                    return Err(AnyvertError::Cancelled);
+                }
                 let mut imgs = Vec::new();
                 collect_images_sorted(tmp.path(), &mut imgs);
                 imgs.sort();
@@ -462,6 +525,49 @@ pub fn compress_stream_bytes_with_level(
     fmt: FileFormat,
     level: Option<u8>,
 ) -> Result<()> {
+    let mut cursor = io::Cursor::new(raw);
+    compress_stream_reader_with_level(
+        &mut cursor,
+        Some(raw.len() as u64),
+        destination,
+        fmt,
+        level,
+        None,
+    )
+}
+
+fn copy_stream_cancellable(
+    reader: &mut dyn Read,
+    writer: &mut dyn Write,
+    destination: &Path,
+    cancel: Option<&AtomicBool>,
+) -> Result<()> {
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+            return Err(AnyvertError::Cancelled);
+        }
+        let n = reader
+            .read(&mut buf)
+            .map_err(|e| AnyvertError::io(destination, e))?;
+        if n == 0 {
+            break;
+        }
+        writer
+            .write_all(&buf[..n])
+            .map_err(|e| AnyvertError::io(destination, e))?;
+    }
+    Ok(())
+}
+
+pub fn compress_stream_reader_with_level(
+    reader: &mut dyn Read,
+    known_len: Option<u64>,
+    destination: &Path,
+    fmt: FileFormat,
+    level: Option<u8>,
+    cancel: Option<&AtomicBool>,
+) -> Result<()> {
     let file = File::create(destination).map_err(|e| AnyvertError::io(destination, e))?;
     let map_err = |e: io::Error| AnyvertError::io(destination, e);
     match fmt {
@@ -470,7 +576,7 @@ pub fn compress_stream_bytes_with_level(
                 .map(|l| Compression::new(l.min(9) as u32))
                 .unwrap_or_default();
             let mut enc = GzEncoder::new(file, comp);
-            enc.write_all(raw).map_err(map_err)?;
+            copy_stream_cancellable(reader, &mut enc, destination, cancel)?;
             enc.finish().map_err(map_err)?;
         }
         FileFormat::Xz => {
@@ -480,25 +586,22 @@ pub fn compress_stream_bytes_with_level(
                     message: format!("XZ init failed: {e}"),
                 }
             })?;
-            enc.write_all(raw).map_err(map_err)?;
+            copy_stream_cancellable(reader, &mut enc, destination, cancel)?;
             enc.finish().map_err(map_err)?;
         }
         FileFormat::Lzma => {
-            let mut enc = LzmaWriter::new_use_header(
-                file,
-                &lzma_rust2::LzmaOptions::default(),
-                Some(raw.len() as u64),
-            )
-            .map_err(|e| AnyvertError::ImageError {
-                path: destination.to_path_buf(),
-                message: format!("LZMA init failed: {e}"),
-            })?;
-            enc.write_all(raw).map_err(map_err)?;
+            let mut enc =
+                LzmaWriter::new_use_header(file, &lzma_rust2::LzmaOptions::default(), known_len)
+                    .map_err(|e| AnyvertError::ImageError {
+                        path: destination.to_path_buf(),
+                        message: format!("LZMA init failed: {e}"),
+                    })?;
+            copy_stream_cancellable(reader, &mut enc, destination, cancel)?;
             enc.finish().map_err(map_err)?;
         }
         FileFormat::Lz4 => {
             let mut enc = lz4_flex::frame::FrameEncoder::new(file);
-            enc.write_all(raw).map_err(map_err)?;
+            copy_stream_cancellable(reader, &mut enc, destination, cancel)?;
             enc.finish().map_err(|e| AnyvertError::ImageError {
                 path: destination.to_path_buf(),
                 message: format!("LZ4 finish failed: {e}"),
@@ -506,7 +609,7 @@ pub fn compress_stream_bytes_with_level(
         }
         FileFormat::Brotli => {
             let mut enc = brotli::CompressorWriter::new(file, 4096, 5, 22);
-            enc.write_all(raw).map_err(map_err)?;
+            copy_stream_cancellable(reader, &mut enc, destination, cancel)?;
             enc.flush().map_err(map_err)?;
         }
         other => {
@@ -586,15 +689,19 @@ impl ExtractionGuard {
     }
 }
 
-fn copy_bounded(
+fn copy_bounded_cancellable(
     reader: &mut dyn Read,
     writer: &mut dyn Write,
     archive_path: &Path,
     target: &Path,
     guard: &mut ExtractionGuard,
+    cancel: Option<&AtomicBool>,
 ) -> Result<()> {
     let mut buf = [0u8; 64 * 1024];
     loop {
+        if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+            return Err(AnyvertError::Cancelled);
+        }
         let n = reader
             .read(&mut buf)
             .map_err(|e| AnyvertError::io(target, e))?;
@@ -1004,6 +1111,14 @@ fn add_dir_to_zip<W: Write + io::Seek>(
 }
 
 pub fn extract_zip_safe(archive_path: &Path, out_dir: &Path) -> Result<()> {
+    extract_zip_safe_cancellable(archive_path, out_dir, None)
+}
+
+pub fn extract_zip_safe_cancellable(
+    archive_path: &Path,
+    out_dir: &Path,
+    cancel: Option<&AtomicBool>,
+) -> Result<()> {
     fs::create_dir_all(out_dir).map_err(|e| AnyvertError::io(out_dir, e))?;
     let file = File::open(to_extended_length_path(archive_path))
         .map_err(|e| AnyvertError::io(archive_path, e))?;
@@ -1014,6 +1129,9 @@ pub fn extract_zip_safe(archive_path: &Path, out_dir: &Path) -> Result<()> {
 
     let mut guard = ExtractionGuard::new(archive_path);
     for i in 0..archive.len() {
+        if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+            return Err(AnyvertError::Cancelled);
+        }
         guard.check_entry(archive_path)?;
         let mut entry = archive.by_index(i).map_err(|e| AnyvertError::ImageError {
             path: archive_path.to_path_buf(),
@@ -1034,7 +1152,14 @@ pub fn extract_zip_safe(archive_path: &Path, out_dir: &Path) -> Result<()> {
                 fs::create_dir_all(parent).map_err(|e| AnyvertError::io(parent, e))?;
             }
             let mut out = File::create(&target).map_err(|e| AnyvertError::io(&target, e))?;
-            copy_bounded(&mut entry, &mut out, archive_path, &target, &mut guard)?;
+            copy_bounded_cancellable(
+                &mut entry,
+                &mut out,
+                archive_path,
+                &target,
+                &mut guard,
+                cancel,
+            )?;
         }
     }
     Ok(())
@@ -1192,6 +1317,14 @@ fn add_dir_to_7z<W: Write + io::Seek>(
 /// Extracts a RAR4/RAR5 archive safely (Zip-Slip guarded) via statically compiled UnRAR.
 /// Note: RAR creation is proprietary and intentionally unsupported.
 pub fn extract_rar_safe(archive_path: &Path, out_dir: &Path) -> Result<()> {
+    extract_rar_safe_cancellable(archive_path, out_dir, None)
+}
+
+pub fn extract_rar_safe_cancellable(
+    archive_path: &Path,
+    out_dir: &Path,
+    cancel: Option<&AtomicBool>,
+) -> Result<()> {
     fs::create_dir_all(out_dir).map_err(|e| AnyvertError::io(out_dir, e))?;
     let mut guard = ExtractionGuard::new(archive_path);
     let mut archive = unrar::Archive::new(archive_path)
@@ -1207,6 +1340,9 @@ pub fn extract_rar_safe(archive_path: &Path, out_dir: &Path) -> Result<()> {
             message: format!("failed to read RAR header: {e}"),
         })?
     {
+        if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+            return Err(AnyvertError::Cancelled);
+        }
         guard.check_entry(archive_path)?;
         let entry_name = header.entry().filename.to_string_lossy().into_owned();
         let target = safe_join_entry(out_dir, &entry_name)?;
@@ -1233,6 +1369,14 @@ pub fn extract_rar_safe(archive_path: &Path, out_dir: &Path) -> Result<()> {
 }
 
 pub fn extract_7z_safe(archive_path: &Path, out_dir: &Path) -> Result<()> {
+    extract_7z_safe_cancellable(archive_path, out_dir, None)
+}
+
+pub fn extract_7z_safe_cancellable(
+    archive_path: &Path,
+    out_dir: &Path,
+    cancel: Option<&AtomicBool>,
+) -> Result<()> {
     fs::create_dir_all(out_dir).map_err(|e| AnyvertError::io(out_dir, e))?;
     let mut guard = ExtractionGuard::new(archive_path);
     let mut guard_err: Option<AnyvertError> = None;
@@ -1240,6 +1384,10 @@ pub fn extract_7z_safe(archive_path: &Path, out_dir: &Path) -> Result<()> {
         to_extended_length_path(archive_path),
         out_dir,
         |entry, reader, _dest_path| {
+            if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+                guard_err = Some(AnyvertError::Cancelled);
+                return Err(sevenz_rust2::Error::Other("cancelled".into()));
+            }
             if let Err(err) = guard.check_entry(archive_path) {
                 guard_err = Some(err);
                 return Err(sevenz_rust2::Error::Other(
@@ -1263,11 +1411,17 @@ pub fn extract_7z_safe(archive_path: &Path, out_dir: &Path) -> Result<()> {
                     fs::create_dir_all(parent)?;
                 }
                 let mut out = File::create(&target)?;
-                if let Err(err) = copy_bounded(reader, &mut out, archive_path, &target, &mut guard)
-                {
+                if let Err(err) = copy_bounded_cancellable(
+                    reader,
+                    &mut out,
+                    archive_path,
+                    &target,
+                    &mut guard,
+                    cancel,
+                ) {
                     guard_err = Some(err);
                     return Err(sevenz_rust2::Error::Other(
-                        "archive exceeds extraction safety limit".into(),
+                        "archive extraction aborted".into(),
                     ));
                 }
             }
@@ -1288,6 +1442,15 @@ pub fn extract_tar_safe(
     out_dir: &Path,
     compression: TarCompression,
 ) -> Result<()> {
+    extract_tar_safe_cancellable(archive_path, out_dir, compression, None)
+}
+
+pub fn extract_tar_safe_cancellable(
+    archive_path: &Path,
+    out_dir: &Path,
+    compression: TarCompression,
+    cancel: Option<&AtomicBool>,
+) -> Result<()> {
     fs::create_dir_all(out_dir).map_err(|e| AnyvertError::io(out_dir, e))?;
     let mut guard = ExtractionGuard::new(archive_path);
     let file = File::open(to_extended_length_path(archive_path))
@@ -1303,6 +1466,9 @@ pub fn extract_tar_safe(
         .entries()
         .map_err(|e| AnyvertError::io(archive_path, e))?
     {
+        if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+            return Err(AnyvertError::Cancelled);
+        }
         guard.check_entry(archive_path)?;
         let mut entry = entry_res.map_err(|e| AnyvertError::io(archive_path, e))?;
         let rel = entry
@@ -1318,7 +1484,14 @@ pub fn extract_tar_safe(
                 fs::create_dir_all(parent).map_err(|e| AnyvertError::io(parent, e))?;
             }
             let mut out = File::create(&target).map_err(|e| AnyvertError::io(&target, e))?;
-            copy_bounded(&mut entry, &mut out, archive_path, &target, &mut guard)?;
+            copy_bounded_cancellable(
+                &mut entry,
+                &mut out,
+                archive_path,
+                &target,
+                &mut guard,
+                cancel,
+            )?;
         }
     }
     Ok(())
@@ -1714,5 +1887,49 @@ mod tests {
             fs::read(out.join("nested").join("data.txt")).unwrap(),
             b"nested payload"
         );
+    }
+
+    #[test]
+    fn cooperative_cancellation_aborts_archive_extraction_and_streams() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("sample.txt");
+        fs::write(&src, vec![b'A'; 4096]).unwrap();
+
+        let zip_path = dir.path().join("pack.zip");
+        create_zip(std::slice::from_ref(&src), &zip_path).unwrap();
+
+        let canceled = AtomicBool::new(true);
+        let zip_out = dir.path().join("zip_cancel");
+        let err = extract_zip_safe_cancellable(&zip_path, &zip_out, Some(&canceled)).unwrap_err();
+        assert!(matches!(err, AnyvertError::Cancelled));
+
+        let txz_path = dir.path().join("pack.tar.xz");
+        create_tar(std::slice::from_ref(&src), &txz_path, TarCompression::Xz).unwrap();
+        let tar_out = dir.path().join("tar_cancel");
+        let err =
+            extract_tar_safe_cancellable(&txz_path, &tar_out, TarCompression::Xz, Some(&canceled))
+                .unwrap_err();
+        assert!(matches!(err, AnyvertError::Cancelled));
+
+        let sz_path = dir.path().join("pack.7z");
+        create_7z(std::slice::from_ref(&src), &sz_path).unwrap();
+        let sz_out = dir.path().join("sz_cancel");
+        let err = extract_7z_safe_cancellable(&sz_path, &sz_out, Some(&canceled)).unwrap_err();
+        assert!(matches!(err, AnyvertError::Cancelled));
+
+        let gz_stage = dir.path().join("out.gz");
+        let job = ConversionJob {
+            file_id: 1,
+            source_path: src,
+            source_format: FileFormat::Text,
+            target_format: FileFormat::Gzip,
+            options: anyvert_core::ConversionOptions::default(),
+            output_policy: anyvert_core::OutputPolicy::default(),
+        };
+        let eng = PureArchiveEngine::new();
+        let err = eng
+            .execute_to_stage_cancellable(&job, &gz_stage, &canceled)
+            .unwrap_err();
+        assert!(matches!(err, AnyvertError::Cancelled));
     }
 }

@@ -7,6 +7,7 @@ use serde::{Deserialize, Serialize};
 use std::collections::{BTreeMap, BTreeSet};
 use std::path::Path;
 use std::sync::Arc;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Trait implemented by every conversion / transformation engine in Anyvert.
 pub trait ConversionEngine: Send + Sync {
@@ -24,6 +25,20 @@ pub trait ConversionEngine: Send + Sync {
         job: &ConversionJob,
         staging_path: &Path,
     ) -> Result<Vec<ConversionWarning>>;
+
+    /// Cooperative-cancellation-aware variant called by batch execution. Engines with
+    /// long loops override this to check `cancel` mid-operation and clean up promptly.
+    fn execute_to_stage_cancellable(
+        &self,
+        job: &ConversionJob,
+        staging_path: &Path,
+        cancel: &AtomicBool,
+    ) -> Result<Vec<ConversionWarning>> {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(AnyvertError::Cancelled);
+        }
+        self.execute_to_stage(job, staging_path)
+    }
 }
 
 /// Describes how many selected files are compatible with a candidate global output format.

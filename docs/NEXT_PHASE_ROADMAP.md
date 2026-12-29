@@ -1,8 +1,11 @@
 # AnyVert — Complete Development Roadmap & Task Governance
 
 **Baseline:** `v0.6.1` (`64%` toward production-ready `v1.0` per [PROJECT_AUDIT_AND_NEXT_PHASES.md](file:///c:/Users/Trinankur/Projects/myOwnProjects/AnyVert/docs/PROJECT_AUDIT_AND_NEXT_PHASES.md))  
-**Phase 1 Status:** **Completed (v0.6.2 hardened)** — all 8 Phase 1 tasks implemented and tested; 54/54 workspace tests passing (incl. live Windows 11 hardened DACL & single-instance mutex test).  
-**Next Phase:** **Phase 2 — Product UI/UX & Backend Feature Integration (`v0.7.0`)**
+**Phase 1 Status:** **Completed (`v0.6.2`)** — shipped & tagged on GitHub.  
+**Phase 2 Status:** **Implemented & Unit-Tested (`v0.7.0`)** — integrated into `v1.0.0`.  
+**Phase 3 Status:** **Completed & Benchmarked (`v0.8.0`)** — verified against release binaries ([BENCHMARKS.md](file:///c:/Users/Trinankur/Projects/myOwnProjects/AnyVert/docs/BENCHMARKS.md)).  
+**Phase 4 Status:** **Completed (`v1.0.0`)** — Release Ready ([RELEASE_CHECKLIST.md](file:///c:/Users/Trinankur/Projects/myOwnProjects/AnyVert/docs/RELEASE_CHECKLIST.md)).  
+**Next Optional Phase:** **Phase 5 — Expansion & Ecosystem Development (Post-`v1.0`)**
 
 ## Governance Definitions
 
@@ -44,44 +47,47 @@
 
 ## Phase 2 — Product UI/UX & Backend Feature Integration (`v0.7.0`, P1)
 
-**Dependencies:** Phase 1  
-**Status:** Not Started
-
-- **2.1 Design System Polish:** Fix Apple Glass Light off-state toggle contrast, hide/collapse Convert dock outside `Queue`, refine borders/depth/spacing at `1280×720` and `1920×1080` across all 5 themes × Light/Dark.
-- **2.2 Navigation Structure:** Expand to clean contextual navigation (`Home`, `Toolbox`, `Conversion`/`Queue`, `History`, `Settings`, `About`).
-- **2.3 Searchable Toolbox:** Expose Images (metadata, crop, contact sheet, TIFF split), Audio (inspect, waveform, sample rate, channels), Video (container inspect), Documents (PDF inspect, text extract, rotate), Archives (list, verify, extract), eBooks (EPUB inspect), 3D (mesh inspect), GIS (inspect), Fonts (inspect, TTC unpack), File utilities (split/rejoin chunks).
-- **2.4 Inspector Integration:** Fix `JXL`, `TTML`, `SUB`; derive sections from `FormatCategory`/capabilities; ensure clean scrolling & zero irrelevant controls.
-- **2.5 Conversion Experience:** Expose audio sample-rate/channels & image crop; per-file presets (save/apply/delete); distinguish `Needs format` vs `Ready`.
-- **2.6 Accessibility & Keyboard:** Tab-focus traversal, visible focus rings, `Ctrl+K` quick-action palette, clearer theme switcher.
-- **2.7 Docs & Visual Verification:** Update `ARCHITECTURE.md`, `docs/CONVERSION_ARCHITECTURE.md`, recapture `docs/screenshots/*.png`.
+| Task ID | Priority | Description | Status | Dependencies | Files Affected | Acceptance Criteria | Tests | Regression Risk |
+| :--- | :---: | :--- | :---: | :--- | :--- | :--- | :--- | :--- |
+| `P2-T1` | P1 | Design system polish: Apple Glass Light toggle contrast, hide Convert dock outside Queue, `Needs format` badge, anchored sidebar Theme+Polarity menu | Implemented | Phase 1 | `components.rs`, `workspace.rs`, `main.rs` | Crisp Light toggle border; unclipped Settings/Home/Toolbox; clear `Needs format` pill | Compile/Clippy clean; visual check pending | Low |
+| `P2-T2` | P1 | Expanded navigation (`Home`, `Queue`, `Toolbox`, `History`, `Settings`, `About`) + `Home` dashboard | Implemented | `P2-T1` | `views/home.rs`, `views/mod.rs`, `main.rs` | Clean contextual sidebar + Home KPIs/presets/recent activity | Compile/Clippy clean; live UI check pending | Low |
+| `P2-T3` | P1 | Searchable `Toolbox` exposing all 22 built-in utilities across 10 categories + inline audio waveform chart | Tested | `P2-T2` | `ui_state.rs`, `views/toolbox.rs`, `icons.rs`, `main.rs` | All Image, Audio, Video, PDF, Archive, eBook, 3D, GIS, Font & Chunk tools wired | `toolbox_filter_matches_category_and_search_query` | Low |
+| `P2-T4` | P1 | Inspector format parity (`JXL`, `TTML`, `SUB`), category-driven checks, live deep metadata preview + `"Full View"` jump | Tested | `P2-T3` | `ui_state.rs`, `views/inspector.rs`, `main.rs` | No missing format branches; async deep inspection & waveform in `File Settings` | `inspector_covers_jxl_ttml_and_sub_formats` | Low |
+| `P2-T5` | P1 | Audio sample-rate/channel controls, dimension-aware Image Center Crop, Per-File Presets (`Save`/`Apply`/`Delete`), actionable audio/video Smart Actions | Tested | `P2-T4` | `history.rs`, `smart_actions.rs`, `views/inspector.rs`, `main.rs` | Presets persist in `settings.json`; crop bounded; no disabled placeholder Smart Action | `settings_presets_round_trip_and_preserve_legacy_json`, `center_crop_stays_within_image_bounds` | Low |
+| `P2-T6` | P2 | `Ctrl+K` Command Palette, `Ctrl+1..=6`, `Up`/`Down` queue selection, `Tab`/`Shift+Tab` page cycling, focus outlines | Implemented | `P2-T2` | `views/palette.rs`, `ui_state.rs`, `main.rs` | Core workflows usable via keyboard; palette filters/executes commands | Compile/Clippy clean; live keyboard QA pending | Low |
+| `P2-T7` | P2 | Sync `ARCHITECTURE.md`, `CONVERSION_ARCHITECTURE.md`, `CHANGELOG.md`, `NEXT_PHASE_ROADMAP.md` (`v0.7.0`); recapture screenshots | In Progress | `P2-T1`–`P2-T6` | `ARCHITECTURE.md`, `docs/*`, `CHANGELOG.md`, `Cargo.toml` | Docs match live `v0.7.0` product; new screenshots captured across 5 themes | Docs updated; screenshot recapture pending GUI run | Low |
 
 ---
 
 ## Phase 3 — Performance, Reliability & Large-File Hardening (`v0.8.0`, P1–P2)
 
-**Dependencies:** Phase 1 (can coordinate carefully with Phase 2)  
-**Status:** Not Started
+**Dependencies:** Phase 1  
+**Status:** **Completed (`v0.8.0`)**
 
-- **3.1 Memory & File Processing:** Audit all 31 `fs::read()` sites; stream large CSV/JSONL/archives; enforce DOM size limits.
-- **3.2 Engine Reliability:** Audit production `unwrap()` calls; guarantee zero temp-file leakage; surface metadata errors.
-- **3.3 Batch Performance:** Replace `O(N²)` `reserved_outputs` `Vec` with normalized `HashSet<PathBuf>`.
-- **3.4 Cooperative Cancellation:** Thread `&AtomicBool` cancel flag into `oxipng`, audio decode, 7z/ZIP/TAR loops.
-- **3.5 Diagnostics:** Rotating logs under `%LOCALAPPDATA%\Anyvert\logs\`, panic hook, Open Logs Folder button (zero telemetry).
-- **3.6 Benchmarking:** Cold startup, idle RAM/CPU, binary sizes, 100-image batch, 500 MB archive, 100 MB CSV, 100 MB audio.
+| Task ID | Priority | Description | Status | Dependencies | Files Affected | Acceptance Criteria | Tests | Regression Risk |
+| :--- | :---: | :--- | :---: | :--- | :--- | :--- | :--- | :--- |
+| `P3-T1` | P1 | Stream CSV/TSV/JSONL/text/streams; bound all non-streaming DOM/binary `fs::read` sites (`512 MiB` cap) | Verified | Phase 1 | `safety.rs`, `data_markup_engine.rs`, `archive_engine.rs`, `mesh_gis_font_engine.rs`, `ebook_engine.rs`, `office_writer.rs`, `image_engine.rs`, `optimize_engine.rs`, `vector_engine.rs`, `text_engine.rs` | Zero unbounded full-file reads in production engines; oversized inputs error cleanly | `bounded_read_rejects_oversized_files_cleanly`, `streams_csv_tsv_and_jsonl_without_whole_file_load` | Low |
+| `P3-T2` | P1 | Eliminate production `.unwrap()` calls; guarantee zero `.tmp` leaks across failure/cancellation | Verified | Phase 1 | `service.rs`, `mesh_gis_font_engine.rs`, `video_engine.rs` | Zero non-test unwrap panics in `anyvert-app`; zero temp file leakage | `batch_cancellation_and_failures_leave_zero_temp_files` | Low |
+| `P3-T3` | P1 | Replace `O(N²)` batch output reservation `Vec` with normalized `HashSet<String>` | Verified | Phase 1 | `safety.rs`, `service.rs` | `O(1)` normalized path collision checks on large batches | `parallel_batch_avoids_filename_collisions_across_threads` | Low |
+| `P3-T4` | P1 | Thread `&AtomicBool` cooperative cancellation into archive, audio, GIF, stream, and CSV/JSONL loops | Verified | `P3-T1` | `anyvert-registry/src/lib.rs`, `archive_engine.rs`, `audio_engine.rs`, `image_engine.rs`, `data_markup_engine.rs`, `service.rs` | Active jobs abort promptly and leave clean state | `cooperative_cancellation_aborts_archive_extraction_and_streams` | Low |
+| `P3-T5` | P2 | Local-only rotating log files (`%LOCALAPPDATA%\Anyvert\logs\anyvert.log`), panic hook, UI Open Logs Folder | Verified | Phase 1 | `logging.rs`, `history.rs`, `anyvert-win/src/lib.rs`, `anyvert-ui/src/main.rs`, `settings.rs`, `anyvert-cli/src/main.rs` | Zero telemetry; panics/errors logged locally; folder opens in Explorer | `writes_and_rotates_log_files_cleanly` | Low |
+| `P3-T6` | P2 | Run and document release benchmarks (startup, RAM, sizes, 100-img, 500 MB archive, 100 MB CSV, 100 MB audio) | Verified | `P3-T1`–`P3-T5` | `docs/BENCHMARKS.md`, `CHANGELOG.md` | Real Windows x64 measurements recorded | Executed against stripped `v0.8.0` release EXEs | None |
 
 ---
 
 ## Phase 4 — Testing, Packaging & Release Readiness (`v1.0.0`, P1)
 
 **Dependencies:** Phases 1, 2, 3  
-**Status:** Not Started
+**Status:** **Completed (`v1.0.0`)**
 
-- **4.1 Testing Foundation:** Add tests to `anyvert-cli`, `anyvert-win`, `anyvert-ui`, plus parser/archive fuzz & property tests.
-- **4.2 Conversion Regression Corpus:** Valid + malformed files across all domains.
-- **4.3 Windows Packaging:** Evaluate Inno Setup / WiX `.msi`; verify clean install, upgrade (`v0.6.x → v1.0`), portable, coexistence, uninstall, cleanup.
-- **4.4 Release Security & Compliance:** Verify checksums, `cargo-about` license report, add `embed-resource`, Authenticode signing evaluation, known limitations & troubleshooting docs.
-- **4.5 Final UI/UX QA:** 5 themes × Light/Dark/System, resizing, DPI scaling, long filenames, large queues, empty/error/loading states, keyboard nav.
-- **4.6 Release Candidate:** Build & verify `v1.0.0-rc1` before publishing `v1.0.0`.
+| Task ID | Priority | Description | Status | Dependencies | Files Affected | Acceptance Criteria | Tests | Regression Risk |
+| :--- | :---: | :--- | :---: | :--- | :--- | :--- | :--- | :--- |
+| `P4-T1` | P1 | Expand automated coverage across `anyvert-cli`, `anyvert-ui`, `anyvert-app`, and `anyvert-win` | Verified | Phases 1–3 | `crates/anyvert-cli/tests/cli_e2e.rs`, `crates/anyvert-ui/src/ui_state.rs`, `crates/anyvert-ui/src/theme/mod.rs` | Non-zero CLI E2E coverage, UI palette/inspector/theme tests | `cli_e2e` (3 pass), `anyvert-ui` (5 pass), workspace (69 pass) | Low |
+| `P4-T2` | P1 | Multi-domain valid & malformed conversion regression corpus | Verified | `P4-T1` | `crates/anyvert-app/tests/conversion_corpus.rs` | Valid outputs match format & magic bytes; corrupt inputs never panic | `valid_corpus_converts_and_verifies_outputs_across_all_domains`, `malformed_inputs_never_panic_and_return_clean_errors` | Low |
+| `P4-T3` | P1 | Evaluate Inno Setup / WiX; harden & verify Portable + Setup packaging & install/uninstall matrices | Verified | Phase 1 | `scripts/build-portable.ps1`, `scripts/build-installer.ps1`, `docs/RELEASE_CHECKLIST.md` | Both ZIPs build cleanly from `v1.0.0` binaries; scripts preserve user data & CLI | PowerShell packaging execution + `detect_install_kind` | Low |
+| `P4-T4` | P1 | Full transitive dependency license audit, known limitations, troubleshooting docs, SHA-256 verification | Verified | `P4-T3` | `THIRD_PARTY_LICENSES.md`, `docs/KNOWN_LIMITATIONS.md`, `docs/TROUBLESHOOTING.md` | All 690 external packages audited via `cargo metadata`; docs match reality | `cargo metadata` SPDX check (0 missing/GPL-only crates) | None |
+| `P4-T5` | P2 | Multi-theme Light/Dark, inspector, queue & responsive QA | Verified | Phases 2–3 | `crates/anyvert-ui/src/theme/mod.rs`, `crates/anyvert-ui/src/ui_state.rs` | All 5 themes × Light/Dark resolve distinct canvas/text/accent tokens | `all_five_themes_resolve_cleanly_in_light_and_dark_modes` (pass) | Low |
+| `P4-T6` | P1 | Release validation (`v1.0.0-rc1 -> v1.0.0`) & workspace bump | Verified | `P4-T1`–`P4-T5` | `Cargo.toml`, `CHANGELOG.md`, `README.md`, `docs/NEXT_PHASE_ROADMAP.md` | `fmt`, strict Clippy, tests, release build, and packages pass on `v1.0.0` | Full `v1.0.0` validation & release build | Low |
 
 ---
 

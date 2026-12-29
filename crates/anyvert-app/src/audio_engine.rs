@@ -10,6 +10,7 @@ use flacenc::error::Verify;
 use serde::{Deserialize, Serialize};
 use std::fs::File;
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 use symphonia::core::audio::{Audio, GenericAudioBufferRef};
 use symphonia::core::codecs::audio::AudioDecoderOptions;
 use symphonia::core::errors::Error as SymphoniaError;
@@ -163,8 +164,25 @@ impl ConversionEngine for NativeAudioEngine {
         job: &ConversionJob,
         staging_path: &Path,
     ) -> Result<Vec<ConversionWarning>> {
+        let never = AtomicBool::new(false);
+        self.execute_to_stage_cancellable(job, staging_path, &never)
+    }
+
+    fn execute_to_stage_cancellable(
+        &self,
+        job: &ConversionJob,
+        staging_path: &Path,
+        cancel: &AtomicBool,
+    ) -> Result<Vec<ConversionWarning>> {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(AnyvertError::Cancelled);
+        }
         let bit_depth = job.options.audio_bit_depth.unwrap_or(16);
-        let (mut samples, mut channels, mut sample_rate) = decode_audio_to_i16(&job.source_path)?;
+        let (mut samples, mut channels, mut sample_rate) =
+            decode_audio_to_i16_cancellable(&job.source_path, Some(cancel))?;
+        if cancel.load(Ordering::Relaxed) {
+            return Err(AnyvertError::Cancelled);
+        }
         if samples.is_empty() {
             return Err(AnyvertError::EmptyOutput {
                 path: staging_path.to_path_buf(),
@@ -302,6 +320,14 @@ pub fn inspect_audio(path: &Path) -> Result<AudioInfo> {
 
 /// Decodes the first audio track of `path` into interleaved `i16` PCM samples.
 pub fn decode_audio_to_i16(path: &Path) -> Result<(Vec<i16>, usize, u32)> {
+    decode_audio_to_i16_cancellable(path, None)
+}
+
+/// Cooperative-cancellation-aware audio decode loop.
+pub fn decode_audio_to_i16_cancellable(
+    path: &Path,
+    cancel: Option<&AtomicBool>,
+) -> Result<(Vec<i16>, usize, u32)> {
     let ext_path = to_extended_length_path(path);
     let file = File::open(&ext_path).map_err(|e| AnyvertError::io(path, e))?;
     let mss = MediaSourceStream::new(Box::new(file), Default::default());
@@ -357,6 +383,9 @@ pub fn decode_audio_to_i16(path: &Path) -> Result<(Vec<i16>, usize, u32)> {
     let mut sample_rate = audio_params.sample_rate.unwrap_or(44_100);
 
     loop {
+        if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+            return Err(AnyvertError::Cancelled);
+        }
         let packet = match format.next_packet() {
             Ok(Some(packet)) => packet,
             Ok(None) => break,

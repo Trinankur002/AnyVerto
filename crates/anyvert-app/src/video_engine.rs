@@ -78,7 +78,13 @@ fn inspect_isobmff(file: &mut File, file_size: u64, _path: &Path) -> VideoContai
             if file.read_exact(&mut header[8..16]).is_err() {
                 break;
             }
-            (u64::from_be_bytes(header[8..16].try_into().unwrap()), 16u64)
+            (
+                u64::from_be_bytes([
+                    header[8], header[9], header[10], header[11], header[12], header[13],
+                    header[14], header[15],
+                ]),
+                16u64,
+            )
         } else if size32 == 0 {
             (file_size - pos, 8u64)
         } else {

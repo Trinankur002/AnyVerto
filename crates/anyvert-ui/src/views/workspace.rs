@@ -4,7 +4,8 @@
 use crate::AnyvertApp;
 use crate::components::{
     category_tile, checkbox, dropdown_option, floating_menu, format_chip, ghost_btn, icon_btn,
-    kbd_chip, page_title, primary_btn, secondary_btn, select_trigger, status_badge, surface_card,
+    kbd_chip, page_title, primary_btn, row_status_badge, secondary_btn, select_trigger,
+    surface_card,
 };
 use crate::icons;
 use crate::theme::{self, CardStyle, colors, metrics, shadows};
@@ -566,11 +567,14 @@ pub fn render_workspace_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> 
                                         // Status pill
                                         .child(
                                             div()
-                                                .w(px(104.0))
+                                                .w(px(110.0))
                                                 .flex()
                                                 .justify_end()
                                                 .flex_none()
-                                                .child(status_badge(entry.status)),
+                                                .child(row_status_badge(
+                                                    entry.status,
+                                                    entry.target_format.is_some(),
+                                                )),
                                         )
                                         // Row actions
                                         .child(

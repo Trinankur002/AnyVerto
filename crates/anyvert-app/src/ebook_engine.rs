@@ -1,7 +1,8 @@
 use anyvert_core::{
     AnyvertError, CapabilityArity, ConversionEdgeDescriptor, ConversionFidelity, ConversionJob,
-    ConversionWarning, EngineCapability, EngineDescriptor, FileFormat, Operation,
-    OperationSemantic, Result, to_extended_length_path,
+    ConversionWarning, DEFAULT_MAX_MEMORY_FILE_BYTES, EngineCapability, EngineDescriptor,
+    FileFormat, Operation, OperationSemantic, Result, read_file_bounded, read_to_string_bounded,
+    to_extended_length_path,
 };
 use anyvert_registry::ConversionEngine;
 use pulldown_cmark::{Options as MdOptions, Parser, html};
@@ -153,8 +154,7 @@ impl ConversionEngine for EbookDocumentEngine {
 
         match (job.source_format, job.target_format) {
             (FileFormat::Fb2, target) => {
-                let xml = fs::read_to_string(to_extended_length_path(src))
-                    .map_err(|e| AnyvertError::io(src, e))?;
+                let xml = read_to_string_bounded(src, DEFAULT_MAX_MEMORY_FILE_BYTES, "FB2 eBook")?;
                 let (fb_title, fb_author, body_paras) = parse_fb2(src, &xml)?;
                 let book_title = fb_title.unwrap_or(title);
                 match target {
@@ -195,8 +195,8 @@ impl ConversionEngine for EbookDocumentEngine {
                 }
             }
             (FileFormat::Markdown, FileFormat::Epub) => {
-                let md = fs::read_to_string(to_extended_length_path(src))
-                    .map_err(|e| AnyvertError::io(src, e))?;
+                let md =
+                    read_to_string_bounded(src, DEFAULT_MAX_MEMORY_FILE_BYTES, "Markdown eBook")?;
                 let mut opts = MdOptions::empty();
                 opts.insert(MdOptions::ENABLE_TABLES);
                 opts.insert(MdOptions::ENABLE_STRIKETHROUGH);
@@ -205,8 +205,7 @@ impl ConversionEngine for EbookDocumentEngine {
                 write_epub3(&title, None, &body, staging_path)?;
             }
             (FileFormat::Text, FileFormat::Epub) => {
-                let txt = fs::read_to_string(to_extended_length_path(src))
-                    .map_err(|e| AnyvertError::io(src, e))?;
+                let txt = read_to_string_bounded(src, DEFAULT_MAX_MEMORY_FILE_BYTES, "text eBook")?;
                 let paras: Vec<String> = txt
                     .split("\n\n")
                     .map(|p| p.trim().to_string())
@@ -215,14 +214,12 @@ impl ConversionEngine for EbookDocumentEngine {
                 write_epub3(&title, None, &paras_to_html(&paras), staging_path)?;
             }
             (FileFormat::Html, FileFormat::Epub) => {
-                let raw = fs::read_to_string(to_extended_length_path(src))
-                    .map_err(|e| AnyvertError::io(src, e))?;
+                let raw = read_to_string_bounded(src, DEFAULT_MAX_MEMORY_FILE_BYTES, "HTML eBook")?;
                 let body = extract_html_body(&raw);
                 write_epub3(&title, None, &body, staging_path)?;
             }
             (FileFormat::Rtf, FileFormat::Text) => {
-                let raw =
-                    fs::read(to_extended_length_path(src)).map_err(|e| AnyvertError::io(src, e))?;
+                let raw = read_file_bounded(src, DEFAULT_MAX_MEMORY_FILE_BYTES, "RTF document")?;
                 let text = rtf_to_text(&raw);
                 fs::write(staging_path, text).map_err(|e| AnyvertError::io(staging_path, e))?;
             }

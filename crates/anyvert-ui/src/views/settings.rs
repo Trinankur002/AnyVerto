@@ -633,12 +633,25 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
                         ),
                     ],
                 ))
-                // Edition & Removal / Uninstall
+                // Diagnostics & Edition / Uninstall
                 .child(section_group(
-                    "Edition & Uninstall",
-                    vec![setting_row(
-                        &format!("Remove / Uninstall ({})", app.install_kind.label()),
-                        edition_desc,
+                    "Diagnostics & Uninstall",
+                    vec![
+                        setting_row(
+                            "Local Diagnostic Logs",
+                            &format!(
+                                "Rotating crash and error logs at {} (offline-only, zero telemetry).",
+                                anyvert_app::logs_dir().display()
+                            ),
+                            secondary_btn("set-open-logs", "Open Logs Folder", Some(icons::FOLDER))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.open_logs_folder(cx);
+                                })),
+                            true,
+                        ),
+                        setting_row(
+                            &format!("Remove / Uninstall ({})", app.install_kind.label()),
+                            edition_desc,
                         if app.confirm_uninstall {
                             div()
                                 .flex()

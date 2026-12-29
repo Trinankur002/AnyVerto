@@ -590,3 +590,36 @@ pub mod metrics {
     pub const ICON_SM: Pixels = px(14.0);
     pub const ICON_MD: Pixels = px(16.0);
 }
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn all_five_themes_resolve_cleanly_in_light_and_dark_modes() {
+        for preset in ThemePreset::ALL {
+            for is_dark in [false, true] {
+                set_active_theme(*preset, is_dark);
+                assert_eq!(active_is_dark(), is_dark);
+                let pal = palette();
+                assert_ne!(pal.bg_canvas, pal.text_primary);
+                assert_ne!(pal.accent, pal.bg_canvas);
+                let _ = window_background_appearance();
+            }
+        }
+        assert!(resolve_is_dark(
+            AppearanceMode::Dark,
+            WindowAppearance::Light
+        ));
+        assert!(!resolve_is_dark(
+            AppearanceMode::Light,
+            WindowAppearance::Dark
+        ));
+        assert!(resolve_is_dark(
+            AppearanceMode::System,
+            WindowAppearance::Dark
+        ));
+        // Reset default slot
+        set_active_theme(ThemePreset::default(), true);
+    }
+}

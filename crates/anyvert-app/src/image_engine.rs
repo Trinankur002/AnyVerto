@@ -1,7 +1,7 @@
 use anyvert_core::{
     AnyvertError, CapabilityArity, ConversionEdgeDescriptor, ConversionFidelity, ConversionJob,
-    ConversionWarning, EngineCapability, EngineDescriptor, FileFormat, Operation,
-    OperationSemantic, Result, to_extended_length_path,
+    ConversionWarning, DEFAULT_MAX_MEMORY_FILE_BYTES, EngineCapability, EngineDescriptor,
+    FileFormat, Operation, OperationSemantic, Result, read_file_bounded, to_extended_length_path,
 };
 use anyvert_registry::ConversionEngine;
 use flate2::read::GzDecoder;
@@ -23,6 +23,7 @@ use image::{AnimationDecoder, ColorType, DynamicImage, Frame, ImageEncoder, Rgba
 use std::fs::{self, File};
 use std::io::{BufReader, BufWriter, Read};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 pub struct RasterImageEngine;
 
@@ -205,6 +206,19 @@ impl ConversionEngine for RasterImageEngine {
         job: &ConversionJob,
         staging_path: &Path,
     ) -> Result<Vec<ConversionWarning>> {
+        let never = AtomicBool::new(false);
+        self.execute_to_stage_cancellable(job, staging_path, &never)
+    }
+
+    fn execute_to_stage_cancellable(
+        &self,
+        job: &ConversionJob,
+        staging_path: &Path,
+        cancel: &AtomicBool,
+    ) -> Result<Vec<ConversionWarning>> {
+        if cancel.load(Ordering::Relaxed) {
+            return Err(AnyvertError::Cancelled);
+        }
         let mut warnings = Vec::new();
 
         if let Some(q) = job.options.quality
@@ -228,7 +242,7 @@ impl ConversionEngine for RasterImageEngine {
             && job.target_format == FileFormat::Gif
             && !has_transform
         {
-            let frames = transcode_gif_animated(&job.source_path, staging_path)?;
+            let frames = transcode_gif_animated(&job.source_path, staging_path, Some(cancel))?;
             if frames > 1 {
                 warnings.push(ConversionWarning::info(
                     "gif_animation_preserved",
@@ -240,8 +254,11 @@ impl ConversionEngine for RasterImageEngine {
 
         let mut img = match job.source_format {
             FileFormat::Svg => {
-                let raw = fs::read(to_extended_length_path(&job.source_path))
-                    .map_err(|e| AnyvertError::io(&job.source_path, e))?;
+                let raw = read_file_bounded(
+                    &job.source_path,
+                    DEFAULT_MAX_MEMORY_FILE_BYTES,
+                    "SVG image",
+                )?;
                 rasterize_svg_bytes(
                     &raw,
                     &job.source_path,
@@ -291,7 +308,13 @@ impl ConversionEngine for RasterImageEngine {
         };
 
         // Apply optional rotation and flips.
+        if cancel.load(Ordering::Relaxed) {
+            return Err(AnyvertError::Cancelled);
+        }
         img = apply_transforms(img, &job.options)?;
+        if cancel.load(Ordering::Relaxed) {
+            return Err(AnyvertError::Cancelled);
+        }
 
         if job.target_format == FileFormat::Ico && (img.width() > 256 || img.height() > 256) {
             img = resize_image(img, Some(256), Some(256), true)?;
@@ -485,7 +508,7 @@ impl ConversionEngine for RasterImageEngine {
 
 pub(crate) fn decompress_svgz(path: &Path) -> Result<Vec<u8>> {
     let f = File::open(to_extended_length_path(path)).map_err(|e| AnyvertError::io(path, e))?;
-    let mut decoder = GzDecoder::new(f);
+    let mut decoder = GzDecoder::new(f).take(DEFAULT_MAX_MEMORY_FILE_BYTES + 1);
     let mut buf = Vec::new();
     decoder
         .read_to_end(&mut buf)
@@ -493,22 +516,35 @@ pub(crate) fn decompress_svgz(path: &Path) -> Result<Vec<u8>> {
             path: path.to_path_buf(),
             message: format!("invalid SVGZ gzip stream: {e}"),
         })?;
+    if buf.len() as u64 > DEFAULT_MAX_MEMORY_FILE_BYTES {
+        return Err(AnyvertError::InvalidOption {
+            name: "file_size".to_string(),
+            reason: "decompressed SVGZ exceeds 512 MiB limit".to_string(),
+        });
+    }
     Ok(buf)
 }
 
-fn transcode_gif_animated(src: &Path, dst: &Path) -> Result<usize> {
+fn transcode_gif_animated(src: &Path, dst: &Path, cancel: Option<&AtomicBool>) -> Result<usize> {
     let file = File::open(to_extended_length_path(src)).map_err(|e| AnyvertError::io(src, e))?;
     let decoder = GifDecoder::new(BufReader::new(file)).map_err(|e| AnyvertError::ImageError {
         path: src.to_path_buf(),
         message: format!("failed to decode GIF: {e}"),
     })?;
-    let frames = decoder
-        .into_frames()
-        .collect_frames()
-        .map_err(|e| AnyvertError::ImageError {
+    let mut frames = Vec::new();
+    for frame_res in decoder.into_frames() {
+        if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+            return Err(AnyvertError::Cancelled);
+        }
+        let frame = frame_res.map_err(|e| AnyvertError::ImageError {
             path: src.to_path_buf(),
             message: format!("failed to decode GIF frames: {e}"),
         })?;
+        frames.push(frame);
+    }
+    if cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+        return Err(AnyvertError::Cancelled);
+    }
     let count = frames.len();
     let out = File::create(dst).map_err(|e| AnyvertError::io(dst, e))?;
     let mut encoder = GifEncoder::new(BufWriter::new(out));

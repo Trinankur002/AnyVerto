@@ -2,6 +2,44 @@
 
 All notable changes to Anyvert will be documented in this file.
 
+## [1.0.0] - 2026-12-29 (Phase 4 — Production Release Hardening)
+
+### Added
+- **CLI & Multi-Domain Conversion Corpus Tests**: Added `crates/anyvert-cli/tests/cli_e2e.rs` (testing compiled `anyvert-cli` binary workflows & exit codes end-to-end) and `crates/anyvert-app/tests/conversion_corpus.rs` (valid & intentionally malformed inputs across Images, Audio, Video container inspection, PDF, Archives, Structured Data, eBooks, 3D Meshes, GIS, Fonts, and Subtitles).
+- **UI View-Model & Multi-Theme Polarity Tests**: Added Light/Dark polarity resolution and palette contrast tests across all 5 design languages in `theme::tests` plus Command Palette & deep-inspector category tests in `ui_state::tests`.
+- **Production Documentation & Compliance**:
+  - Updated [`THIRD_PARTY_LICENSES.md`](THIRD_PARTY_LICENSES.md) with `embed-resource` and full 690-package transitive SPDX audit from `cargo metadata`.
+  - Published [`docs/KNOWN_LIMITATIONS.md`](docs/KNOWN_LIMITATIONS.md), [`docs/TROUBLESHOOTING.md`](docs/TROUBLESHOOTING.md), and [`docs/RELEASE_CHECKLIST.md`](docs/RELEASE_CHECKLIST.md).
+
+### Verified
+- Full workspace formatting (`cargo fmt --all -- --check`), strict Clippy (`-D warnings`), workspace unit/E2E/corpus test suites, release build (`v1.0.0`), Portable & Setup ZIP packaging, and `SHA256SUMS.txt` checksum verification.
+
+## [0.8.0] - 2026-12-29 (Phase 3 — Performance, Reliability & Large-File Hardening)
+
+### Added
+- **Streaming Large-Dataset & Compression Pipelines**: Added bounded-RAM `BufReader`/`BufWriter` streaming for `CSV <-> TSV`, `CSV/TSV -> JSONL`, two-pass `JSONL -> CSV/TSV`, `JSONL` normalization, text merging, and 64 KiB chunked single-stream compression (`Gzip`, `XZ`, `LZMA`, `LZ4`, `Brotli`).
+- **Bounded In-Memory Guardrails (`anyvert-core`)**: Added `read_file_bounded` and `read_to_string_bounded` (`DEFAULT_MAX_MEMORY_FILE_BYTES = 512 MiB`) across all non-streaming DOM, 3D mesh, GIS, Font, eBook, SVG/SVGZ, Office, and structured-data loaders to surface clear size-limit errors instead of OOM panics.
+- **Cooperative Mid-Operation Cancellation**: Added `ConversionEngine::execute_to_stage_cancellable` across `PureArchiveEngine` (ZIP, 7z, RAR, TAR/Gzip/XZ/Bz2 loops + stream copy), `NativeAudioEngine` (Symphonia packet decode loop), `RasterImageEngine` (GIF frame loop + transforms), and streaming `DataMarkupEngine`.
+- **Zero-Telemetry Rotating Diagnostics & Panic Hook**: Added `crates/anyvert-app/src/logging.rs` writing rotating logs (`2 MiB` × 3 backups) under `%LOCALAPPDATA%\Anyvert\logs\anyvert.log`, installed panic hooks in `anyvert-ui` and `anyvert-cli`, added Settings → **Open Logs Folder**, and added a `Ctrl+K` palette action.
+- **Benchmark Suite Documentation**: Recorded real Windows x64 release measurements (`anyvert-ui.exe` 36.42 MiB / 360 ms startup / 90 MiB idle RAM; 100 PNG->WebP in 411 ms; 112 MiB CSV->TSV in 1.33 s; 100 MiB WAV->FLAC in 857 ms; 500 MiB guarded ZIP extract in 529 ms) in [`docs/BENCHMARKS.md`](docs/BENCHMARKS.md).
+
+### Fixed
+- **Batch Reservation Scaling (`service.rs`, `safety.rs`)**: Replaced `O(N²)` `Vec<PathBuf>` batch output reservation with canonical normalized `HashSet<String>` (`plan_output_path_set`).
+- **Production `.unwrap()` Removal**: Eliminated all 32 slice `try_into().unwrap()` calls across binary parsers (`mesh_gis_font_engine.rs`, `video_engine.rs`) and replaced all 9 `Mutex::lock().unwrap()` calls in `service.rs` with poison-safe handling.
+
+## [0.7.0] - 2026-12-29 (Phase 2 — Product UI/UX & Backend Feature Integration)
+
+### Added
+- **Expanded Navigation (`Home` & `Toolbox`)**: Added a **Home** overview dashboard (KPIs, featured utilities, saved presets, recent activity) and a **Toolbox** page (`Ctrl+1..=6` shortcuts) organizing **22 built-in utilities & deep inspectors** across 10 searchable categories (*Images, Audio, Video, Documents, Archives, eBooks, 3D, GIS, Fonts, File Utilities*).
+- **`Ctrl+K` Command Palette & Keyboard Traversal**: Added a floating quick-action palette to jump between pages, launch any Toolbox tool, run queue actions, save presets, and switch themes/color modes; added `Up`/`Down` queue selection navigation and `Tab`/`Shift+Tab` page cycling.
+- **Deep Metadata & Waveform Integration in Inspector**: Focused files asynchronously inspect metadata in `File Settings` (image dimensions/EXIF, audio codec + inline visual **waveform bar strip**, video container boxes, PDF pages/encryption, archive entry counts, EPUB DRM/chapters, 3D bounds, GIS CRS/bounds, font glyphs) with one-click jump to **Full View** in Toolbox.
+- **Audio & Image Conversion Controls + Per-File Presets**: Exposed **Audio Sample Rate** (`48/44.1/32/22/16 kHz`), **Audio Channels** (`Mono`/`Stereo`), and dimension-aware **Image Center Crop** (`1:1`, `16:9`, `4:3`, `50%`) in `File Settings`, plus named **Conversion Presets** (`Save`, `Apply`, `Delete`) persisted in `settings.json`.
+- **Anchored Sidebar Theme & Polarity Switcher**: Clicking the bottom-left theme pill now opens a floating menu to pick any of the 5 design languages or Light/Dark/System color mode directly.
+
+### Fixed
+- **Inspector Format Parity (`ui_state.rs`)**: Fixed missing `JXL`, `TTML`, and MicroDVD `.sub` format support by deriving image, crop, audio, and subtitle sections from category/capability helpers.
+- **UI Polish & Contrast**: Improved **Apple Glass Light** off-state toggle contrast with crisp track borders; hid the bottom Convert dock outside `Queue` (unless a batch is running) to prevent Settings clipping; added distinct **`Needs format`** status badges when a row has no target format selected; replaced the disabled `media-hint` Smart Action stub with actionable `Audio → Lossless FLAC` and `Extract Audio → WAV` actions.
+
 ## [0.6.2] - 2026-12-29 (Phase 1 — Security, Stability & Version Hygiene)
 
 ### Security

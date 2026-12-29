@@ -1,7 +1,8 @@
 use anyvert_core::{
     AnyvertError, CapabilityArity, ConversionEdgeDescriptor, ConversionFidelity, ConversionJob,
-    ConversionWarning, EngineCapability, EngineDescriptor, FileFormat, Operation,
-    OperationSemantic, Result, to_extended_length_path,
+    ConversionWarning, DEFAULT_MAX_MEMORY_FILE_BYTES, EngineCapability, EngineDescriptor,
+    FileFormat, Operation, OperationSemantic, Result, read_file_bounded, read_to_string_bounded,
+    to_extended_length_path,
 };
 use anyvert_registry::ConversionEngine;
 use base64::Engine as _;
@@ -11,8 +12,10 @@ use pulldown_cmark::{Event, Options as MdOptions, Parser, TagEnd, html};
 use quick_xml::Reader as XmlReader;
 use quick_xml::events::Event as XmlEvent;
 use serde_json::{Map, Number, Value};
-use std::fs;
+use std::fs::{self, File};
+use std::io::{BufRead, BufReader, BufWriter, Write};
 use std::path::Path;
+use std::sync::atomic::{AtomicBool, Ordering};
 
 /// Pure-Rust engine for structured data (`CSV`, `TSV`, `JSON`, `JSONL`, `JSON5`, `TOML`,
 /// `YAML`, `XML`, `INI`), spreadsheets (`XLSX`, `XLS`, `ODS`), markup (`Markdown`, `HTML`),
@@ -315,12 +318,55 @@ impl ConversionEngine for DataMarkupEngine {
         job: &ConversionJob,
         staging_path: &Path,
     ) -> Result<Vec<ConversionWarning>> {
+        let never = AtomicBool::new(false);
+        self.execute_to_stage_cancellable(job, staging_path, &never)
+    }
+
+    fn execute_to_stage_cancellable(
+        &self,
+        job: &ConversionJob,
+        staging_path: &Path,
+        cancel: &AtomicBool,
+    ) -> Result<Vec<ConversionWarning>> {
         let src = &job.source_path;
         let ext_src = to_extended_length_path(src);
 
+        // Streaming line/record fast paths for large tabular and JSONL datasets (bounded O(row) RAM).
+        match (job.source_format, job.target_format) {
+            (FileFormat::Csv, FileFormat::Tsv) => {
+                stream_delimited_transcode(src, staging_path, ',', '\t', Some(cancel))?;
+                return Ok(Vec::new());
+            }
+            (FileFormat::Tsv, FileFormat::Csv) => {
+                stream_delimited_transcode(src, staging_path, '\t', ',', Some(cancel))?;
+                return Ok(Vec::new());
+            }
+            (FileFormat::Csv, FileFormat::Jsonl) => {
+                stream_delimited_to_jsonl(src, staging_path, ',', Some(cancel))?;
+                return Ok(Vec::new());
+            }
+            (FileFormat::Tsv, FileFormat::Jsonl) => {
+                stream_delimited_to_jsonl(src, staging_path, '\t', Some(cancel))?;
+                return Ok(Vec::new());
+            }
+            (FileFormat::Jsonl, FileFormat::Csv) => {
+                stream_jsonl_to_delimited(src, staging_path, ',', Some(cancel))?;
+                return Ok(Vec::new());
+            }
+            (FileFormat::Jsonl, FileFormat::Tsv) => {
+                stream_jsonl_to_delimited(src, staging_path, '\t', Some(cancel))?;
+                return Ok(Vec::new());
+            }
+            (FileFormat::Jsonl, FileFormat::Jsonl) => {
+                stream_normalize_jsonl(src, staging_path, Some(cancel))?;
+                return Ok(Vec::new());
+            }
+            _ => {}
+        }
+
         // Base64 encode/decode/normalize (fixes Base64 -> Base64 semantic bug!)
         if job.source_format == FileFormat::Base64 {
-            let raw = fs::read_to_string(&ext_src).map_err(|e| AnyvertError::io(src, e))?;
+            let raw = read_to_string_bounded(src, DEFAULT_MAX_MEMORY_FILE_BYTES, "Base64 input")?;
             let compact: String = raw.chars().filter(|c| !c.is_whitespace()).collect();
             let decoded = BASE64_STD
                 .decode(&compact)
@@ -338,7 +384,7 @@ impl ConversionEngine for DataMarkupEngine {
             return Ok(Vec::new());
         }
         if job.target_format == FileFormat::Base64 {
-            let raw = fs::read(&ext_src).map_err(|e| AnyvertError::io(src, e))?;
+            let raw = read_file_bounded(src, DEFAULT_MAX_MEMORY_FILE_BYTES, "Base64 encode input")?;
             let encoded = BASE64_STD.encode(&raw);
             fs::write(staging_path, encoded).map_err(|e| AnyvertError::io(staging_path, e))?;
             return Ok(Vec::new());
@@ -363,14 +409,16 @@ impl ConversionEngine for DataMarkupEngine {
             || matches!(job.target_format, FileFormat::MsgPack | FileFormat::Cbor)
         {
             let val = if job.source_format == FileFormat::MsgPack {
-                let bytes = fs::read(&ext_src).map_err(|e| AnyvertError::io(src, e))?;
+                let bytes =
+                    read_file_bounded(src, DEFAULT_MAX_MEMORY_FILE_BYTES, "MessagePack file")?;
                 rmp_serde::from_slice::<Value>(&bytes).map_err(|e| map_conv_err(src, e))?
             } else if job.source_format == FileFormat::Cbor {
-                let bytes = fs::read(&ext_src).map_err(|e| AnyvertError::io(src, e))?;
+                let bytes = read_file_bounded(src, DEFAULT_MAX_MEMORY_FILE_BYTES, "CBOR file")?;
                 ciborium::from_reader::<Value, _>(bytes.as_slice())
                     .map_err(|e| map_conv_err(src, e))?
             } else {
-                let txt = fs::read_to_string(&ext_src).map_err(|e| AnyvertError::io(src, e))?;
+                let txt =
+                    read_to_string_bounded(src, DEFAULT_MAX_MEMORY_FILE_BYTES, "structured text")?;
                 parse_structured(src, &txt, job.source_format)?
             };
 
@@ -394,7 +442,8 @@ impl ConversionEngine for DataMarkupEngine {
             return Ok(Vec::new());
         }
 
-        let input = fs::read_to_string(&ext_src).map_err(|e| AnyvertError::io(src, e))?;
+        let input =
+            read_to_string_bounded(src, DEFAULT_MAX_MEMORY_FILE_BYTES, "text/structured input")?;
         let mut warnings = Vec::new();
 
         // Structured data hub via serde_json::Value
@@ -1878,6 +1927,238 @@ fn fmt_ts_ass(ms: u64) -> String {
     format!("{h}:{m:02}:{s:02}.{cs:02}")
 }
 
+fn write_delimited_row<W: Write>(
+    writer: &mut W,
+    row: &[String],
+    delim: char,
+) -> std::io::Result<()> {
+    for (i, cell) in row.iter().enumerate() {
+        if i > 0 {
+            writer.write_all(delim.encode_utf8(&mut [0; 4]).as_bytes())?;
+        }
+        if cell.contains(delim) || cell.contains('"') || cell.contains('\n') || cell.contains('\r')
+        {
+            writer.write_all(b"\"")?;
+            writer.write_all(cell.replace('"', "\"\"").as_bytes())?;
+            writer.write_all(b"\"")?;
+        } else {
+            writer.write_all(cell.as_bytes())?;
+        }
+    }
+    writer.write_all(b"\n")
+}
+
+fn stream_csv_records<R: BufRead, F: FnMut(Vec<String>) -> Result<()>>(
+    src: &Path,
+    reader: &mut R,
+    delim: char,
+    cancel: Option<&AtomicBool>,
+    mut on_row: F,
+) -> Result<()> {
+    let mut row = Vec::new();
+    let mut field = String::new();
+    let mut in_quotes = false;
+    let mut had_content = false;
+    let mut first_line = true;
+    let mut line = String::new();
+    let mut row_idx = 0usize;
+
+    loop {
+        if row_idx.is_multiple_of(256) && cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+            return Err(AnyvertError::Cancelled);
+        }
+        line.clear();
+        let n = reader
+            .read_line(&mut line)
+            .map_err(|e| AnyvertError::io(src, e))?;
+        if n == 0 {
+            break;
+        }
+        let chunk = if first_line {
+            first_line = false;
+            line.strip_prefix('\u{feff}').unwrap_or(&line)
+        } else {
+            &line
+        };
+
+        let mut chars = chunk.chars().peekable();
+        while let Some(c) = chars.next() {
+            if in_quotes {
+                if c == '"' {
+                    if chars.peek() == Some(&'"') {
+                        field.push('"');
+                        chars.next();
+                    } else {
+                        in_quotes = false;
+                    }
+                } else {
+                    field.push(c);
+                }
+                had_content = true;
+            } else if c == '"' && field.is_empty() {
+                in_quotes = true;
+                had_content = true;
+            } else if c == delim {
+                row.push(std::mem::take(&mut field));
+                had_content = true;
+            } else if c == '\r' || c == '\n' {
+                if c == '\r' && chars.peek() == Some(&'\n') {
+                    chars.next();
+                }
+                if had_content || !row.is_empty() || !field.is_empty() {
+                    row.push(std::mem::take(&mut field));
+                    on_row(std::mem::take(&mut row))?;
+                    row_idx += 1;
+                    had_content = false;
+                }
+            } else {
+                field.push(c);
+                had_content = true;
+            }
+        }
+    }
+    if had_content || !row.is_empty() || !field.is_empty() {
+        row.push(field);
+        on_row(row)?;
+    }
+    Ok(())
+}
+
+fn stream_delimited_transcode(
+    src: &Path,
+    dst: &Path,
+    src_delim: char,
+    dst_delim: char,
+    cancel: Option<&AtomicBool>,
+) -> Result<()> {
+    let file = File::open(to_extended_length_path(src)).map_err(|e| AnyvertError::io(src, e))?;
+    let mut reader = BufReader::with_capacity(128 * 1024, file);
+    let out = File::create(dst).map_err(|e| AnyvertError::io(dst, e))?;
+    let mut writer = BufWriter::with_capacity(128 * 1024, out);
+    stream_csv_records(src, &mut reader, src_delim, cancel, |row| {
+        write_delimited_row(&mut writer, &row, dst_delim).map_err(|e| AnyvertError::io(dst, e))
+    })?;
+    writer.flush().map_err(|e| AnyvertError::io(dst, e))
+}
+
+fn stream_delimited_to_jsonl(
+    src: &Path,
+    dst: &Path,
+    src_delim: char,
+    cancel: Option<&AtomicBool>,
+) -> Result<()> {
+    let file = File::open(to_extended_length_path(src)).map_err(|e| AnyvertError::io(src, e))?;
+    let mut reader = BufReader::with_capacity(128 * 1024, file);
+    let out = File::create(dst).map_err(|e| AnyvertError::io(dst, e))?;
+    let mut writer = BufWriter::with_capacity(128 * 1024, out);
+    let mut headers: Option<Vec<String>> = None;
+
+    stream_csv_records(src, &mut reader, src_delim, cancel, |row| {
+        if let Some(hdr) = &headers {
+            let mut obj = Map::new();
+            for (i, key) in hdr.iter().enumerate() {
+                let val = row.get(i).cloned().unwrap_or_default();
+                obj.insert(key.clone(), Value::String(val));
+            }
+            serde_json::to_writer(&mut writer, &Value::Object(obj))
+                .map_err(|e| map_conv_err(src, e))?;
+            writer
+                .write_all(b"\n")
+                .map_err(|e| AnyvertError::io(dst, e))?;
+        } else {
+            headers = Some(row);
+        }
+        Ok(())
+    })?;
+    writer.flush().map_err(|e| AnyvertError::io(dst, e))
+}
+
+fn stream_jsonl_to_delimited(
+    src: &Path,
+    dst: &Path,
+    dst_delim: char,
+    cancel: Option<&AtomicBool>,
+) -> Result<()> {
+    // Pass 1: discover header keys in order without keeping all parsed JSON values in memory.
+    let mut headers: Vec<String> = Vec::new();
+    let f1 = File::open(to_extended_length_path(src)).map_err(|e| AnyvertError::io(src, e))?;
+    let r1 = BufReader::with_capacity(128 * 1024, f1);
+    for (idx, line_res) in r1.lines().enumerate() {
+        if idx.is_multiple_of(256) && cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+            return Err(AnyvertError::Cancelled);
+        }
+        let raw = line_res.map_err(|e| AnyvertError::io(src, e))?;
+        let trimmed = raw.strip_prefix('\u{feff}').unwrap_or(&raw).trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let val: Value = serde_json::from_str(trimmed)
+            .map_err(|e| map_conv_err(src, format!("line {}: {e}", idx + 1)))?;
+        if let Some(obj) = val.as_object() {
+            for k in obj.keys() {
+                if !headers.contains(k) {
+                    headers.push(k.clone());
+                }
+            }
+        }
+    }
+
+    // Pass 2: stream delimited rows directly to disk.
+    let out = File::create(dst).map_err(|e| AnyvertError::io(dst, e))?;
+    let mut writer = BufWriter::with_capacity(128 * 1024, out);
+    write_delimited_row(&mut writer, &headers, dst_delim).map_err(|e| AnyvertError::io(dst, e))?;
+
+    let f2 = File::open(to_extended_length_path(src)).map_err(|e| AnyvertError::io(src, e))?;
+    let r2 = BufReader::with_capacity(128 * 1024, f2);
+    for (idx, line_res) in r2.lines().enumerate() {
+        if idx.is_multiple_of(256) && cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+            return Err(AnyvertError::Cancelled);
+        }
+        let raw = line_res.map_err(|e| AnyvertError::io(src, e))?;
+        let trimmed = raw.strip_prefix('\u{feff}').unwrap_or(&raw).trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let val: Value = serde_json::from_str(trimmed)
+            .map_err(|e| map_conv_err(src, format!("line {}: {e}", idx + 1)))?;
+        let obj = val.as_object();
+        let row: Vec<String> = headers
+            .iter()
+            .map(|h| match obj.and_then(|m| m.get(h)) {
+                Some(Value::String(s)) => s.clone(),
+                Some(Value::Null) | None => String::new(),
+                Some(other) => other.to_string(),
+            })
+            .collect();
+        write_delimited_row(&mut writer, &row, dst_delim).map_err(|e| AnyvertError::io(dst, e))?;
+    }
+    writer.flush().map_err(|e| AnyvertError::io(dst, e))
+}
+
+fn stream_normalize_jsonl(src: &Path, dst: &Path, cancel: Option<&AtomicBool>) -> Result<()> {
+    let file = File::open(to_extended_length_path(src)).map_err(|e| AnyvertError::io(src, e))?;
+    let reader = BufReader::with_capacity(128 * 1024, file);
+    let out = File::create(dst).map_err(|e| AnyvertError::io(dst, e))?;
+    let mut writer = BufWriter::with_capacity(128 * 1024, out);
+    for (idx, line_res) in reader.lines().enumerate() {
+        if idx.is_multiple_of(256) && cancel.is_some_and(|c| c.load(Ordering::Relaxed)) {
+            return Err(AnyvertError::Cancelled);
+        }
+        let raw = line_res.map_err(|e| AnyvertError::io(src, e))?;
+        let trimmed = raw.strip_prefix('\u{feff}').unwrap_or(&raw).trim();
+        if trimmed.is_empty() {
+            continue;
+        }
+        let val: Value = serde_json::from_str(trimmed)
+            .map_err(|e| map_conv_err(src, format!("line {}: {e}", idx + 1)))?;
+        serde_json::to_writer(&mut writer, &val).map_err(|e| map_conv_err(src, e))?;
+        writer
+            .write_all(b"\n")
+            .map_err(|e| AnyvertError::io(dst, e))?;
+    }
+    writer.flush().map_err(|e| AnyvertError::io(dst, e))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -2012,5 +2293,57 @@ mod tests {
         let v: Value = serde_json::from_str(&fs::read_to_string(&back_path).unwrap()).unwrap();
         assert_eq!(v["name"], "AnyVert");
         assert_eq!(v["phase"], 4);
+    }
+
+    #[test]
+    fn streams_csv_tsv_and_jsonl_without_whole_file_load() {
+        let dir = tempfile::tempdir().unwrap();
+        let csv_path = dir.path().join("input.csv");
+        let tsv_path = dir.path().join("out.tsv");
+        let jsonl_path = dir.path().join("out.jsonl");
+        let back_csv = dir.path().join("back.csv");
+        fs::write(
+            &csv_path,
+            "\u{feff}id,note\n1,\"hello, world\"\n2,\"line1\nline2\"\n",
+        )
+        .unwrap();
+
+        let eng = DataMarkupEngine::new();
+        let mk = |src: &Path, sf: FileFormat, tf: FileFormat| anyvert_core::ConversionJob {
+            file_id: 1,
+            source_path: src.to_path_buf(),
+            source_format: sf,
+            target_format: tf,
+            options: anyvert_core::ConversionOptions::default(),
+            output_policy: anyvert_core::OutputPolicy::default(),
+        };
+
+        eng.execute_to_stage(&mk(&csv_path, FileFormat::Csv, FileFormat::Tsv), &tsv_path)
+            .unwrap();
+        eng.execute_to_stage(
+            &mk(&tsv_path, FileFormat::Tsv, FileFormat::Jsonl),
+            &jsonl_path,
+        )
+        .unwrap();
+        eng.execute_to_stage(
+            &mk(&jsonl_path, FileFormat::Jsonl, FileFormat::Csv),
+            &back_csv,
+        )
+        .unwrap();
+
+        let back = parse_csv_rfc4180(&fs::read_to_string(&back_csv).unwrap(), ',');
+        assert_eq!(back.len(), 3);
+        assert_eq!(back[1], vec!["1", "hello, world"]);
+        assert_eq!(back[2], vec!["2", "line1\nline2"]);
+
+        let canceled = AtomicBool::new(true);
+        let err = eng
+            .execute_to_stage_cancellable(
+                &mk(&csv_path, FileFormat::Csv, FileFormat::Tsv),
+                &dir.path().join("cancel.tsv"),
+                &canceled,
+            )
+            .unwrap_err();
+        assert!(matches!(err, AnyvertError::Cancelled));
     }
 }

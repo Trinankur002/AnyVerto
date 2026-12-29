@@ -22,14 +22,14 @@ pub fn merge_text_files(
             fs::File::create(stage.temp_path()).map_err(|e| AnyvertError::io(destination, e))?;
         let mut w = BufWriter::new(out);
         for (i, src) in sources.iter().enumerate() {
-            let content = fs::read_to_string(to_extended_length_path(src))
-                .map_err(|e| AnyvertError::io(src, e))?;
             if i > 0 {
                 w.write_all(b"\n")
                     .map_err(|e| AnyvertError::io(destination, e))?;
             }
-            w.write_all(content.as_bytes())
-                .map_err(|e| AnyvertError::io(destination, e))?;
+            let f = fs::File::open(to_extended_length_path(src))
+                .map_err(|e| AnyvertError::io(src, e))?;
+            let mut r = BufReader::new(f);
+            std::io::copy(&mut r, &mut w).map_err(|e| AnyvertError::io(src, e))?;
         }
         w.flush().map_err(|e| AnyvertError::io(destination, e))?;
     }

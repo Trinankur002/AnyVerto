@@ -8,3 +8,6 @@ license = "PolyForm-Noncommercial-1.0.0"
 anyvert-app = { path = "../anyvert-app" }
 anyvert-core = { path = "../anyvert-core" }
 serde_json = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

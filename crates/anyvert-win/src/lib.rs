@@ -510,6 +510,23 @@ pub fn reveal_in_explorer(path: &Path) -> std::io::Result<()> {
     }
 }
 
+/// Opens a folder directly in Windows File Explorer.
+pub fn open_folder_in_explorer(dir: &Path) -> std::io::Result<()> {
+    #[cfg(windows)]
+    {
+        std::fs::create_dir_all(dir)?;
+        std::process::Command::new("explorer.exe")
+            .arg(dir)
+            .spawn()?;
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = dir;
+        Ok(())
+    }
+}
+
 #[cfg(windows)]
 mod ipc {
     use super::*;

@@ -1,11 +1,12 @@
 use anyvert_core::{
-    AppConfig, AtomicStage, CollisionPolicy, ConversionJob, ConversionOptions, ConversionResult,
-    EngineDescriptor, FileEntry, FileFormat, JobStatus, Operation, OutputPolicy, ProgressEvent,
-    Result, plan_output_path,
+    AnyvertError, AppConfig, AtomicStage, CollisionPolicy, ConversionJob, ConversionOptions,
+    ConversionResult, EngineDescriptor, FileEntry, FileFormat, JobStatus, Operation, OutputPolicy,
+    ProgressEvent, Result, normalize_path_key, plan_output_path_set,
 };
 use anyvert_detect::inspect_file;
 use anyvert_registry::{EngineRegistry, GlobalFormatOption};
-use std::path::{Path, PathBuf};
+use std::collections::HashSet;
+use std::path::Path;
 use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
@@ -153,14 +154,18 @@ impl AnyvertService {
     {
         let total = jobs.len();
         let workers = concurrency.clamp(1, 8).min(total.max(1));
+        crate::logging::log_info(
+            "batch",
+            &format!("starting parallel batch: {total} job(s), {workers} worker(s)"),
+        );
         let callback = Mutex::new(on_progress);
         callback
             .lock()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .call_progress(ProgressEvent::BatchStarted { total });
 
         let next_idx = AtomicUsize::new(0);
-        let reserved_outputs: Mutex<Vec<PathBuf>> = Mutex::new(Vec::with_capacity(total));
+        let reserved_keys: Mutex<HashSet<String>> = Mutex::new(HashSet::with_capacity(total));
         let results: Mutex<Vec<ConversionResult>> = Mutex::new(Vec::with_capacity(total));
 
         std::thread::scope(|scope| {
@@ -184,10 +189,13 @@ impl AnyvertService {
                                 error_message: Some("Cancelled before start.".to_string()),
                                 renamed_from_collision: false,
                             };
-                            results.lock().unwrap().push(res.clone());
+                            results
+                                .lock()
+                                .unwrap_or_else(|e| e.into_inner())
+                                .push(res.clone());
                             callback
                                 .lock()
-                                .unwrap()
+                                .unwrap_or_else(|e| e.into_inner())
                                 .call_progress(ProgressEvent::JobFinished {
                                     index,
                                     total,
@@ -203,7 +211,7 @@ impl AnyvertService {
                             .unwrap_or_default();
                         callback
                             .lock()
-                            .unwrap()
+                            .unwrap_or_else(|e| e.into_inner())
                             .call_progress(ProgressEvent::JobStarted {
                                 file_id: job.file_id,
                                 index,
@@ -211,11 +219,14 @@ impl AnyvertService {
                                 filename,
                             });
 
-                        let result = self.execute_single_job(job, cancel_flag, &reserved_outputs);
-                        results.lock().unwrap().push(result.clone());
+                        let result = self.execute_single_job(job, cancel_flag, &reserved_keys);
+                        results
+                            .lock()
+                            .unwrap_or_else(|e| e.into_inner())
+                            .push(result.clone());
                         callback
                             .lock()
-                            .unwrap()
+                            .unwrap_or_else(|e| e.into_inner())
                             .call_progress(ProgressEvent::JobFinished {
                                 index,
                                 total,
@@ -226,7 +237,7 @@ impl AnyvertService {
             }
         });
 
-        let results = results.into_inner().unwrap();
+        let results = results.into_inner().unwrap_or_else(|e| e.into_inner());
         let mut summary = BatchSummary::default();
         for res in &results {
             match res.status {
@@ -238,10 +249,17 @@ impl AnyvertService {
             }
         }
         summary.results = results;
+        crate::logging::log_info(
+            "batch",
+            &format!(
+                "finished batch: {} succeeded, {} failed, {} skipped, {} cancelled",
+                summary.succeeded, summary.failed, summary.skipped, summary.cancelled
+            ),
+        );
 
         callback
             .lock()
-            .unwrap()
+            .unwrap_or_else(|e| e.into_inner())
             .call_progress(ProgressEvent::BatchFinished {
                 succeeded: summary.succeeded,
                 failed: summary.failed,
@@ -255,7 +273,7 @@ impl AnyvertService {
         &self,
         job: &ConversionJob,
         cancel_flag: &AtomicBool,
-        reserved_outputs: &Mutex<Vec<PathBuf>>,
+        reserved_keys: &Mutex<HashSet<String>>,
     ) -> ConversionResult {
         let (engine, _cap) = match self.registry.resolve_engine(
             Operation::Convert,
@@ -264,6 +282,7 @@ impl AnyvertService {
         ) {
             Ok(pair) => pair,
             Err(err) => {
+                crate::logging::log_error("job", &err.to_string());
                 return ConversionResult {
                     file_id: job.file_id,
                     source_path: job.source_path.clone(),
@@ -277,12 +296,12 @@ impl AnyvertService {
             }
         };
 
-        // Atomically reserve the destination path across parallel worker threads.
+        // Atomically reserve the destination path across parallel worker threads in O(1).
         let mut effective_policy = job.output_policy.clone();
         effective_policy.collision = job.options.resolve_collision(job.output_policy.collision);
         let planned = {
-            let mut guard = reserved_outputs.lock().unwrap();
-            match plan_output_path(
+            let mut guard = reserved_keys.lock().unwrap_or_else(|e| e.into_inner());
+            match plan_output_path_set(
                 &job.source_path,
                 job.target_format,
                 &effective_policy,
@@ -290,11 +309,12 @@ impl AnyvertService {
             ) {
                 Ok(p) => {
                     if p.skipped_reason.is_none() {
-                        guard.push(p.path.clone());
+                        guard.insert(normalize_path_key(&p.path));
                     }
                     p
                 }
                 Err(err) => {
+                    crate::logging::log_error("job", &err.to_string());
                     return ConversionResult {
                         file_id: job.file_id,
                         source_path: job.source_path.clone(),
@@ -325,6 +345,7 @@ impl AnyvertService {
         let stage = match AtomicStage::create(&planned.path) {
             Ok(s) => s,
             Err(err) => {
+                crate::logging::log_error("job", &err.to_string());
                 return ConversionResult {
                     file_id: job.file_id,
                     source_path: job.source_path.clone(),
@@ -338,22 +359,44 @@ impl AnyvertService {
             }
         };
 
-        let mut warnings = match engine.execute_to_stage(job, stage.temp_path()) {
-            Ok(w) => w,
-            Err(err) => {
-                drop(stage);
-                return ConversionResult {
-                    file_id: job.file_id,
-                    source_path: job.source_path.clone(),
-                    output_path: None,
-                    status: JobStatus::Failed,
-                    output_size_bytes: None,
-                    warnings: Vec::new(),
-                    error_message: Some(err.to_string()),
-                    renamed_from_collision: planned.renamed_from_collision,
-                };
-            }
-        };
+        let mut warnings =
+            match engine.execute_to_stage_cancellable(job, stage.temp_path(), cancel_flag) {
+                Ok(w) => w,
+                Err(AnyvertError::Cancelled) => {
+                    drop(stage);
+                    return ConversionResult {
+                        file_id: job.file_id,
+                        source_path: job.source_path.clone(),
+                        output_path: None,
+                        status: JobStatus::Cancelled,
+                        output_size_bytes: None,
+                        warnings: Vec::new(),
+                        error_message: Some("Cancelled during processing.".to_string()),
+                        renamed_from_collision: planned.renamed_from_collision,
+                    };
+                }
+                Err(err) => {
+                    drop(stage);
+                    crate::logging::log_error(
+                        "job",
+                        &format!(
+                            "{} -> {}: {err}",
+                            job.source_path.display(),
+                            job.target_format
+                        ),
+                    );
+                    return ConversionResult {
+                        file_id: job.file_id,
+                        source_path: job.source_path.clone(),
+                        output_path: None,
+                        status: JobStatus::Failed,
+                        output_size_bytes: None,
+                        warnings: Vec::new(),
+                        error_message: Some(err.to_string()),
+                        renamed_from_collision: planned.renamed_from_collision,
+                    };
+                }
+            };
 
         // Apply per-file metadata stripping on the temp stage BEFORE atomic commit.
         if job.options.strip_metadata
@@ -840,6 +883,54 @@ mod tests {
         assert_eq!(summary.succeeded, 1);
         let out_path = summary.results[0].output_path.as_ref().unwrap();
         assert!(out_path.exists());
+        let leftovers: Vec<_> = std::fs::read_dir(&out_dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().contains(".tmp"))
+            .collect();
+        assert!(leftovers.is_empty(), "temp files leaked: {leftovers:?}");
+    }
+
+    #[test]
+    fn batch_cancellation_and_failures_leave_zero_temp_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("bad.json");
+        let out_dir = dir.path().join("out");
+        std::fs::create_dir_all(&out_dir).unwrap();
+        std::fs::write(&src, "{not valid json").unwrap();
+
+        let mut svc = AnyvertService::new();
+        let entry = svc.import_file(&src).unwrap();
+        let cancel_job = AnyvertService::build_job(
+            &entry,
+            FileFormat::Yaml,
+            ConversionOptions::default(),
+            OutputPolicy {
+                output_dir: Some(out_dir.clone()),
+                collision: CollisionPolicy::AutoRename,
+                protect_source: true,
+            },
+        );
+        let cancel = AtomicBool::new(true);
+        let summary = svc.execute_batch(&[cancel_job], &cancel, |_| {});
+        assert_eq!(summary.cancelled, 1);
+        assert_eq!(summary.succeeded, 0);
+
+        // Failing inside engine after AtomicStage::create must drop and delete the .tmp file.
+        let bad_job = AnyvertService::build_job(
+            &entry,
+            FileFormat::Yaml,
+            ConversionOptions::default(),
+            OutputPolicy {
+                output_dir: Some(out_dir.clone()),
+                collision: CollisionPolicy::AutoRename,
+                protect_source: true,
+            },
+        );
+        let no_cancel = AtomicBool::new(false);
+        let bad_summary = svc.execute_batch(&[bad_job], &no_cancel, |_| {});
+        assert_eq!(bad_summary.failed, 1);
+
         let leftovers: Vec<_> = std::fs::read_dir(&out_dir)
             .unwrap()
             .filter_map(|e| e.ok())

@@ -7,10 +7,14 @@
 
 use crate::components::{
     ActiveSlider, category_tile, chip_option, dropdown_option, floating_menu, ghost_btn,
-    secondary_btn, section_label, select_trigger, slider_track, toggle_switch,
+    secondary_btn, section_label, select_trigger, slider_track, toggle_switch, waveform_strip,
 };
 use crate::icons;
 use crate::theme::{self, CardStyle, colors, metrics};
+use crate::ui_state::{
+    DeepInspectData, compute_center_crop, supports_audio_output_controls, supports_crop_controls,
+    supports_deep_inspection, supports_image_controls, supports_subtitle_controls,
+};
 use crate::{AnyvertApp, RESIZE_PRESETS};
 use anyvert_app::evaluate_smart_actions;
 use anyvert_core::{CollisionPolicy, FileFormat, Operation, model::format_bytes};
@@ -68,6 +72,9 @@ pub fn render_inspector_panel(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) ->
         let flip_h = opts.flip_horizontal;
         let flip_v = opts.flip_vertical;
         let audio_bits = opts.audio_bit_depth.unwrap_or(16);
+        let audio_sr = opts.audio_sample_rate;
+        let audio_ch = opts.audio_channels;
+        let current_crop = opts.crop;
         let sheet_idx = opts.sheet_index.unwrap_or(0);
         let sub_shift = opts.subtitle_shift_ms.unwrap_or(0);
         let comp_level = opts.compression_level.unwrap_or(6);
@@ -75,42 +82,19 @@ pub fn render_inspector_panel(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) ->
         let strip_meta = opts.strip_metadata;
         let file_collision = opts.collision;
         let sheets = app.sheet_cache.get(&entry_id).cloned().unwrap_or_default();
+        let deep_info = app.deep_inspect_cache.get(&entry_id).cloned();
 
         let edge =
             target.and_then(|t| app.service.registry().edge_info(Operation::Convert, fmt, t));
 
-        let is_image_like = matches!(
-            fmt,
-            FileFormat::Png
-                | FileFormat::Jpeg
-                | FileFormat::WebP
-                | FileFormat::Gif
-                | FileFormat::Bmp
-                | FileFormat::Tiff
-                | FileFormat::Ico
-                | FileFormat::Qoi
-                | FileFormat::Tga
-                | FileFormat::Pnm
-                | FileFormat::Hdr
-                | FileFormat::Exr
-                | FileFormat::Dds
-                | FileFormat::Farbfeld
-                | FileFormat::Svg
-                | FileFormat::Svgz
-        );
+        let is_image_like = supports_image_controls(fmt);
+        let is_croppable = supports_crop_controls(fmt);
         let is_comic_pdf = matches!(fmt, FileFormat::Cbz | FileFormat::Cbt | FileFormat::Cbr)
             && target == Some(FileFormat::Pdf);
         let is_audio_to_wav = target == Some(FileFormat::Wav);
+        let is_audio_output = supports_audio_output_controls(target);
         let is_spreadsheet = matches!(fmt, FileFormat::Xlsx | FileFormat::Xls | FileFormat::Ods);
-        let is_subtitle = matches!(
-            fmt,
-            FileFormat::Srt
-                | FileFormat::Vtt
-                | FileFormat::Sbv
-                | FileFormat::Lrc
-                | FileFormat::Ass
-                | FileFormat::Ssa
-        );
+        let is_subtitle = supports_subtitle_controls(fmt);
         let is_archive_comp = matches!(
             target,
             Some(FileFormat::Zip | FileFormat::Gzip | FileFormat::TarGz)
@@ -121,6 +105,10 @@ pub fn render_inspector_panel(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) ->
             target,
             Some(FileFormat::Jpeg | FileFormat::Png | FileFormat::WebP | FileFormat::Tiff)
         );
+        let img_dims: Option<(u32, u32)> = match deep_info.as_ref() {
+            Some(DeepInspectData::Image { info }) => Some((info.width, info.height)),
+            _ => None,
+        };
         let compatible_outs = app.service.compatible_outputs(fmt);
         let same_cat_others = app
             .entries
@@ -249,7 +237,14 @@ pub fn render_inspector_panel(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) ->
                                 .text_color(colors::text_muted())
                                 .child(n.clone())
                         }))
-                })),
+                }))
+                // Live Deep Metadata Summary (populated automatically when file is focused)
+                .children(render_compact_deep_info(
+                    fmt,
+                    deep_info.as_ref(),
+                    supports_deep_inspection(fmt),
+                    cx,
+                )),
             )
             // Image / Vector / Comic-PDF controls
             .children((is_image_like || is_comic_pdf).then(|| {
@@ -423,6 +418,66 @@ pub fn render_inspector_panel(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) ->
                                 ),
                         )
                     }))
+                    // Image Center Crop Presets
+                    .children(is_croppable.then(|| {
+                        inspector_section(
+                            "Center Crop",
+                            div()
+                                .flex()
+                                .flex_col()
+                                .gap_1p5()
+                                .child(
+                                    div()
+                                        .flex()
+                                        .flex_row()
+                                        .flex_wrap()
+                                        .gap_1()
+                                        .child(
+                                            pill_btn("crop-none", "None", current_crop.is_none())
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.edit_active_options(|o| o.crop = None);
+                                                    cx.notify();
+                                                })),
+                                        )
+                                        .children(img_dims.into_iter().flat_map(|(w, h)| {
+                                            [
+                                                ("1:1", 1u32, 1u32, 100u32),
+                                                ("16:9", 16, 9, 100),
+                                                ("4:3", 4, 3, 100),
+                                                ("50%", 1, 1, 50),
+                                            ]
+                                            .into_iter()
+                                            .filter_map(move |(lbl, aw, ah, pct)| {
+                                                compute_center_crop(w, h, aw, ah, pct).map(|rect| {
+                                                    let active = current_crop == Some(rect);
+                                                    (lbl, rect, active)
+                                                })
+                                            })
+                                            .map(|(lbl, rect, active)| {
+                                                pill_btn(
+                                                    SharedString::from(format!("crop-{lbl}")),
+                                                    lbl,
+                                                    active,
+                                                )
+                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                                    this.edit_active_options(|o| {
+                                                        o.crop = Some(rect);
+                                                    });
+                                                    cx.notify();
+                                                }))
+                                            })
+                                            .collect::<Vec<_>>()
+                                        })),
+                                )
+                                .children(current_crop.map(|[x, y, cw, ch]| {
+                                    div()
+                                        .font_family(theme::typography().mono_family)
+                                        .text_xs()
+                                        .text_color(colors::accent_text())
+                                        .child(format!("Crop box: {cw}×{ch}px at ({x}, {y})"))
+                                })),
+                        )
+                    }))
             }))
             // Audio -> WAV bit depth
             .children(is_audio_to_wav.then(|| {
@@ -445,6 +500,64 @@ pub fn render_inspector_panel(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) ->
                             }),
                         )),
                 )
+            }))
+            // Audio Sample Rate & Channel Mixdown (WAV / FLAC)
+            .children(is_audio_output.then(|| {
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_4()
+                    .child(inspector_section(
+                        "Sample Rate",
+                        div().flex().flex_row().flex_wrap().gap_1().children(
+                            [
+                                (None, "Original"),
+                                (Some(48_000u32), "48 kHz"),
+                                (Some(44_100), "44.1 kHz"),
+                                (Some(32_000), "32 kHz"),
+                                (Some(22_050), "22 kHz"),
+                                (Some(16_000), "16 kHz"),
+                            ]
+                            .into_iter()
+                            .map(|(sr, label)| {
+                                pill_btn(
+                                    SharedString::from(format!("asr-{label}")),
+                                    label,
+                                    audio_sr == sr,
+                                )
+                                .on_click(cx.listener(
+                                    move |this, _, _, cx| {
+                                        this.edit_active_options(|o| o.audio_sample_rate = sr);
+                                        cx.notify();
+                                    },
+                                ))
+                            }),
+                        ),
+                    ))
+                    .child(inspector_section(
+                        "Channels",
+                        div().flex().flex_row().gap_1().children(
+                            [
+                                (None, "Original"),
+                                (Some(1u16), "Mono"),
+                                (Some(2u16), "Stereo"),
+                            ]
+                            .into_iter()
+                            .map(|(ch, label)| {
+                                pill_btn(
+                                    SharedString::from(format!("ach-{label}")),
+                                    label,
+                                    audio_ch == ch,
+                                )
+                                .on_click(cx.listener(
+                                    move |this, _, _, cx| {
+                                        this.edit_active_options(|o| o.audio_channels = ch);
+                                        cx.notify();
+                                    },
+                                ))
+                            }),
+                        ),
+                    ))
             }))
             // Spreadsheet worksheet picker
             .children(is_spreadsheet.then(|| {
@@ -619,6 +732,105 @@ pub fn render_inspector_panel(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) ->
                     .text_color(colors::text_muted())
                     .child("Inspect-only format — no direct conversion output is implemented.")
             }))
+            // Per-file Conversion Presets (save, apply, delete)
+            .child(inspector_section(
+                "Presets",
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .children((!app.store.settings.presets.is_empty()).then(|| {
+                        div().flex().flex_row().flex_wrap().gap_1().children(
+                            app.store
+                                .settings
+                                .presets
+                                .iter()
+                                .enumerate()
+                                .map(|(idx, p)| {
+                                    div()
+                                        .flex()
+                                        .flex_row()
+                                        .items_center()
+                                        .gap(px(2.0))
+                                        .child(
+                                            pill_btn(
+                                                SharedString::from(format!("insp-pre-{idx}")),
+                                                p.name.clone(),
+                                                false,
+                                            )
+                                            .on_click(
+                                                cx.listener(move |this, _, _, cx| {
+                                                    this.apply_preset_to_active(idx, cx);
+                                                    cx.notify();
+                                                }),
+                                            ),
+                                        )
+                                        .child(
+                                            ghost_btn(
+                                                SharedString::from(format!("insp-pre-del-{idx}")),
+                                                "×",
+                                                None,
+                                            )
+                                            .on_click(
+                                                cx.listener(move |this, _, _, cx| {
+                                                    this.delete_preset(idx, cx);
+                                                    cx.notify();
+                                                }),
+                                            ),
+                                        )
+                                }),
+                        )
+                    }))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_1p5()
+                            .child(
+                                div()
+                                    .id("insp-preset-name")
+                                    .flex_1()
+                                    .h(px(28.0))
+                                    .px_2()
+                                    .flex()
+                                    .items_center()
+                                    .rounded(metrics::radius_sm())
+                                    .bg(colors::bg_input())
+                                    .border_1()
+                                    .border_color(if app.preset_input_focused {
+                                        colors::focus_ring()
+                                    } else {
+                                        colors::border_default()
+                                    })
+                                    .cursor_text()
+                                    .text_xs()
+                                    .text_color(if app.preset_name_draft.is_empty() {
+                                        colors::text_muted()
+                                    } else {
+                                        colors::text_primary()
+                                    })
+                                    .truncate()
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.preset_input_focused = true;
+                                        this.toolbox_search_focused = false;
+                                        cx.notify();
+                                    }))
+                                    .child(if app.preset_name_draft.is_empty() {
+                                        "Preset name…".to_string()
+                                    } else {
+                                        app.preset_name_draft.clone()
+                                    }),
+                            )
+                            .child(
+                                secondary_btn("insp-save-preset", "Save", Some(icons::BOOKMARK))
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.save_active_as_preset(cx);
+                                        cx.notify();
+                                    })),
+                            ),
+                    ),
+            ))
             // Per-file Reset / Copy to similar actions
             .children((is_custom || same_cat_others > 0).then(|| {
                 div()
@@ -1097,4 +1309,212 @@ fn pill_btn(
     active: bool,
 ) -> gpui::Stateful<gpui::Div> {
     chip_option(id.into(), label, active)
+}
+
+fn render_compact_deep_info(
+    fmt: FileFormat,
+    data: Option<&DeepInspectData>,
+    supported: bool,
+    cx: &mut Context<AnyvertApp>,
+) -> Option<gpui::Div> {
+    if !supported {
+        return None;
+    }
+    let tool_id = match fmt {
+        FileFormat::Pdf => "pdf-inspect",
+        FileFormat::Epub => "epub-inspect",
+        FileFormat::Stl
+        | FileFormat::Obj
+        | FileFormat::Off
+        | FileFormat::Ply
+        | FileFormat::Gltf
+        | FileFormat::Glb
+        | FileFormat::ThreeMf => "mesh-inspect",
+        FileFormat::GeoJson
+        | FileFormat::Gpx
+        | FileFormat::Kml
+        | FileFormat::Kmz
+        | FileFormat::Shp => "gis-inspect",
+        FileFormat::Ttf | FileFormat::Otf | FileFormat::Ttc | FileFormat::Woff => "font-inspect",
+        _ => match fmt.category() {
+            anyvert_core::FormatCategory::Image => "img-inspect",
+            anyvert_core::FormatCategory::Audio => "audio-inspect",
+            anyvert_core::FormatCategory::Video => "video-inspect",
+            anyvert_core::FormatCategory::Archive => "archive-list",
+            _ => "img-inspect",
+        },
+    };
+
+    let summary_el = match data {
+        None => div()
+            .text_xs()
+            .text_color(colors::text_muted())
+            .child("Inspecting metadata…")
+            .into_any_element(),
+        Some(DeepInspectData::Error(e)) => div()
+            .text_xs()
+            .text_color(colors::text_muted())
+            .truncate()
+            .child(e.clone())
+            .into_any_element(),
+        Some(DeepInspectData::Image { info }) => div()
+            .flex()
+            .flex_col()
+            .gap(px(2.0))
+            .child(
+                div()
+                    .font_family(theme::typography().mono_family)
+                    .text_xs()
+                    .text_color(colors::text_primary())
+                    .child(format!(
+                        "{} × {} px · {}",
+                        info.width,
+                        info.height,
+                        if info.has_exif {
+                            format!("{} EXIF tag(s)", info.exif_tag_count)
+                        } else {
+                            "No EXIF".to_string()
+                        }
+                    )),
+            )
+            .into_any_element(),
+        Some(DeepInspectData::Audio { info, waveform }) => {
+            let mut box_el = div().flex().flex_col().gap_1p5().child(
+                div()
+                    .font_family(theme::typography().mono_family)
+                    .text_xs()
+                    .text_color(colors::text_primary())
+                    .child(format!(
+                        "{} · {} Hz · {} ch{}",
+                        info.codec,
+                        info.sample_rate,
+                        info.channels,
+                        info.duration_secs
+                            .map(|d| format!(" · {d:.1}s"))
+                            .unwrap_or_default()
+                    )),
+            );
+            if !waveform.is_empty() {
+                box_el = box_el.child(waveform_strip(waveform, 34.0));
+            }
+            box_el.into_any_element()
+        }
+        Some(DeepInspectData::Video { info }) => div()
+            .font_family(theme::typography().mono_family)
+            .text_xs()
+            .text_color(colors::text_primary())
+            .child(format!(
+                "{}{}{}",
+                info.container,
+                info.duration_secs
+                    .map(|d| format!(" · {d:.1}s"))
+                    .unwrap_or_default(),
+                info.audio_codec
+                    .as_ref()
+                    .map(|c| format!(" · {c}"))
+                    .unwrap_or_default()
+            ))
+            .into_any_element(),
+        Some(DeepInspectData::Pdf { info, .. }) => div()
+            .font_family(theme::typography().mono_family)
+            .text_xs()
+            .text_color(colors::text_primary())
+            .child(format!(
+                "{} page(s) · PDF {}{}",
+                info.page_count,
+                info.version,
+                if info.is_encrypted {
+                    " · Encrypted"
+                } else {
+                    ""
+                }
+            ))
+            .into_any_element(),
+        Some(DeepInspectData::Archive {
+            format_label,
+            entries,
+            ..
+        }) => div()
+            .font_family(theme::typography().mono_family)
+            .text_xs()
+            .text_color(colors::text_primary())
+            .child(format!("{format_label} · {} entry(s)", entries.len()))
+            .into_any_element(),
+        Some(DeepInspectData::Epub { info }) => div()
+            .text_xs()
+            .text_color(colors::text_primary())
+            .truncate()
+            .child(format!(
+                "{} · {} ch · {}",
+                info.title.as_deref().unwrap_or("Untitled"),
+                info.chapter_count,
+                if info.has_drm { "DRM" } else { "DRM-Free" }
+            ))
+            .into_any_element(),
+        Some(DeepInspectData::Mesh { info }) => div()
+            .font_family(theme::typography().mono_family)
+            .text_xs()
+            .text_color(colors::text_primary())
+            .child(format!(
+                "{} verts · {} tris",
+                info.vertex_count, info.triangle_count
+            ))
+            .into_any_element(),
+        Some(DeepInspectData::Gis { info }) => div()
+            .font_family(theme::typography().mono_family)
+            .text_xs()
+            .text_color(colors::text_primary())
+            .child(format!(
+                "{} · {} pts · {} lines",
+                info.crs, info.point_count, info.line_count
+            ))
+            .into_any_element(),
+        Some(DeepInspectData::Font { info }) => div()
+            .text_xs()
+            .text_color(colors::text_primary())
+            .truncate()
+            .child(format!(
+                "{} · {} glyphs · {} face(s)",
+                info.family.as_deref().unwrap_or("Font"),
+                info.glyph_count,
+                info.face_count
+            ))
+            .into_any_element(),
+        Some(DeepInspectData::TextPreview { title, .. }) => div()
+            .text_xs()
+            .text_color(colors::text_primary())
+            .truncate()
+            .child(title.clone())
+            .into_any_element(),
+    };
+
+    Some(
+        div()
+            .flex()
+            .flex_col()
+            .gap_1p5()
+            .pt_1()
+            .border_t_1()
+            .border_color(colors::border_subtle())
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div()
+                            .text_xs()
+                            .text_color(colors::text_muted())
+                            .child("Deep Inspection"),
+                    )
+                    .child(
+                        ghost_btn("insp-open-toolbox", "Full View", Some(icons::EXTERNAL))
+                            .on_click(cx.listener(move |this, _, _, cx| {
+                                this.inspect_focused_in_toolbox(tool_id, cx);
+                            })),
+                    ),
+            )
+            .child(summary_el),
+    )
 }
