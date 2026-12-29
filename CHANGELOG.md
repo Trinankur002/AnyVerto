@@ -2,6 +2,26 @@
 
 All notable changes to Anyvert will be documented in this file.
 
+## [0.6.0] - 2026-12-29 (Multi-Theme Design System Reconstruction, Light/Dark/System Polarity & Apple Liquid Glass)
+
+### Added
+- **Modular Semantic Design System (`crates/anyvert-ui/src/theme/`)**: Reconstructed `theme.rs` into structured per-language modules (`tokens.rs`, `windows.rs`, `obsidian.rs`, `material.rs`, `apple_glass.rs`, `minimalist.rs`, `mod.rs`) covering palette, typography, shape, elevation, nav indicator, button, toggle, slider, card, and backdrop specs. Zero hardcoded theme colors remain outside `theme/`.
+- **Independent Appearance Polarity (`AppearanceMode::Light | Dark | System`)**: Decoupled color polarity from design language selection, persisted in `settings.json` with `#[serde(default)]` backwards compatibility. Tracks live Windows appearance changes via `window.observe_window_appearance(...)`, plus a compact theme/polarity cycle pill in the sidebar.
+- **Five Distinct Design Languages (Light & Dark)**:
+  - **Native Windows** (new default for fresh installs): `Segoe UI Variable Text`, Win11 Mica backdrop, crisp `4px/8px` radii, left-edge vertical accent bar, outlined Fluent toggles, ringed slider thumb.
+  - **Obsidian Dark**: Developer slate surfaces, restrained indigo accent, `Cascadia Code` monospace chips, hairline borders without loud glows.
+  - **Material 3 You**: Borderless tonal surface ramp, full-pill buttons/nav indicators/segmented controls, chunky M3 toggle switch, dark ink on lavender dark primary buttons.
+  - **Apple Liquid Glass**: Five-tier material system (*Background*, *Secondary*, *Primary*, *Floating*, *Interactive*) with GPU-native inset specular edge reflections, analytical Gaussian SDF ambient light pools, floating rounded sidebar/inspector panes, floating capsule execution dock, tactile capsule buttons, and `WindowBackgroundAppearance::Blurred`.
+  - **Minimalist**: Warm paper / carbon chalk palettes, `Georgia` serif display titles, sharp `2px/4px` geometry, 2px left ink-rule nav indicator, rectangular switch, razor-thin 2px slider rail, zero shadows.
+- **Settings Visual Theme Gallery**: Added a single-row 5-card visual preview gallery showing live miniature UI swatches in the active polarity alongside the **Light / Dark / System** segmented control.
+- **Real Application Screenshots**: Added curated captures of all five themes, Light/Dark modes, floating dropdowns, and Settings gallery under `docs/screenshots/` and embedded them in `README.md`.
+
+### Fixed
+- Removed duplicate `insp-strip-meta` and `CONFLICT POLICY` blocks from the Inspector panel.
+- Fixed `Escape` key handler to also close `open_output_mode_menu` and `open_theme_menu`.
+- Stripped optional leading UTF-8 BOM (`\u{feff}`) when loading `settings.json` and `history.json`.
+- Calmed Queue row selection borders so only the active/focused row carries the accent outline, widened format selector (`118px`) and status container (`104px`) to prevent clipping, and unified `"AnyVert"` branding.
+
 ## [0.5.0] - 2026-12-29 (Phase 4A/4B Expansions, Themes, About Page, Optional CLI & Dual Distribution)
 
 ### Added

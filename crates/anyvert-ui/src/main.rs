@@ -4,11 +4,11 @@ mod theme;
 mod views;
 
 use anyvert_app::{
-    AnyvertService, HistoryRecord, LocalStore, OutputMode, RenameItem, SessionQueueItem,
-    ThemePreset, apply_rename_plan, combine_images_to_pdf, create_zip, extract_container_media,
-    find_duplicates, list_spreadsheet_sheets, merge_csv_files, merge_pdfs, merge_text_files,
-    now_timestamp_display, optimize_png_lossless, plan_sequential_rename, split_pdf_pages,
-    strip_image_metadata, strip_pdf_metadata, undo_rename_plan,
+    AnyvertService, AppearanceMode, HistoryRecord, LocalStore, OutputMode, RenameItem,
+    SessionQueueItem, ThemePreset, apply_rename_plan, combine_images_to_pdf, create_zip,
+    extract_container_media, find_duplicates, list_spreadsheet_sheets, merge_csv_files, merge_pdfs,
+    merge_text_files, now_timestamp_display, optimize_png_lossless, plan_sequential_rename,
+    split_pdf_pages, strip_image_metadata, strip_pdf_metadata, undo_rename_plan,
 };
 use anyvert_core::{
     CollisionPolicy, ConversionOptions, FileEntry, FileFormat, FormatCategory, JobStatus,
@@ -20,7 +20,8 @@ use anyvert_win::{
     try_forward_to_running_instance,
 };
 use components::{
-    ActiveSlider, Toast, ToastKind, danger_btn, icon_btn, nav_item, primary_btn, toast_banner,
+    ActiveSlider, Toast, ToastKind, danger_btn, glass_ambient_backdrop, icon_btn, nav_item,
+    primary_btn, progress_rail, section_label, toast_banner,
 };
 use gpui::{
     App, Bounds, Context, ExternalPaths, FontWeight, MouseButton, MouseMoveEvent, MouseUpEvent,
@@ -65,6 +66,7 @@ pub struct AnyvertApp {
     pub output_dir: Option<PathBuf>,
     pub output_mode: OutputMode,
     pub theme_preset: ThemePreset,
+    pub appearance_mode: AppearanceMode,
     pub install_kind: InstallKind,
     pub show_first_run_prompt: bool,
     pub confirm_uninstall: bool,
@@ -96,7 +98,10 @@ pub struct AnyvertApp {
 }
 
 impl AnyvertApp {
-    fn new(ipc_rx: mpsc::Receiver<Vec<PathBuf>>) -> Self {
+    fn new(
+        ipc_rx: mpsc::Receiver<Vec<PathBuf>>,
+        initial_os_appearance: gpui::WindowAppearance,
+    ) -> Self {
         let store = LocalStore::load_default();
         let quality = store.settings.quality.clamp(1, 100);
         let resize_idx = RESIZE_PRESETS
@@ -105,7 +110,9 @@ impl AnyvertApp {
             .unwrap_or(0);
         let workers = store.settings.concurrency.clamp(1, 8);
         let theme_preset = store.settings.theme_preset;
-        theme::set_active_theme(theme_preset);
+        let appearance_mode = store.settings.appearance_mode;
+        let is_dark = theme::resolve_is_dark(appearance_mode, initial_os_appearance);
+        theme::set_active_theme(theme_preset, is_dark);
         let install_kind = std::env::current_exe()
             .map(|p| detect_install_kind(&p))
             .unwrap_or(InstallKind::Portable);
@@ -130,6 +137,7 @@ impl AnyvertApp {
             output_dir: store.settings.output_dir.clone(),
             output_mode: store.settings.output_mode,
             theme_preset,
+            appearance_mode,
             install_kind,
             show_first_run_prompt,
             confirm_uninstall: false,
@@ -204,9 +212,27 @@ impl AnyvertApp {
         self.open_theme_menu = false;
     }
 
-    pub fn set_theme(&mut self, preset: ThemePreset, cx: &mut Context<Self>) {
+    pub fn sync_theme_with_window(&self, window: &Window) {
+        let is_dark = theme::resolve_is_dark(self.appearance_mode, window.appearance());
+        theme::set_active_theme(self.theme_preset, is_dark);
+        window.set_background_appearance(theme::window_background_appearance());
+    }
+
+    pub fn set_theme(&mut self, preset: ThemePreset, window: &Window, cx: &mut Context<Self>) {
         self.theme_preset = preset;
-        theme::set_active_theme(preset);
+        self.sync_theme_with_window(window);
+        self.save_settings();
+        cx.notify();
+    }
+
+    pub fn set_appearance_mode(
+        &mut self,
+        mode: AppearanceMode,
+        window: &Window,
+        cx: &mut Context<Self>,
+    ) {
+        self.appearance_mode = mode;
+        self.sync_theme_with_window(window);
         self.save_settings();
         cx.notify();
     }
@@ -470,6 +496,7 @@ impl AnyvertApp {
         self.store.settings.output_dir = self.output_dir.clone();
         self.store.settings.output_mode = self.output_mode;
         self.store.settings.theme_preset = self.theme_preset;
+        self.store.settings.appearance_mode = self.appearance_mode;
         self.store.settings.collision = self.collision;
         self.store.settings.quality = self.quality;
         self.store.settings.max_width = RESIZE_PRESETS[self.resize_idx].0;
@@ -1389,13 +1416,98 @@ impl Render for AnyvertApp {
             ActivePage::About => views::about::render_about_view(self, cx).into_any_element(),
         };
 
+        let is_glass = theme::is_glass();
+
+        let mut sidebar_el = div()
+            .w(metrics::sidebar_width())
+            .flex_none()
+            .flex()
+            .flex_col()
+            .justify_between()
+            .p_3();
+
+        if is_glass {
+            let g = theme::glass();
+            sidebar_el = sidebar_el
+                .m_3()
+                .mr_0()
+                .rounded(px(18.0))
+                .bg(linear_gradient(
+                    165.0,
+                    linear_color_stop(g.secondary_top, 0.0),
+                    linear_color_stop(g.secondary_bottom, 1.0),
+                ))
+                .border_1()
+                .border_color(g.secondary_border)
+                .shadow(g.secondary_shadows());
+        } else {
+            sidebar_el = sidebar_el
+                .h_full()
+                .bg(colors::bg_sidebar())
+                .border_r_1()
+                .border_color(colors::border_subtle());
+        }
+
+        let mut prompt_card = div()
+            .px_4()
+            .py_3()
+            .flex()
+            .flex_row()
+            .items_center()
+            .justify_between()
+            .gap_3()
+            .rounded(metrics::radius_lg())
+            .border_1();
+
+        if is_glass {
+            let g = theme::glass();
+            prompt_card = prompt_card
+                .bg(linear_gradient(
+                    165.0,
+                    linear_color_stop(g.floating_top, 0.0),
+                    linear_color_stop(g.floating_bottom, 1.0),
+                ))
+                .border_color(g.floating_border)
+                .shadow(g.floating_shadows());
+        } else {
+            prompt_card = prompt_card
+                .bg(colors::accent_soft())
+                .border_color(colors::accent_border());
+        }
+
+        let mut dock_el = div().flex().flex_col().overflow_hidden();
+        if is_glass {
+            let g = theme::glass();
+            dock_el = dock_el
+                .mx_5()
+                .mt_2()
+                .mb_3()
+                .rounded(px(18.0))
+                .bg(linear_gradient(
+                    175.0,
+                    linear_color_stop(g.floating_top, 0.0),
+                    linear_color_stop(g.floating_bottom, 1.0),
+                ))
+                .border_1()
+                .border_color(g.floating_border)
+                .shadow(g.floating_shadows());
+        } else {
+            dock_el = dock_el
+                .bg(colors::bg_sidebar())
+                .border_t_1()
+                .border_color(colors::border_subtle());
+        }
+
         div()
             .id("anyvert-root")
+            .relative()
+            .font_family(theme::typography().font_family)
             .flex()
             .flex_row()
             .size_full()
-            .bg(colors::bg_canvas())
+            .bg(colors::bg_window())
             .text_color(colors::text_primary())
+            .children(is_glass.then(glass_ambient_backdrop))
             .on_mouse_move(cx.listener(|this, ev: &MouseMoveEvent, _, cx| {
                 let Some(slider) = this.active_slider else {
                     return;
@@ -1463,6 +1575,8 @@ impl Render for AnyvertApp {
                         || this.open_global_menu
                         || this.open_resize_menu
                         || this.open_collision_menu
+                        || this.open_output_mode_menu
+                        || this.open_theme_menu
                     {
                         this.close_all_menus();
                         cx.notify();
@@ -1475,25 +1589,15 @@ impl Render for AnyvertApp {
                     cx.notify();
                 }
             }))
-            // Left Modern Navigation Rail
+            // Left Navigation Rail (floating Secondary Glass rail in Apple Liquid Glass)
             .child(
-                div()
-                    .w(metrics::SIDEBAR_WIDTH)
-                    .flex_none()
-                    .h_full()
-                    .flex()
-                    .flex_col()
-                    .justify_between()
-                    .p_3()
-                    .bg(colors::bg_sidebar())
-                    .border_r_1()
-                    .border_color(colors::border_subtle())
+                sidebar_el
                     .child(
                         div()
                             .flex()
                             .flex_col()
                             .gap_5()
-                            // Brand mark with gradient & glow
+                            // Brand mark themed per design language
                             .child(
                                 div()
                                     .px_1p5()
@@ -1508,17 +1612,13 @@ impl Render for AnyvertApp {
                                             .flex()
                                             .items_center()
                                             .justify_center()
-                                            .rounded(metrics::RADIUS_MD)
-                                            .bg(linear_gradient(
-                                                135.0,
-                                                linear_color_stop(colors::accent_bright(), 0.0),
-                                                linear_color_stop(colors::accent(), 1.0),
-                                            ))
+                                            .rounded(metrics::radius_md())
+                                            .bg(colors::accent())
                                             .shadow(shadows::accent_glow())
                                             .child(icons::icon(
                                                 icons::BRAND_LAYERS,
                                                 metrics::ICON_MD,
-                                                gpui::rgb(0xffffff),
+                                                colors::on_accent(),
                                             )),
                                     )
                                     .child(
@@ -1527,16 +1627,17 @@ impl Render for AnyvertApp {
                                             .flex_col()
                                             .child(
                                                 div()
+                                                    .font_family(theme::typography().display_family)
                                                     .text_sm()
                                                     .font_weight(FontWeight::SEMIBOLD)
                                                     .text_color(colors::text_primary())
-                                                    .child("Anyvert"),
+                                                    .child("AnyVert"),
                                             )
                                             .child(
                                                 div()
                                                     .text_xs()
                                                     .text_color(colors::text_muted())
-                                                    .child("Self-contained"),
+                                                    .child("Local · Offline"),
                                             ),
                                     ),
                             )
@@ -1546,15 +1647,7 @@ impl Render for AnyvertApp {
                                     .flex()
                                     .flex_col()
                                     .gap_1()
-                                    .child(
-                                        div()
-                                            .px_2p5()
-                                            .pb_1()
-                                            .text_xs()
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(colors::text_muted())
-                                            .child("WORKSPACE"),
-                                    )
+                                    .child(div().px_2p5().pb_1().child(section_label("Workspace")))
                                     .child(
                                         nav_item(
                                             "nav-ws",
@@ -1594,15 +1687,7 @@ impl Render for AnyvertApp {
                                     .flex()
                                     .flex_col()
                                     .gap_1()
-                                    .child(
-                                        div()
-                                            .px_2p5()
-                                            .pb_1()
-                                            .text_xs()
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(colors::text_muted())
-                                            .child("SYSTEM"),
-                                    )
+                                    .child(div().px_2p5().pb_1().child(section_label("System")))
                                     .child(
                                         nav_item(
                                             "nav-set",
@@ -1637,6 +1722,92 @@ impl Render for AnyvertApp {
                                         ),
                                     ),
                             ),
+                    )
+                    // Compact theme & polarity indicator at sidebar bottom
+                    .child({
+                        let mut pill = div()
+                            .id("sidebar-theme-pill")
+                            .px_2p5()
+                            .py_2()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .gap_2()
+                            .rounded(metrics::radius_md())
+                            .border_1()
+                            .cursor_pointer();
+                        if is_glass {
+                            let g = theme::glass();
+                            pill = pill
+                                .bg(linear_gradient(
+                                    180.0,
+                                    linear_color_stop(g.interactive_top, 0.0),
+                                    linear_color_stop(g.interactive_bottom, 1.0),
+                                ))
+                                .border_color(g.interactive_border)
+                                .shadow(g.interactive_shadows())
+                                .hover(move |s| {
+                                    s.bg(linear_gradient(
+                                        180.0,
+                                        linear_color_stop(g.interactive_hover_top, 0.0),
+                                        linear_color_stop(g.interactive_hover_bottom, 1.0),
+                                    ))
+                                });
+                        } else {
+                            pill = pill
+                                .bg(colors::bg_surface())
+                                .border_color(colors::border_subtle())
+                                .hover(|s| s.bg(colors::bg_surface_hover()));
+                        }
+                        pill
+                    }
+                            .on_click(cx.listener(|this, _, window, cx| {
+                                let next = match this.appearance_mode {
+                                    AppearanceMode::System => AppearanceMode::Light,
+                                    AppearanceMode::Light => AppearanceMode::Dark,
+                                    AppearanceMode::Dark => AppearanceMode::System,
+                                };
+                                this.set_appearance_mode(next, window, cx);
+                            }))
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_col()
+                                    .overflow_hidden()
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(colors::text_primary())
+                                            .truncate()
+                                            .child(self.theme_preset.label()),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_size(px(10.5))
+                                            .text_color(colors::text_muted())
+                                            .child(format!(
+                                                "{} · click to cycle",
+                                                self.appearance_mode.label()
+                                            )),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .px_1p5()
+                                    .py(px(1.5))
+                                    .rounded(metrics::radius_pill())
+                                    .bg(colors::bg_control())
+                                    .text_size(px(10.0))
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(colors::text_secondary())
+                                    .child(if theme::active_is_dark() {
+                                        "DARK"
+                                    } else {
+                                        "LIGHT"
+                                    }),
+                            ),
                     ),
             )
             // Main Content Column
@@ -1648,24 +1819,14 @@ impl Render for AnyvertApp {
                     .h_full()
                     .min_h_0()
                     .overflow_hidden()
+                    .bg(colors::bg_canvas())
                     // First-run right-click context menu setup prompt
                     .children(self.show_first_run_prompt.then(|| {
                         div()
                             .px_5()
                             .pt_3()
                             .child(
-                                div()
-                                    .px_4()
-                                    .py_3()
-                                    .flex()
-                                    .flex_row()
-                                    .items_center()
-                                    .justify_between()
-                                    .gap_3()
-                                    .rounded(metrics::RADIUS_LG)
-                                    .bg(colors::accent_soft())
-                                    .border_1()
-                                    .border_color(colors::accent_border())
+                                prompt_card
                                     .child(
                                         div()
                                             .flex()
@@ -1749,34 +1910,11 @@ impl Render for AnyvertApp {
                     }))
                     // Active page
                     .child(content)
-                    // Modern Execution Dock Footer
+                    // Execution Dock (floating glass capsule in Apple Liquid Glass)
                     .child(
-                        div()
-                            .flex()
-                            .flex_col()
-                            .bg(colors::bg_sidebar())
-                            .border_t_1()
-                            .border_color(colors::border_subtle())
+                        dock_el
                             // Sleek progress rail
-                            .child(div().w_full().h(px(3.0)).bg(colors::bg_control()).children(
-                                (self.is_running || self.progress_done > 0).then(|| {
-                                    div().h_full().w(gpui::relative(progress_pct)).bg(
-                                        if self.is_running {
-                                            linear_gradient(
-                                                90.0,
-                                                linear_color_stop(colors::accent(), 0.0),
-                                                linear_color_stop(colors::accent_bright(), 1.0),
-                                            )
-                                        } else {
-                                            linear_gradient(
-                                                90.0,
-                                                linear_color_stop(colors::success(), 0.0),
-                                                linear_color_stop(colors::success(), 1.0),
-                                            )
-                                        },
-                                    )
-                                }),
-                            ))
+                            .child(progress_rail(progress_pct, self.is_running))
                             .child(
                                 div()
                                     .px_5()
@@ -1796,23 +1934,64 @@ impl Render for AnyvertApp {
                                             .flex_1()
                                             .overflow_hidden()
                                             .child(
-                                                div()
-                                                    .id("footer-out-chip")
-                                                    .h(px(28.0))
-                                                    .px_2p5()
-                                                    .flex()
-                                                    .flex_row()
-                                                    .items_center()
-                                                    .gap_1p5()
-                                                    .rounded(metrics::RADIUS_MD)
-                                                    .bg(colors::bg_surface())
-                                                    .border_1()
-                                                    .border_color(colors::border_default())
-                                                    .cursor_pointer()
-                                                    .hover(|s| {
-                                                        s.border_color(colors::border_strong())
-                                                            .bg(colors::bg_control())
-                                                    })
+                                                {
+                                                    let mut chip = div()
+                                                        .id("footer-out-chip")
+                                                        .h(px(28.0))
+                                                        .px_3()
+                                                        .flex()
+                                                        .flex_row()
+                                                        .items_center()
+                                                        .gap_1p5()
+                                                        .rounded(if is_glass {
+                                                            metrics::radius_pill()
+                                                        } else {
+                                                            metrics::radius_md()
+                                                        })
+                                                        .border_1()
+                                                        .cursor_pointer();
+                                                    if is_glass {
+                                                        let g = theme::glass();
+                                                        chip = chip
+                                                            .bg(linear_gradient(
+                                                                180.0,
+                                                                linear_color_stop(
+                                                                    g.interactive_top,
+                                                                    0.0,
+                                                                ),
+                                                                linear_color_stop(
+                                                                    g.interactive_bottom,
+                                                                    1.0,
+                                                                ),
+                                                            ))
+                                                            .border_color(g.interactive_border)
+                                                            .shadow(g.interactive_shadows())
+                                                            .hover(move |s| {
+                                                                s.bg(linear_gradient(
+                                                                    180.0,
+                                                                    linear_color_stop(
+                                                                        g.interactive_hover_top,
+                                                                        0.0,
+                                                                    ),
+                                                                    linear_color_stop(
+                                                                        g.interactive_hover_bottom,
+                                                                        1.0,
+                                                                    ),
+                                                                ))
+                                                            });
+                                                    } else {
+                                                        chip = chip
+                                                            .bg(colors::bg_surface())
+                                                            .border_color(colors::border_default())
+                                                            .hover(|s| {
+                                                                s.border_color(
+                                                                    colors::border_strong(),
+                                                                )
+                                                                .bg(colors::bg_control())
+                                                            });
+                                                    }
+                                                    chip
+                                                }
                                                     .on_click(cx.listener(|this, _, _, cx| {
                                                         this.prompt_output_folder(cx);
                                                     }))
@@ -1901,14 +2080,27 @@ fn main() {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(940.0), px(580.0))),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("Anyvert".into()),
+                    title: Some("AnyVert".into()),
                     ..Default::default()
                 }),
                 ..Default::default()
             },
-            |_, cx| {
+            |window, cx| {
+                let initial_appearance = window.appearance();
                 cx.new(|cx| {
-                    let app = AnyvertApp::new(ipc_rx);
+                    let app = AnyvertApp::new(ipc_rx, initial_appearance);
+                    window.set_background_appearance(theme::window_background_appearance());
+                    let handle = cx.entity().downgrade();
+                    window
+                        .observe_window_appearance(move |window, cx| {
+                            let _ = handle.update(cx, |app: &mut AnyvertApp, cx| {
+                                if app.appearance_mode == AppearanceMode::System {
+                                    app.sync_theme_with_window(window);
+                                    cx.notify();
+                                }
+                            });
+                        })
+                        .detach();
                     app.start_ipc_polling(cx);
                     app
                 })

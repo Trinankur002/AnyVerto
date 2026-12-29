@@ -55,6 +55,28 @@ impl OutputMode {
     }
 }
 
+/// Independent light/dark appearance polarity applied to every design language.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum AppearanceMode {
+    #[default]
+    System,
+    Light,
+    Dark,
+}
+
+impl AppearanceMode {
+    pub const ALL: &'static [Self] = &[Self::Light, Self::Dark, Self::System];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Light => "Light",
+            Self::Dark => "Dark",
+            Self::System => "System",
+        }
+    }
+}
+
 /// Selectable visual theme / design language.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
@@ -69,8 +91,8 @@ pub enum ThemePreset {
 
 impl ThemePreset {
     pub const ALL: &'static [Self] = &[
-        Self::Obsidian,
         Self::NativeWindows,
+        Self::Obsidian,
         Self::Material3You,
         Self::AppleGlass,
         Self::Minimalist,
@@ -88,11 +110,11 @@ impl ThemePreset {
 
     pub const fn subtitle(self) -> &'static str {
         match self {
-            Self::Obsidian => "Signature dark slate & indigo",
-            Self::NativeWindows => "Win11 Fluent / WinUI style",
-            Self::Material3You => "Android Jetpack tonal palette",
-            Self::AppleGlass => "Frosted translucent layers",
-            Self::Minimalist => "Clean light paper & ink",
+            Self::Obsidian => "Slate & restrained indigo",
+            Self::NativeWindows => "Win11 Fluent & Mica",
+            Self::Material3You => "Tonal surfaces & pills",
+            Self::AppleGlass => "Frosted glass layers",
+            Self::Minimalist => "Paper, ink & serif",
         }
     }
 }
@@ -109,6 +131,8 @@ pub struct PersistedSettings {
     #[serde(default)]
     pub theme_preset: ThemePreset,
     #[serde(default)]
+    pub appearance_mode: AppearanceMode,
+    #[serde(default)]
     pub first_run_context_menu_prompted: bool,
 }
 
@@ -121,7 +145,8 @@ impl Default for PersistedSettings {
             quality: 85,
             max_width: None,
             concurrency: default_concurrency(),
-            theme_preset: ThemePreset::Obsidian,
+            theme_preset: ThemePreset::NativeWindows,
+            appearance_mode: AppearanceMode::System,
             first_run_context_menu_prompted: false,
         }
     }
@@ -166,12 +191,16 @@ impl LocalStore {
 
         let history = fs::read_to_string(&history_path)
             .ok()
-            .and_then(|s| serde_json::from_str::<Vec<HistoryRecord>>(&s).ok())
+            .and_then(|s| {
+                serde_json::from_str::<Vec<HistoryRecord>>(s.trim_start_matches('\u{feff}')).ok()
+            })
             .unwrap_or_default();
 
         let settings = fs::read_to_string(&settings_path)
             .ok()
-            .and_then(|s| serde_json::from_str::<PersistedSettings>(&s).ok())
+            .and_then(|s| {
+                serde_json::from_str::<PersistedSettings>(s.trim_start_matches('\u{feff}')).ok()
+            })
             .unwrap_or_default();
 
         Self {

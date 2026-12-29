@@ -1,9 +1,11 @@
-//! Modern Conversion History view with KPI summary tiles and rounded card rows.
+//! Conversion History view with theme-aware KPI summary tiles and crisp list rows.
 
 use crate::AnyvertApp;
-use crate::components::{danger_btn, ghost_btn, secondary_btn, status_badge};
+use crate::components::{
+    danger_btn, ghost_btn, page_title, secondary_btn, status_badge, surface_card,
+};
 use crate::icons;
-use crate::theme::{colors, metrics, shadows};
+use crate::theme::{self, colors, metrics};
 use anyvert_core::{JobStatus, model::format_bytes};
 use anyvert_win::reveal_in_explorer;
 use gpui::{Context, FontWeight, IntoElement, SharedString, div, prelude::*, px};
@@ -31,7 +33,7 @@ pub fn render_history_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> im
         .flex_1()
         .overflow_hidden()
         .p_6()
-        .gap_5()
+        .gap(metrics::section_gap())
         // Header
         .child(
             div()
@@ -44,13 +46,7 @@ pub fn render_history_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> im
                         .flex()
                         .flex_col()
                         .gap_1()
-                        .child(
-                            div()
-                                .text_lg()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(colors::text_primary())
-                                .child("History"),
-                        )
+                        .child(page_title("History"))
                         .child(
                             div()
                                 .text_xs()
@@ -115,24 +111,18 @@ pub fn render_history_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> im
         )
         // List or empty state
         .child(if app.store.history.is_empty() {
-            div()
-                .flex()
-                .flex_col()
+            surface_card()
                 .flex_1()
                 .items_center()
                 .justify_center()
                 .gap_3()
-                .rounded(metrics::RADIUS_XL)
-                .bg(colors::bg_surface())
-                .border_1()
-                .border_color(colors::border_subtle())
                 .child(
                     div()
                         .size(px(48.0))
                         .flex()
                         .items_center()
                         .justify_center()
-                        .rounded(px(12.0))
+                        .rounded(metrics::radius_lg())
                         .bg(colors::bg_control())
                         .child(icons::icon(icons::CLOCK, px(22.0), colors::text_muted())),
                 )
@@ -167,20 +157,13 @@ pub fn render_history_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> im
                         .map(|s| s.to_string_lossy().into_owned())
                         .unwrap_or_else(|| rec.source_path.clone());
 
-                    div()
-                        .flex_none()
+                    surface_card()
                         .px_4()
                         .py_3()
-                        .flex()
                         .flex_row()
                         .items_center()
                         .justify_between()
                         .gap_3()
-                        .rounded(metrics::RADIUS_LG)
-                        .bg(colors::bg_surface())
-                        .border_1()
-                        .border_color(colors::border_subtle())
-                        .shadow(shadows::card())
                         .child(
                             div()
                                 .flex()
@@ -209,9 +192,10 @@ pub fn render_history_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> im
                                         ))
                                         .child(
                                             div()
+                                                .font_family(theme::typography().mono_family)
                                                 .px_1p5()
                                                 .py(px(1.0))
-                                                .rounded(metrics::RADIUS_SM)
+                                                .rounded(metrics::radius_xs())
                                                 .bg(colors::accent_soft())
                                                 .text_xs()
                                                 .font_weight(FontWeight::MEDIUM)
@@ -267,16 +251,10 @@ pub fn render_history_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> im
 }
 
 fn kpi_tile(label: &'static str, value: String, color: gpui::Rgba) -> gpui::Div {
-    div()
+    surface_card()
         .flex_1()
         .p_3p5()
-        .flex()
-        .flex_col()
         .gap_1()
-        .rounded(metrics::RADIUS_LG)
-        .bg(colors::bg_surface())
-        .border_1()
-        .border_color(colors::border_subtle())
         .child(
             div()
                 .text_xs()
@@ -285,6 +263,7 @@ fn kpi_tile(label: &'static str, value: String, color: gpui::Rgba) -> gpui::Div 
         )
         .child(
             div()
+                .font_family(theme::typography().display_family)
                 .text_xl()
                 .font_weight(FontWeight::SEMIBOLD)
                 .text_color(color)

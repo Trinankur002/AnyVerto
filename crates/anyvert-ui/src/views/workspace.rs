@@ -4,16 +4,16 @@
 use crate::AnyvertApp;
 use crate::components::{
     category_tile, checkbox, dropdown_option, floating_menu, format_chip, ghost_btn, icon_btn,
-    kbd_chip, primary_btn, secondary_btn, select_trigger, status_badge,
+    kbd_chip, page_title, primary_btn, secondary_btn, select_trigger, status_badge, surface_card,
 };
 use crate::icons;
-use crate::theme::{colors, metrics, shadows};
+use crate::theme::{self, CardStyle, colors, metrics, shadows};
 use crate::views::inspector::render_inspector_panel;
 use anyvert_core::{WarningSeverity, model::format_bytes};
 use anyvert_win::reveal_in_explorer;
 use gpui::{
     Context, FontWeight, IntoElement, SharedString, div, linear_color_stop, linear_gradient,
-    prelude::*, px, rgba,
+    prelude::*, px,
 };
 
 pub fn render_workspace_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> impl IntoElement {
@@ -61,21 +61,17 @@ pub fn render_workspace_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> 
                                         .flex_row()
                                         .items_center()
                                         .gap_2()
-                                        .child(
-                                            div()
-                                                .text_lg()
-                                                .font_weight(FontWeight::SEMIBOLD)
-                                                .text_color(colors::text_primary())
-                                                .child("Queue"),
-                                        )
+                                        .child(page_title("Queue"))
                                         .child(
                                             div()
                                                 .px_2()
                                                 .py(px(1.5))
-                                                .rounded(px(999.0))
+                                                .rounded(metrics::radius_pill())
                                                 .bg(colors::bg_control())
-                                                .border_1()
-                                                .border_color(colors::border_subtle())
+                                                .when(theme::card_style() != CardStyle::Tonal, |d| {
+                                                    d.border_1()
+                                                        .border_color(colors::border_subtle())
+                                                })
                                                 .text_xs()
                                                 .font_weight(FontWeight::MEDIUM)
                                                 .text_color(colors::text_secondary())
@@ -119,8 +115,9 @@ pub fn render_workspace_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> 
                         ),
                 )
                 // Compact selection & utility sub-bar
-                .child(
-                    div()
+                .child({
+                    let is_glass = theme::is_glass();
+                    let mut bar = div()
                         .mx_6()
                         .mb_2p5()
                         .px_3()
@@ -130,10 +127,31 @@ pub fn render_workspace_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> 
                         .items_center()
                         .justify_between()
                         .gap_3()
-                        .rounded(metrics::RADIUS_MD)
-                        .bg(colors::bg_surface())
-                        .border_1()
-                        .border_color(colors::border_subtle())
+                        .rounded(if is_glass {
+                            metrics::radius_lg()
+                        } else {
+                            metrics::radius_md()
+                        });
+                    if is_glass {
+                        let g = theme::glass();
+                        bar = bar
+                            .bg(linear_gradient(
+                                180.0,
+                                linear_color_stop(g.primary_top, 0.0),
+                                linear_color_stop(g.primary_bottom, 1.0),
+                            ))
+                            .border_1()
+                            .border_color(g.primary_border)
+                            .shadow(g.interactive_shadows());
+                    } else {
+                        bar = bar
+                            .bg(colors::bg_surface())
+                            .when(theme::card_style() != CardStyle::Tonal, |d| {
+                                d.border_1().border_color(colors::border_subtle())
+                            });
+                    }
+                    bar
+                }
                         .child(
                             div()
                                 .flex()
@@ -243,36 +261,82 @@ pub fn render_workspace_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> 
                                 .or_else(|| entry.warnings.first().map(|w| w.message.clone()));
                             let out_reveal = entry.output_path.clone();
 
-                            div()
+                            let is_glass = theme::is_glass();
+                            let mut card = div()
                                 .id(SharedString::from(format!("row-card-{id}")))
                                 .flex()
                                 .flex_col()
                                 .flex_none()
                                 .p_3()
                                 .gap_2()
-                                .rounded(metrics::RADIUS_LG)
-                                .cursor_pointer()
-                                .bg(if is_active {
-                                    colors::bg_row_selected()
-                                } else {
-                                    colors::bg_surface()
-                                })
-                                .border_1()
-                                .border_color(if menu_open || is_active {
-                                    colors::accent()
-                                } else if selected {
-                                    colors::accent_border()
-                                } else {
-                                    colors::border_subtle()
-                                })
-                                .hover(|s| {
-                                    if is_active {
-                                        s
+                                .rounded(metrics::radius_lg())
+                                .cursor_pointer();
+
+                            if is_glass {
+                                let g = theme::glass();
+                                card = card
+                                    .border_1()
+                                    .border_color(if menu_open || is_active {
+                                        g.primary_selected_border
                                     } else {
-                                        s.bg(colors::bg_surface_hover())
-                                            .border_color(colors::border_default())
-                                    }
-                                })
+                                        g.primary_border
+                                    })
+                                    .bg(if menu_open || is_active {
+                                        linear_gradient(
+                                            165.0,
+                                            linear_color_stop(g.primary_selected_top, 0.0),
+                                            linear_color_stop(g.primary_selected_bottom, 1.0),
+                                        )
+                                    } else {
+                                        linear_gradient(
+                                            165.0,
+                                            linear_color_stop(g.primary_top, 0.0),
+                                            linear_color_stop(g.primary_bottom, 1.0),
+                                        )
+                                    })
+                                    .shadow(g.primary_shadows())
+                                    .hover(move |s| {
+                                        if is_active {
+                                            s
+                                        } else {
+                                            s.bg(linear_gradient(
+                                                165.0,
+                                                linear_color_stop(g.primary_hover_top, 0.0),
+                                                linear_color_stop(g.primary_hover_bottom, 1.0),
+                                            ))
+                                            .border_color(colors::border_strong())
+                                        }
+                                    });
+                            } else {
+                                card = card
+                                    .bg(if is_active {
+                                        colors::bg_row_selected()
+                                    } else {
+                                        colors::bg_surface()
+                                    })
+                                    .when(
+                                        theme::card_style() != CardStyle::Tonal
+                                            || menu_open
+                                            || is_active,
+                                        |d| {
+                                            d.border_1().border_color(if menu_open || is_active {
+                                                colors::accent()
+                                            } else {
+                                                colors::border_subtle()
+                                            })
+                                        },
+                                    )
+                                    .hover(|s| {
+                                        if is_active {
+                                            s
+                                        } else {
+                                            s.bg(colors::bg_surface_hover())
+                                                .border_color(colors::border_default())
+                                        }
+                                    });
+                            }
+
+                            card
                                 .on_click(cx.listener(move |this, _, _, cx| {
                                     this.focus_entry(id);
                                     cx.notify();
@@ -326,7 +390,7 @@ pub fn render_workspace_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> 
                                                             div()
                                                                 .px_1p5()
                                                                 .py(px(1.0))
-                                                                .rounded(px(999.0))
+                                                                .rounded(metrics::radius_pill())
                                                                 .bg(colors::accent_soft())
                                                                 .border_1()
                                                                 .border_color(
@@ -381,7 +445,7 @@ pub fn render_workspace_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> 
                                                 .child(
                                                     div()
                                                         .relative()
-                                                        .w(px(108.0))
+                                                        .w(px(118.0))
                                                         .flex()
                                                         .flex_col()
                                                         .child(
@@ -502,7 +566,7 @@ pub fn render_workspace_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> 
                                         // Status pill
                                         .child(
                                             div()
-                                                .w(px(94.0))
+                                                .w(px(104.0))
                                                 .flex()
                                                 .justify_end()
                                                 .flex_none()
@@ -560,7 +624,7 @@ pub fn render_workspace_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> 
                                         .flex_row()
                                         .items_center()
                                         .gap_1p5()
-                                        .rounded(metrics::RADIUS_SM)
+                                        .rounded(metrics::radius_sm())
                                         .bg(if is_err {
                                             colors::danger_soft()
                                         } else {
@@ -578,6 +642,7 @@ pub fn render_workspace_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> 
 }
 
 fn render_empty_state(cx: &mut Context<AnyvertApp>) -> impl IntoElement {
+    let c_style = theme::card_style();
     div()
         .flex()
         .flex_col()
@@ -586,37 +651,46 @@ fn render_empty_state(cx: &mut Context<AnyvertApp>) -> impl IntoElement {
         .justify_center()
         .p_10()
         .child(
-            div()
+            surface_card()
                 .max_w(px(580.0))
                 .w_full()
                 .p_10()
-                .flex()
-                .flex_col()
                 .items_center()
                 .gap_6()
-                .rounded(metrics::RADIUS_XL)
-                .bg(colors::bg_surface())
-                .border_1()
-                .border_dashed()
-                .border_color(colors::border_strong())
-                .shadow(shadows::card())
+                .rounded(metrics::radius_xl())
+                .when(c_style != CardStyle::Tonal, |d| {
+                    d.border_1().border_dashed().border_color(if c_style == CardStyle::Glass {
+                        colors::border_default()
+                    } else {
+                        colors::border_strong()
+                    })
+                })
                 .hover(|s| s.border_color(colors::accent_border()))
-                // Hero upload icon well with gradient depth
+                // Hero upload icon well themed per design language
                 .child(
                     div()
-                        .size(px(60.0))
+                        .size(px(62.0))
                         .flex()
                         .items_center()
                         .justify_center()
-                        .rounded(px(16.0))
-                        .bg(linear_gradient(
-                            135.0,
-                            linear_color_stop(rgba(0x4f7cff38), 0.0),
-                            linear_color_stop(rgba(0x4f7cff12), 1.0),
-                        ))
-                        .border_1()
-                        .border_color(colors::accent_border())
-                        .shadow(shadows::accent_glow())
+                        .rounded(if c_style == CardStyle::Glass {
+                            metrics::radius_pill()
+                        } else {
+                            metrics::radius_xl()
+                        })
+                        .bg(colors::accent_soft())
+                        .when(c_style != CardStyle::Tonal, |d| {
+                            d.border_1().border_color(if c_style == CardStyle::Glass {
+                                theme::glass().primary_selected_border
+                            } else {
+                                colors::accent_border()
+                            })
+                        })
+                        .shadow(if c_style == CardStyle::Glass {
+                            theme::glass().nav_pill_shadows()
+                        } else {
+                            shadows::accent_glow()
+                        })
                         .child(icons::icon(
                             icons::UPLOAD,
                             px(26.0),
@@ -629,13 +703,7 @@ fn render_empty_state(cx: &mut Context<AnyvertApp>) -> impl IntoElement {
                         .flex_col()
                         .items_center()
                         .gap_1p5()
-                        .child(
-                            div()
-                                .text_xl()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(colors::text_primary())
-                                .child("Drop files to convert"),
-                        )
+                        .child(page_title("Drop files to convert"))
                         .child(
                             div()
                                 .text_xs()
@@ -687,10 +755,11 @@ fn render_empty_state(cx: &mut Context<AnyvertApp>) -> impl IntoElement {
                                 div()
                                     .px_2p5()
                                     .py_1()
-                                    .rounded(px(999.0))
+                                    .rounded(metrics::radius_pill())
                                     .bg(colors::bg_input())
-                                    .border_1()
-                                    .border_color(colors::border_subtle())
+                                    .when(c_style != CardStyle::Tonal, |d| {
+                                        d.border_1().border_color(colors::border_subtle())
+                                    })
                                     .text_xs()
                                     .text_color(colors::text_secondary())
                                     .child(tag)

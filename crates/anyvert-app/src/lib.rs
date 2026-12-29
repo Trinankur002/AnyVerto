@@ -34,8 +34,8 @@ pub use data_markup_engine::{
 pub use dedup::{DuplicateGroup, Sha256, find_duplicates, sha256_file};
 pub use ebook_engine::{EbookDocumentEngine, EpubInfo, inspect_epub, rtf_to_text};
 pub use history::{
-    HistoryRecord, LocalStore, OutputMode, PersistedSettings, SessionQueueItem, ThemePreset,
-    default_concurrency, now_timestamp_display,
+    AppearanceMode, HistoryRecord, LocalStore, OutputMode, PersistedSettings, SessionQueueItem,
+    ThemePreset, default_concurrency, now_timestamp_display,
 };
 pub use image_engine::{RasterImageEngine, create_contact_sheet, decode_jxl, split_tiff_pages};
 pub use mesh_gis_font_engine::{

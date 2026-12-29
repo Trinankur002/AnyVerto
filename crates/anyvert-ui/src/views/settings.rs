@@ -1,14 +1,15 @@
-//! Settings view with themes, output destination modes, conflict policy, sliders,
-//! elevated Explorer "Convert to..." integration, and version-aware Remove / Uninstall.
+//! Settings view with independent Light/Dark/System polarity switcher, visual 5-theme gallery,
+//! output destination modes, conflict policy, sliders, Explorer integration, and uninstall.
 
 use crate::components::{
-    ActiveSlider, danger_btn, dropdown_option, floating_menu, ghost_btn, primary_btn,
-    secondary_btn, select_trigger, slider_track, toggle_switch,
+    ActiveSlider, danger_btn, dropdown_option, floating_menu, ghost_btn, page_title, primary_btn,
+    secondary_btn, section_label, segmented_group, segmented_item, select_trigger, slider_track,
+    surface_card, theme_preview_card, toggle_switch,
 };
 use crate::icons;
-use crate::theme::{colors, metrics};
+use crate::theme::{self, colors, metrics};
 use crate::{AnyvertApp, RESIZE_PRESETS};
-use anyvert_app::{OutputMode, ThemePreset};
+use anyvert_app::{AppearanceMode, OutputMode, ThemePreset};
 use anyvert_core::CollisionPolicy;
 use anyvert_win::InstallKind;
 use gpui::{Context, FontWeight, IntoElement, SharedString, div, prelude::*, px};
@@ -29,6 +30,7 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
         CollisionPolicy::Overwrite => "Overwrite (protect source)",
     };
     let auto_rename = app.collision == CollisionPolicy::AutoRename;
+    let is_dark = theme::active_is_dark();
 
     let quality_frac = (quality.saturating_sub(1) as f32) / 99.0;
     let workers_frac = (workers.saturating_sub(1) as f32) / 7.0;
@@ -36,6 +38,19 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
     let workers_bounds = Rc::clone(&app.workers_slider_bounds);
     let dragging_quality = app.active_slider == Some(ActiveSlider::Quality);
     let dragging_workers = app.active_slider == Some(ActiveSlider::Workers);
+
+    let polarity_note = match app.appearance_mode {
+        AppearanceMode::System => format!(
+            "Following Windows appearance (currently {}). Independent from design language.",
+            if is_dark { "Dark" } else { "Light" }
+        ),
+        AppearanceMode::Light => {
+            "Always use Light palette for whichever design language is selected.".to_string()
+        }
+        AppearanceMode::Dark => {
+            "Always use Dark palette for whichever design language is selected.".to_string()
+        }
+    };
 
     let edition_desc = match app.install_kind {
         InstallKind::Portable => {
@@ -59,22 +74,17 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
                 .flex_col()
                 .flex_none()
                 .w_full()
+                .max_w(px(1020.0))
                 .p_6()
-                .pb_8()
-                .gap_6()
+                .pb_10()
+                .gap(metrics::section_gap())
                 // Header
                 .child(
                     div()
                         .flex()
                         .flex_col()
                         .gap_1()
-                        .child(
-                            div()
-                                .text_lg()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(colors::text_primary())
-                                .child("Settings"),
-                        )
+                        .child(page_title("Settings"))
                         .child(
                             div()
                                 .text_xs()
@@ -84,62 +94,116 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
                                 ),
                         ),
                 )
-                // Appearance & Themes
-                .child(section_group(
-                    "APPEARANCE & THEME",
-                    vec![setting_row_last(
-                        "Visual Design Style",
-                        app.theme_preset.subtitle(),
-                        div()
-                            .relative()
-                            .w(px(230.0))
-                            .flex()
-                            .flex_col()
-                            .child(
-                                select_trigger(
-                                    "set-theme-sel",
-                                    app.theme_preset.label(),
-                                    false,
-                                    app.open_theme_menu,
-                                )
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    let next = !this.open_theme_menu;
-                                    this.close_all_menus();
-                                    this.open_theme_menu = next;
-                                    cx.notify();
-                                })),
-                            )
-                            .children(app.open_theme_menu.then(|| {
-                                floating_menu(
-                                    px(230.0),
+                // Appearance & Theme Gallery
+                .child(
+                    div()
+                        .flex()
+                        .flex_col()
+                        .flex_none()
+                        .gap_2p5()
+                        .child(section_label("Appearance & Theme"))
+                        .child(
+                            surface_card()
+                                .child(setting_row(
+                                    "Color Mode",
+                                    &polarity_note,
+                                    segmented_group(
+                                        AppearanceMode::ALL
+                                            .iter()
+                                            .copied()
+                                            .map(|mode| {
+                                                let active = app.appearance_mode == mode;
+                                                segmented_item(
+                                                    SharedString::from(format!("pol-{mode:?}")),
+                                                    mode.label(),
+                                                    active,
+                                                )
+                                                .on_click(cx.listener(move |this, _, window, cx| {
+                                                    this.set_appearance_mode(mode, window, cx);
+                                                }))
+                                            })
+                                            .collect(),
+                                    ),
+                                    true,
+                                ))
+                                .child(
                                     div()
-                                        .id("set-theme-menu-card")
+                                        .p_4()
                                         .flex()
                                         .flex_col()
-                                        .gap(px(2.0))
-                                        .on_mouse_down_out(cx.listener(|this, _, _, cx| {
-                                            this.open_theme_menu = false;
-                                            cx.notify();
-                                        }))
-                                        .children(ThemePreset::ALL.iter().copied().map(|preset| {
-                                            dropdown_option(
-                                                SharedString::from(format!("thm-{preset:?}")),
-                                                preset.label(),
-                                                Some(preset.subtitle().into()),
-                                                app.theme_preset == preset,
-                                            )
-                                            .on_click(cx.listener(move |this, _, _, cx| {
-                                                this.open_theme_menu = false;
-                                                this.set_theme(preset, cx);
-                                            }))
-                                        })),
-                                )
-                            })),
-                    )],
-                ))
+                                        .gap_3()
+                                        .child(
+                                            div()
+                                                .flex()
+                                                .flex_row()
+                                                .items_center()
+                                                .justify_between()
+                                                .gap_3()
+                                                .child(
+                                                    div()
+                                                        .flex()
+                                                        .flex_col()
+                                                        .gap_0p5()
+                                                        .child(
+                                                            div()
+                                                                .text_sm()
+                                                                .font_weight(FontWeight::MEDIUM)
+                                                                .text_color(colors::text_primary())
+                                                                .child("Design Language"),
+                                                        )
+                                                        .child(
+                                                            div()
+                                                                .text_xs()
+                                                                .text_color(colors::text_muted())
+                                                                .child(
+                                                                    "Each theme changes typography, geometry, navigation style, controls, and surface treatment.",
+                                                                ),
+                                                        ),
+                                                )
+                                                .child(
+                                                    div()
+                                                        .px_2()
+                                                        .py(px(2.5))
+                                                        .rounded(metrics::radius_pill())
+                                                        .bg(colors::accent_soft())
+                                                        .border_1()
+                                                        .border_color(colors::accent_border())
+                                                        .text_xs()
+                                                        .font_weight(FontWeight::MEDIUM)
+                                                        .text_color(colors::accent_text())
+                                                        .child(app.theme_preset.label()),
+                                                ),
+                                        )
+                                        .child(
+                                            div()
+                                                .flex()
+                                                .flex_row()
+                                                .flex_wrap()
+                                                .gap_2p5()
+                                                .children(ThemePreset::ALL.iter().copied().map(
+                                                    |preset| {
+                                                        theme_preview_card(
+                                                            SharedString::from(format!(
+                                                                "thm-card-{preset:?}"
+                                                            )),
+                                                            preset,
+                                                            app.theme_preset == preset,
+                                                            is_dark,
+                                                        )
+                                                        .on_click(cx.listener(
+                                                            move |this, _, window, cx| {
+                                                                this.set_theme(preset, window, cx);
+                                                            },
+                                                        ))
+                                                    },
+                                                )),
+                                        ),
+                                ),
+                        ),
+                )
                 // Output & Safety section
                 .child(section_group(
-                    "OUTPUT & SAFETY",
+                    "Output & Safety",
                     vec![
                         setting_row(
                             "Output Destination Mode",
@@ -199,6 +263,7 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
                                             ),
                                     )
                                 })),
+                            true,
                         ),
                         setting_row(
                             "Default Output Folder",
@@ -230,6 +295,7 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
                                         }),
                                     )
                                 })),
+                            true,
                         ),
                         setting_row(
                             "Filename Conflict Policy",
@@ -295,8 +361,9 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
                                             ),
                                     )
                                 })),
+                            true,
                         ),
-                        setting_row_last(
+                        setting_row(
                             "Auto-rename Duplicates Quickly",
                             "Shortcut toggle for appending (1), (2) instead of skipping existing outputs.",
                             toggle_switch("set-auto-rename", auto_rename).on_click(cx.listener(
@@ -311,12 +378,13 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
                                     cx.notify();
                                 },
                             )),
+                            false,
                         ),
                     ],
                 ))
                 // Image Defaults section
                 .child(section_group(
-                    "IMAGE DEFAULTS",
+                    "Image Defaults",
                     vec![
                         setting_row(
                             "JPEG & PDF Quality",
@@ -340,11 +408,12 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
                                 )))
                                 .child(
                                     div()
-                                        .w(px(46.0))
+                                        .font_family(theme::typography().mono_family)
+                                        .w(px(48.0))
                                         .py(px(3.0))
                                         .flex()
                                         .justify_center()
-                                        .rounded(metrics::RADIUS_SM)
+                                        .rounded(metrics::radius_sm())
                                         .bg(colors::bg_input())
                                         .border_1()
                                         .border_color(colors::border_default())
@@ -353,8 +422,9 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
                                         .text_color(colors::text_primary())
                                         .child(format!("{quality}%")),
                                 ),
+                            true,
                         ),
-                        setting_row_last(
+                        setting_row(
                             "Max Image Width",
                             "Downscale images wider than the chosen threshold while preserving aspect ratio.",
                             div()
@@ -406,13 +476,14 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
                                             )),
                                     )
                                 })),
+                            false,
                         ),
                     ],
                 ))
                 // Performance section
                 .child(section_group(
-                    "PERFORMANCE",
-                    vec![setting_row_last(
+                    "Performance",
+                    vec![setting_row(
                         "Parallel Worker Threads",
                         "Maximum number of batch files converted concurrently (1–8). Lower uses less RAM.",
                         div()
@@ -434,11 +505,12 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
                             )))
                             .child(
                                 div()
-                                    .w(px(76.0))
+                                    .font_family(theme::typography().mono_family)
+                                    .w(px(78.0))
                                     .py(px(3.0))
                                     .flex()
                                     .justify_center()
-                                    .rounded(metrics::RADIUS_SM)
+                                    .rounded(metrics::radius_sm())
                                     .bg(colors::bg_input())
                                     .border_1()
                                     .border_color(colors::border_default())
@@ -450,11 +522,12 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
                                         if workers == 1 { "" } else { "s" }
                                     )),
                             ),
+                        false,
                     )],
                 ))
                 // Windows Explorer integration & Optional CLI
                 .child(section_group(
-                    "WINDOWS EXPLORER & OPTIONAL CLI",
+                    "Windows Explorer & Optional CLI",
                     vec![
                         setting_row(
                             "\"Convert to...\" Right-Click Menu",
@@ -476,8 +549,9 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
                                             this.remove_context_menu(cx);
                                         })),
                                 ),
+                            true,
                         ),
-                        setting_row_last(
+                        setting_row(
                             "Optional CLI Tool (anyvert-cli.exe)",
                             if app.cli_available {
                                 if app.cli_in_path {
@@ -490,23 +564,31 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
                             },
                             if app.cli_available {
                                 if app.cli_in_path {
-                                    secondary_btn("set-cli-path-rm", "Remove from PATH", Some(icons::TRASH))
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.toggle_cli_in_path(cx);
-                                        }))
-                                        .into_any_element()
+                                    secondary_btn(
+                                        "set-cli-path-rm",
+                                        "Remove from PATH",
+                                        Some(icons::TRASH),
+                                    )
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.toggle_cli_in_path(cx);
+                                    }))
+                                    .into_any_element()
                                 } else {
-                                    primary_btn("set-cli-path-add", "Add to PATH", Some(icons::PLUS))
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.toggle_cli_in_path(cx);
-                                        }))
-                                        .into_any_element()
+                                    primary_btn(
+                                        "set-cli-path-add",
+                                        "Add to PATH",
+                                        Some(icons::PLUS),
+                                    )
+                                    .on_click(cx.listener(|this, _, _, cx| {
+                                        this.toggle_cli_in_path(cx);
+                                    }))
+                                    .into_any_element()
                                 }
                             } else {
                                 div()
                                     .px_2p5()
                                     .py(px(4.0))
-                                    .rounded(px(999.0))
+                                    .rounded(metrics::radius_pill())
                                     .bg(colors::bg_control())
                                     .border_1()
                                     .border_color(colors::border_subtle())
@@ -515,13 +597,14 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
                                     .child("Optional (Not bundled)")
                                     .into_any_element()
                             },
+                            false,
                         ),
                     ],
                 ))
                 // Edition & Removal / Uninstall
                 .child(section_group(
-                    "EDITION & UNINSTALL",
-                    vec![setting_row_last(
+                    "Edition & Uninstall",
+                    vec![setting_row(
                         &format!("Remove / Uninstall ({})", app.install_kind.label()),
                         edition_desc,
                         if app.confirm_uninstall {
@@ -564,6 +647,7 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
                             }))
                             .into_any_element()
                         },
+                        false,
                     )],
                 )),
         )
@@ -575,28 +659,16 @@ fn section_group(title: &'static str, rows: Vec<gpui::Div>) -> gpui::Div {
         .flex_col()
         .flex_none()
         .gap_2()
-        .child(
-            div()
-                .flex_none()
-                .text_xs()
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(colors::text_muted())
-                .child(title),
-        )
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .flex_none()
-                .rounded(metrics::RADIUS_LG)
-                .bg(colors::bg_surface())
-                .border_1()
-                .border_color(colors::border_subtle())
-                .children(rows),
-        )
+        .child(section_label(title))
+        .child(surface_card().children(rows))
 }
 
-fn setting_row(title: &str, description: &str, control: impl IntoElement) -> gpui::Div {
+fn setting_row(
+    title: &str,
+    description: &str,
+    control: impl IntoElement,
+    has_divider: bool,
+) -> gpui::Div {
     div()
         .px_4()
         .py_3p5()
@@ -605,8 +677,9 @@ fn setting_row(title: &str, description: &str, control: impl IntoElement) -> gpu
         .items_center()
         .justify_between()
         .gap_5()
-        .border_b_1()
-        .border_color(colors::border_subtle())
+        .when(has_divider, |d| {
+            d.border_b_1().border_color(colors::border_subtle())
+        })
         .child(
             div()
                 .flex()
@@ -615,39 +688,7 @@ fn setting_row(title: &str, description: &str, control: impl IntoElement) -> gpu
                 .flex_1()
                 .child(
                     div()
-                        .text_sm()
-                        .font_weight(FontWeight::MEDIUM)
-                        .text_color(colors::text_primary())
-                        .child(title.to_string()),
-                )
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(colors::text_muted())
-                        .child(description.to_string()),
-                ),
-        )
-        .child(div().flex_none().child(control))
-}
-
-fn setting_row_last(title: &str, description: &str, control: impl IntoElement) -> gpui::Div {
-    div()
-        .px_4()
-        .py_3p5()
-        .flex()
-        .flex_row()
-        .items_center()
-        .justify_between()
-        .gap_5()
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .gap_0p5()
-                .flex_1()
-                .child(
-                    div()
-                        .text_sm()
+                        .text_size(px(theme::typography().heading_size))
                         .font_weight(FontWeight::MEDIUM)
                         .text_color(colors::text_primary())
                         .child(title.to_string()),

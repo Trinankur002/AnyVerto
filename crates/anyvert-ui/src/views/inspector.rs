@@ -6,15 +6,18 @@
 //!   optional batch format override, and Smart Actions).
 
 use crate::components::{
-    ActiveSlider, category_tile, dropdown_option, floating_menu, ghost_btn, secondary_btn,
-    select_trigger, slider_track, toggle_switch,
+    ActiveSlider, category_tile, chip_option, dropdown_option, floating_menu, ghost_btn,
+    secondary_btn, section_label, select_trigger, slider_track, toggle_switch,
 };
 use crate::icons;
-use crate::theme::{colors, metrics};
+use crate::theme::{self, CardStyle, colors, metrics};
 use crate::{AnyvertApp, RESIZE_PRESETS};
 use anyvert_app::evaluate_smart_actions;
 use anyvert_core::{CollisionPolicy, FileFormat, Operation, model::format_bytes};
-use gpui::{Context, FontWeight, IntoElement, SharedString, div, prelude::*, px};
+use gpui::{
+    Context, FontWeight, IntoElement, SharedString, div, linear_color_stop, linear_gradient,
+    prelude::*, px,
+};
 use std::rc::Rc;
 
 pub fn render_inspector_panel(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> impl IntoElement {
@@ -134,95 +137,119 @@ pub fn render_inspector_panel(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) ->
             .gap_4()
             // Focused file header card
             .child(
-                div()
-                    .p_2p5()
-                    .flex()
-                    .flex_col()
-                    .gap_2()
-                    .rounded(metrics::RADIUS_MD)
-                    .bg(colors::bg_surface())
-                    .border_1()
-                    .border_color(if is_custom {
-                        colors::accent_border()
+                {
+                    let is_glass = theme::is_glass();
+                    let mut hdr = div()
+                        .p_2p5()
+                        .flex()
+                        .flex_col()
+                        .gap_2()
+                        .rounded(metrics::radius_md());
+                    if is_glass {
+                        let g = theme::glass();
+                        hdr = hdr
+                            .bg(linear_gradient(
+                                165.0,
+                                linear_color_stop(g.primary_top, 0.0),
+                                linear_color_stop(g.primary_bottom, 1.0),
+                            ))
+                            .border_1()
+                            .border_color(if is_custom {
+                                g.primary_selected_border
+                            } else {
+                                g.primary_border
+                            })
+                            .shadow(g.primary_shadows());
                     } else {
-                        colors::border_subtle()
-                    })
-                    .child(
-                        div()
-                            .flex()
-                            .flex_row()
-                            .items_center()
-                            .gap_2p5()
-                            .child(category_tile(fmt))
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_col()
-                                    .flex_1()
-                                    .overflow_hidden()
-                                    .gap(px(1.0))
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(colors::text_primary())
-                                            .truncate()
-                                            .child(entry.filename.clone()),
-                                    )
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(colors::text_muted())
-                                            .truncate()
-                                            .child(format!(
-                                                "{} · {} · {}",
-                                                fmt.display_name(),
-                                                fmt.domain_label(),
-                                                format_bytes(entry.size_bytes)
-                                            )),
-                                    ),
-                            ),
-                    )
-                    // Semantic & fidelity badge from registry
-                    .children(edge.as_ref().map(|e| {
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap_1()
-                            .pt_1()
-                            .border_t_1()
-                            .border_color(colors::border_subtle())
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_row()
-                                    .items_center()
-                                    .justify_between()
-                                    .gap_1()
-                                    .child(
-                                        div()
-                                            .text_xs()
-                                            .text_color(colors::text_secondary())
-                                            .child(e.semantic.display_name()),
-                                    )
-                                    .child(
-                                        div()
-                                            .px_1p5()
-                                            .py(px(1.0))
-                                            .rounded(px(999.0))
-                                            .bg(colors::bg_control())
-                                            .text_xs()
-                                            .text_color(colors::text_secondary())
-                                            .child(e.fidelity.display_name()),
-                                    ),
-                            )
-                            .children(e.notes.as_ref().map(|n| {
-                                div()
-                                    .text_xs()
-                                    .text_color(colors::text_muted())
-                                    .child(n.clone())
-                            }))
-                    })),
+                        hdr = hdr.bg(colors::bg_surface()).when(
+                            theme::card_style() != CardStyle::Tonal || is_custom,
+                            |d| {
+                                d.border_1().border_color(if is_custom {
+                                    colors::accent_border()
+                                } else {
+                                    colors::border_subtle()
+                                })
+                            },
+                        );
+                    }
+                    hdr
+                }
+                .child(
+                    div()
+                        .flex()
+                        .flex_row()
+                        .items_center()
+                        .gap_2p5()
+                        .child(category_tile(fmt))
+                        .child(
+                            div()
+                                .flex()
+                                .flex_col()
+                                .flex_1()
+                                .overflow_hidden()
+                                .gap(px(1.0))
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(colors::text_primary())
+                                        .truncate()
+                                        .child(entry.filename.clone()),
+                                )
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(colors::text_muted())
+                                        .truncate()
+                                        .child(format!(
+                                            "{} · {} · {}",
+                                            fmt.display_name(),
+                                            fmt.domain_label(),
+                                            format_bytes(entry.size_bytes)
+                                        )),
+                                ),
+                        ),
+                )
+                // Semantic & fidelity badge from registry
+                .children(edge.as_ref().map(|e| {
+                    div()
+                        .flex()
+                        .flex_col()
+                        .gap_1()
+                        .pt_1()
+                        .border_t_1()
+                        .border_color(colors::border_subtle())
+                        .child(
+                            div()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .justify_between()
+                                .gap_1()
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(colors::text_secondary())
+                                        .child(e.semantic.display_name()),
+                                )
+                                .child(
+                                    div()
+                                        .px_1p5()
+                                        .py(px(1.0))
+                                        .rounded(metrics::radius_pill())
+                                        .bg(colors::bg_control())
+                                        .text_xs()
+                                        .text_color(colors::text_secondary())
+                                        .child(e.fidelity.display_name()),
+                                ),
+                        )
+                        .children(e.notes.as_ref().map(|n| {
+                            div()
+                                .text_xs()
+                                .text_color(colors::text_muted())
+                                .child(n.clone())
+                        }))
+                })),
             )
             // Image / Vector / Comic-PDF controls
             .children((is_image_like || is_comic_pdf).then(|| {
@@ -232,9 +259,9 @@ pub fn render_inspector_panel(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) ->
                     .gap_4()
                     .child(inspector_section(
                         if is_comic_pdf {
-                            "PDF IMAGE QUALITY"
+                            "PDF Image Quality"
                         } else {
-                            "IMAGE QUALITY"
+                            "Image Quality"
                         },
                         div()
                             .flex()
@@ -254,9 +281,10 @@ pub fn render_inspector_panel(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) ->
                                     )
                                     .child(
                                         div()
+                                            .font_family(theme::typography().mono_family)
                                             .px_2()
                                             .py(px(1.0))
-                                            .rounded(metrics::RADIUS_SM)
+                                            .rounded(metrics::radius_sm())
                                             .bg(colors::bg_control())
                                             .border_1()
                                             .border_color(colors::border_subtle())
@@ -294,7 +322,7 @@ pub fn render_inspector_panel(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) ->
                             ),
                     ))
                     .child(inspector_section(
-                        "MAX IMAGE WIDTH",
+                        "Max Image Width",
                         div()
                             .relative()
                             .flex()
@@ -347,7 +375,7 @@ pub fn render_inspector_panel(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) ->
                     ))
                     .children(is_image_like.then(|| {
                         inspector_section(
-                            "TRANSFORM",
+                            "Transform",
                             div()
                                 .flex()
                                 .flex_col()
@@ -399,7 +427,7 @@ pub fn render_inspector_panel(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) ->
             // Audio -> WAV bit depth
             .children(is_audio_to_wav.then(|| {
                 inspector_section(
-                    "WAV BIT DEPTH",
+                    "WAV Bit Depth",
                     div()
                         .flex()
                         .flex_row()
@@ -421,7 +449,7 @@ pub fn render_inspector_panel(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) ->
             // Spreadsheet worksheet picker
             .children(is_spreadsheet.then(|| {
                 inspector_section(
-                    "WORKSHEET",
+                    "Worksheet",
                     div().flex().flex_col().gap_1().child(if sheets.is_empty() {
                         div()
                             .text_xs()
@@ -454,7 +482,7 @@ pub fn render_inspector_panel(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) ->
             // Subtitle timestamp shift
             .children(is_subtitle.then(|| {
                 inspector_section(
-                    "TIMESTAMP SHIFT",
+                    "Timestamp Shift",
                     div().flex().flex_row().flex_wrap().gap_1().children(
                         [
                             (-5000i64, "-5s"),
@@ -485,7 +513,7 @@ pub fn render_inspector_panel(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) ->
             // Archive / stream compression level (ZIP / GZIP / TAR.GZ)
             .children(is_archive_comp.then(|| {
                 inspector_section(
-                    "COMPRESSION LEVEL",
+                    "Compression Level",
                     div().flex().flex_row().gap_1().children(
                         [(1u8, "Fast"), (6, "Default"), (9, "Max")].into_iter().map(
                             |(lvl, label)| {
@@ -510,7 +538,7 @@ pub fn render_inspector_panel(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) ->
             // Document -> PDF page orientation
             .children(is_doc_pdf.then(|| {
                 inspector_section(
-                    "PDF PAGE ORIENTATION",
+                    "PDF Page Orientation",
                     div()
                         .flex()
                         .flex_row()
@@ -558,53 +586,7 @@ pub fn render_inspector_panel(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) ->
             }))
             // Per-file conflict policy override
             .child(inspector_section(
-                "CONFLICT POLICY",
-                div().flex().flex_row().flex_wrap().gap_1().children(
-                    [
-                        (None, "Inherit"),
-                        (Some(CollisionPolicy::AutoRename), "Rename"),
-                        (Some(CollisionPolicy::Skip), "Skip"),
-                    ]
-                    .into_iter()
-                    .map(|(pol, label)| {
-                        pill_btn(
-                            SharedString::from(format!("fcol-{label}")),
-                            label.to_string(),
-                            file_collision == pol,
-                        )
-                        .on_click(cx.listener(move |this, _, _, cx| {
-                            this.edit_active_options(|o| o.collision = pol);
-                            cx.notify();
-                        }))
-                    }),
-                ),
-            ))
-            // Image metadata strip toggle (per file)
-            .children(supports_meta_strip.then(|| {
-                div()
-                    .flex()
-                    .flex_row()
-                    .items_center()
-                    .justify_between()
-                    .gap_2()
-                    .child(
-                        div()
-                            .text_xs()
-                            .text_color(colors::text_secondary())
-                            .child("Strip EXIF / metadata"),
-                    )
-                    .child(
-                        toggle_switch("insp-strip-meta", strip_meta).on_click(cx.listener(
-                            |this, _, _, cx| {
-                                this.edit_active_options(|o| o.strip_metadata = !o.strip_metadata);
-                                cx.notify();
-                            },
-                        )),
-                    )
-            }))
-            // Per-file conflict policy override
-            .child(inspector_section(
-                "CONFLICT POLICY",
+                "Conflict Policy",
                 div().flex().flex_row().flex_wrap().gap_1().children(
                     [
                         (None, "Inherit"),
@@ -629,7 +611,7 @@ pub fn render_inspector_panel(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) ->
             .children(compatible_outs.is_empty().then(|| {
                 div()
                     .p_2p5()
-                    .rounded(metrics::RADIUS_MD)
+                    .rounded(metrics::radius_md())
                     .bg(colors::bg_input())
                     .border_1()
                     .border_color(colors::border_subtle())
@@ -667,7 +649,7 @@ pub fn render_inspector_panel(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) ->
     } else {
         div()
             .p_3()
-            .rounded(metrics::RADIUS_MD)
+            .rounded(metrics::radius_md())
             .bg(colors::bg_input())
             .border_1()
             .border_color(colors::border_subtle())
@@ -676,409 +658,427 @@ pub fn render_inspector_panel(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) ->
             .child("Click any file in the queue to configure its individual conversion settings.")
     };
 
-    div()
+    let is_glass = theme::is_glass();
+    let mut panel = div()
         .id("inspector-panel")
-        .w(metrics::INSPECTOR_WIDTH)
+        .w(metrics::inspector_width())
         .flex_none()
-        .h_full()
         .min_h_0()
         .overflow_y_scroll()
         .flex()
-        .flex_col()
-        .bg(colors::bg_inspector())
-        .border_l_1()
-        .border_color(colors::border_subtle())
-        .child(
-            div()
-                .flex()
-                .flex_col()
-                .flex_none()
-                .w_full()
-                .p_4()
-                .pb_6()
-                .gap_5()
-                // Panel header
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .justify_between()
-                        .child(
+        .flex_col();
+
+    if is_glass {
+        let g = theme::glass();
+        panel = panel
+            .my_3()
+            .mr_3()
+            .rounded(px(18.0))
+            .bg(linear_gradient(
+                165.0,
+                linear_color_stop(g.secondary_top, 0.0),
+                linear_color_stop(g.secondary_bottom, 1.0),
+            ))
+            .border_1()
+            .border_color(g.secondary_border)
+            .shadow(g.secondary_shadows());
+    } else {
+        panel = panel
+            .h_full()
+            .bg(colors::bg_inspector())
+            .border_l_1()
+            .border_color(colors::border_subtle());
+    }
+
+    panel.child(
+        div()
+            .flex()
+            .flex_col()
+            .flex_none()
+            .w_full()
+            .p_4()
+            .pb_6()
+            .gap_5()
+            // Panel header
+            .child(
+                div()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .gap_1p5()
+                            .child(icons::icon(
+                                icons::SLIDERS,
+                                metrics::ICON_SM,
+                                colors::accent_text(),
+                            ))
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(colors::text_primary())
+                                    .child("File Settings"),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .px_2()
+                            .py(px(1.5))
+                            .rounded(metrics::radius_pill())
+                            .bg(colors::bg_control())
+                            .text_xs()
+                            .text_color(colors::text_secondary())
+                            .child(format!("{selected_count} checked")),
+                    ),
+            )
+            // Active file context-aware settings
+            .child(per_file_section)
+            // Divider separating per-file settings from queue/batch controls
+            .child(
+                div()
+                    .w_full()
+                    .pt_3()
+                    .flex()
+                    .flex_row()
+                    .items_center()
+                    .justify_between()
+                    .border_t_1()
+                    .border_color(colors::border_subtle())
+                    .child(section_label("Queue & Batch"))
+                    .children((!app.per_file_options.is_empty()).then(|| {
+                        ghost_btn("insp-reset-all", "Reset all", Some(icons::UNDO)).on_click(
+                            cx.listener(|this, _, _, cx| {
+                                this.reset_all_options(cx);
+                                cx.notify();
+                            }),
+                        )
+                    })),
+            )
+            // Optional Batch Output Format Dropdown
+            .child(inspector_section(
+                "Batch Format",
+                div()
+                    .relative()
+                    .flex()
+                    .flex_col()
+                    .child(
+                        select_trigger(
+                            "insp-global-fmt",
+                            if selected_count > 0 {
+                                format!("Set format for {selected_count}…")
+                            } else {
+                                "Select files first…".to_string()
+                            },
+                            selected_count == 0,
+                            app.open_global_menu,
+                        )
+                        .on_click(cx.listener(|this, _, _, cx| {
+                            let next = !this.open_global_menu;
+                            this.close_all_menus();
+                            this.open_global_menu = next;
+                            cx.notify();
+                        })),
+                    )
+                    .children(app.open_global_menu.then(|| {
+                        floating_menu(
+                            px(244.0),
                             div()
+                                .id("insp-global-menu-card")
                                 .flex()
-                                .flex_row()
-                                .items_center()
-                                .gap_1p5()
-                                .child(icons::icon(
-                                    icons::SLIDERS,
-                                    metrics::ICON_SM,
-                                    colors::accent_text(),
-                                ))
+                                .flex_col()
+                                .gap(px(2.0))
+                                .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                                    this.open_global_menu = false;
+                                    cx.notify();
+                                }))
                                 .child(
                                     div()
+                                        .px_2()
+                                        .py_1()
                                         .text_xs()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(colors::text_primary())
-                                        .child("File Settings"),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .px_2()
-                                .py(px(1.5))
-                                .rounded(px(999.0))
-                                .bg(colors::bg_control())
-                                .text_xs()
-                                .text_color(colors::text_secondary())
-                                .child(format!("{selected_count} checked")),
-                        ),
-                )
-                // Active file context-aware settings
-                .child(per_file_section)
-                // Divider separating per-file settings from queue/batch controls
-                .child(
-                    div()
-                        .w_full()
-                        .pt_3()
-                        .flex()
-                        .flex_row()
-                        .items_center()
-                        .justify_between()
-                        .border_t_1()
-                        .border_color(colors::border_subtle())
-                        .child(
-                            div()
-                                .text_xs()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(colors::text_muted())
-                                .child("QUEUE & BATCH"),
-                        )
-                        .children((!app.per_file_options.is_empty()).then(|| {
-                            ghost_btn("insp-reset-all", "Reset all", Some(icons::UNDO)).on_click(
-                                cx.listener(|this, _, _, cx| {
-                                    this.reset_all_options(cx);
-                                    cx.notify();
-                                }),
-                            )
-                        })),
-                )
-                // Optional Batch Output Format Dropdown
-                .child(inspector_section(
-                    "BATCH FORMAT",
-                    div()
-                        .relative()
-                        .flex()
-                        .flex_col()
-                        .child(
-                            select_trigger(
-                                "insp-global-fmt",
-                                if selected_count > 0 {
-                                    format!("Set format for {selected_count}…")
+                                        .font_weight(FontWeight::MEDIUM)
+                                        .text_color(colors::text_muted())
+                                        .child("Compatible output formats"),
+                                )
+                                .child(if global_options.is_empty() {
+                                    div()
+                                        .px_2()
+                                        .py_2()
+                                        .text_xs()
+                                        .text_color(colors::text_muted())
+                                        .child("No compatible formats for selection.")
+                                        .into_any_element()
                                 } else {
-                                    "Select files first…".to_string()
-                                },
-                                selected_count == 0,
-                                app.open_global_menu,
-                            )
-                            .on_click(cx.listener(|this, _, _, cx| {
-                                let next = !this.open_global_menu;
-                                this.close_all_menus();
-                                this.open_global_menu = next;
-                                cx.notify();
-                            })),
-                        )
-                        .children(app.open_global_menu.then(|| {
-                            floating_menu(
-                                px(244.0),
-                                div()
-                                    .id("insp-global-menu-card")
-                                    .flex()
-                                    .flex_col()
-                                    .gap(px(2.0))
-                                    .on_mouse_down_out(cx.listener(|this, _, _, cx| {
-                                        this.open_global_menu = false;
-                                        cx.notify();
-                                    }))
-                                    .child(
-                                        div()
-                                            .px_2()
-                                            .py_1()
-                                            .text_xs()
-                                            .font_weight(FontWeight::MEDIUM)
-                                            .text_color(colors::text_muted())
-                                            .child("Compatible output formats"),
-                                    )
-                                    .child(if global_options.is_empty() {
-                                        div()
-                                            .px_2()
-                                            .py_2()
-                                            .text_xs()
-                                            .text_color(colors::text_muted())
-                                            .child("No compatible formats for selection.")
-                                            .into_any_element()
-                                    } else {
-                                        div()
-                                            .max_h(px(240.0))
-                                            .id("insp-global-menu-scroll")
-                                            .overflow_y_scroll()
-                                            .flex()
-                                            .flex_col()
-                                            .gap(px(2.0))
-                                            .children(global_options.into_iter().map(|opt| {
-                                                let fmt = opt.format;
-                                                let detail = SharedString::from(format!(
-                                                    "{}/{}",
-                                                    opt.compatible_count, opt.total_selected
-                                                ));
-                                                dropdown_option(
-                                                    SharedString::from(format!(
-                                                        "gfmt-{}",
-                                                        fmt.extension()
-                                                    )),
-                                                    fmt.display_name(),
-                                                    Some(detail),
-                                                    false,
-                                                )
-                                                .on_click(cx.listener(move |this, _, _, cx| {
+                                    div()
+                                        .max_h(px(240.0))
+                                        .id("insp-global-menu-scroll")
+                                        .overflow_y_scroll()
+                                        .flex()
+                                        .flex_col()
+                                        .gap(px(2.0))
+                                        .children(global_options.into_iter().map(|opt| {
+                                            let fmt = opt.format;
+                                            let detail = SharedString::from(format!(
+                                                "{}/{}",
+                                                opt.compatible_count, opt.total_selected
+                                            ));
+                                            dropdown_option(
+                                                SharedString::from(format!(
+                                                    "gfmt-{}",
+                                                    fmt.extension()
+                                                )),
+                                                fmt.display_name(),
+                                                Some(detail),
+                                                false,
+                                            )
+                                            .on_click(
+                                                cx.listener(move |this, _, _, cx| {
                                                     this.apply_global_format(fmt, cx);
                                                     cx.notify();
-                                                }))
-                                            }))
-                                            .into_any_element()
-                                    }),
+                                                }),
+                                            )
+                                        }))
+                                        .into_any_element()
+                                }),
+                        )
+                    })),
+            ))
+            // Parallel Workers Slider (stepped 1..=8)
+            .child(inspector_section(
+                "Parallel Workers",
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_1p5()
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(colors::text_secondary())
+                                    .child("Concurrent jobs"),
                             )
-                        })),
-                ))
-                // Parallel Workers Slider (stepped 1..=8)
-                .child(inspector_section(
-                    "PARALLEL WORKERS",
+                            .child(
+                                div()
+                                    .font_family(theme::typography().mono_family)
+                                    .px_2()
+                                    .py(px(1.0))
+                                    .rounded(metrics::radius_sm())
+                                    .bg(colors::bg_control())
+                                    .border_1()
+                                    .border_color(colors::border_subtle())
+                                    .text_xs()
+                                    .font_weight(FontWeight::SEMIBOLD)
+                                    .text_color(colors::text_primary())
+                                    .child(format!(
+                                        "{workers} thread{}",
+                                        if workers == 1 { "" } else { "s" }
+                                    )),
+                            ),
+                    )
+                    .child(slider_track(
+                        "insp-workers-slider",
+                        workers_frac,
+                        workers_bounds,
+                        dragging_workers,
+                        cx.listener(|this, ratio: &f32, _, cx| {
+                            this.active_slider = Some(ActiveSlider::Workers);
+                            this.update_slider_from_ratio(ActiveSlider::Workers, *ratio);
+                            cx.notify();
+                        }),
+                    ))
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .justify_between()
+                            .text_xs()
+                            .text_color(colors::text_muted())
+                            .child("1")
+                            .child("4")
+                            .child("8"),
+                    ),
+            ))
+            // Output Destination & Conflict Toggle
+            .child(inspector_section(
+                "Destination",
+                div()
+                    .flex()
+                    .flex_col()
+                    .gap_2()
+                    .child(
+                        div()
+                            .p_2p5()
+                            .flex()
+                            .flex_col()
+                            .gap_2()
+                            .rounded(metrics::radius_md())
+                            .bg(colors::bg_input())
+                            .border_1()
+                            .border_color(colors::border_subtle())
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap_1p5()
+                                    .child(icons::icon(
+                                        icons::FOLDER,
+                                        metrics::ICON_XS,
+                                        colors::text_muted(),
+                                    ))
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(colors::text_secondary())
+                                            .truncate()
+                                            .child(out_label),
+                                    ),
+                            )
+                            .child(
+                                div()
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap_1p5()
+                                    .child(
+                                        secondary_btn("insp-pick-out", "Choose…", None).on_click(
+                                            cx.listener(|this, _, _, cx| {
+                                                this.prompt_output_folder(cx);
+                                            }),
+                                        ),
+                                    )
+                                    .children(app.output_dir.as_ref().map(|_| {
+                                        ghost_btn("insp-reset-out", "Reset", None).on_click(
+                                            cx.listener(|this, _, _, cx| {
+                                                this.output_dir = None;
+                                                this.save_settings();
+                                                cx.notify();
+                                            }),
+                                        )
+                                    })),
+                            ),
+                    )
+                    .child(
+                        div()
+                            .flex()
+                            .flex_row()
+                            .items_center()
+                            .justify_between()
+                            .gap_2()
+                            .child(
+                                div()
+                                    .text_xs()
+                                    .text_color(colors::text_secondary())
+                                    .child("Auto-rename conflicts"),
+                            )
+                            .child(toggle_switch("insp-auto-ren", auto_rename).on_click(
+                                cx.listener(|this, _, _, cx| {
+                                    this.collision =
+                                        if this.collision == CollisionPolicy::AutoRename {
+                                            CollisionPolicy::Skip
+                                        } else {
+                                            CollisionPolicy::AutoRename
+                                        };
+                                    this.save_settings();
+                                    cx.notify();
+                                }),
+                            )),
+                    ),
+            ))
+            // Contextual Smart Actions
+            .children((!smart_actions.is_empty()).then(|| {
+                inspector_section(
+                    "Smart Actions",
                     div()
                         .flex()
                         .flex_col()
                         .gap_1p5()
-                        .child(
-                            div()
-                                .flex()
-                                .flex_row()
-                                .items_center()
-                                .justify_between()
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(colors::text_secondary())
-                                        .child("Concurrent jobs"),
-                                )
-                                .child(
-                                    div()
-                                        .px_2()
-                                        .py(px(1.0))
-                                        .rounded(metrics::RADIUS_SM)
-                                        .bg(colors::bg_control())
-                                        .border_1()
-                                        .border_color(colors::border_subtle())
-                                        .text_xs()
-                                        .font_weight(FontWeight::SEMIBOLD)
-                                        .text_color(colors::text_primary())
-                                        .child(format!(
-                                            "{workers} thread{}",
-                                            if workers == 1 { "" } else { "s" }
-                                        )),
-                                ),
-                        )
-                        .child(slider_track(
-                            "insp-workers-slider",
-                            workers_frac,
-                            workers_bounds,
-                            dragging_workers,
-                            cx.listener(|this, ratio: &f32, _, cx| {
-                                this.active_slider = Some(ActiveSlider::Workers);
-                                this.update_slider_from_ratio(ActiveSlider::Workers, *ratio);
-                                cx.notify();
-                            }),
-                        ))
-                        .child(
-                            div()
-                                .flex()
-                                .flex_row()
-                                .justify_between()
-                                .text_xs()
-                                .text_color(colors::text_muted())
-                                .child("1")
-                                .child("4")
-                                .child("8"),
-                        ),
-                ))
-                // Output Destination & Conflict Toggle
-                .child(inspector_section(
-                    "DESTINATION",
-                    div()
-                        .flex()
-                        .flex_col()
-                        .gap_2()
-                        .child(
-                            div()
-                                .p_2p5()
-                                .flex()
-                                .flex_col()
-                                .gap_2()
-                                .rounded(metrics::RADIUS_MD)
-                                .bg(colors::bg_input())
-                                .border_1()
-                                .border_color(colors::border_subtle())
-                                .child(
-                                    div()
-                                        .flex()
-                                        .flex_row()
-                                        .items_center()
-                                        .gap_1p5()
-                                        .child(icons::icon(
-                                            icons::FOLDER,
-                                            metrics::ICON_XS,
-                                            colors::text_muted(),
-                                        ))
-                                        .child(
-                                            div()
-                                                .text_xs()
-                                                .text_color(colors::text_secondary())
-                                                .truncate()
-                                                .child(out_label),
-                                        ),
-                                )
-                                .child(
-                                    div()
-                                        .flex()
-                                        .flex_row()
-                                        .items_center()
-                                        .gap_1p5()
-                                        .child(
-                                            secondary_btn("insp-pick-out", "Choose…", None)
-                                                .on_click(cx.listener(|this, _, _, cx| {
-                                                    this.prompt_output_folder(cx);
-                                                })),
-                                        )
-                                        .children(app.output_dir.as_ref().map(|_| {
-                                            ghost_btn("insp-reset-out", "Reset", None).on_click(
-                                                cx.listener(|this, _, _, cx| {
-                                                    this.output_dir = None;
-                                                    this.save_settings();
-                                                    cx.notify();
-                                                }),
-                                            )
-                                        })),
-                                ),
-                        )
-                        .child(
-                            div()
-                                .flex()
-                                .flex_row()
-                                .items_center()
-                                .justify_between()
-                                .gap_2()
-                                .child(
-                                    div()
-                                        .text_xs()
-                                        .text_color(colors::text_secondary())
-                                        .child("Auto-rename conflicts"),
-                                )
-                                .child(toggle_switch("insp-auto-ren", auto_rename).on_click(
-                                    cx.listener(|this, _, _, cx| {
-                                        this.collision =
-                                            if this.collision == CollisionPolicy::AutoRename {
-                                                CollisionPolicy::Skip
-                                            } else {
-                                                CollisionPolicy::AutoRename
-                                            };
-                                        this.save_settings();
-                                        cx.notify();
-                                    }),
-                                )),
-                        ),
-                ))
-                // Contextual Smart Actions
-                .children((!smart_actions.is_empty()).then(|| {
-                    inspector_section(
-                        "SMART ACTIONS",
-                        div()
-                            .flex()
-                            .flex_col()
-                            .gap_1p5()
-                            .children(smart_actions.into_iter().map(|act| {
-                                let act_id = act.id;
-                                if act.available {
-                                    div()
-                                        .id(SharedString::from(format!("sa-{act_id}")))
-                                        .px_2p5()
-                                        .py_2()
-                                        .flex()
-                                        .flex_row()
-                                        .items_center()
-                                        .justify_between()
-                                        .gap_2()
-                                        .rounded(metrics::RADIUS_MD)
-                                        .bg(colors::accent_soft())
-                                        .border_1()
-                                        .border_color(colors::accent_border())
-                                        .cursor_pointer()
-                                        .hover(|s| s.bg(colors::accent_soft_hover()))
-                                        .on_click(cx.listener(move |this, _, _, cx| {
-                                            this.run_smart_action(act_id, cx);
-                                        }))
-                                        .child(
-                                            div()
-                                                .flex()
-                                                .flex_row()
-                                                .items_center()
-                                                .gap_1p5()
-                                                .child(icons::icon(
-                                                    icons::SPARKLES,
-                                                    metrics::ICON_XS,
-                                                    colors::accent_text(),
-                                                ))
-                                                .child(
-                                                    div()
-                                                        .text_xs()
-                                                        .font_weight(FontWeight::MEDIUM)
-                                                        .text_color(colors::accent_text())
-                                                        .child(act.label),
-                                                ),
-                                        )
-                                        .child(icons::icon(
-                                            icons::ARROW_RIGHT,
-                                            metrics::ICON_XS,
-                                            colors::accent_text(),
-                                        ))
-                                        .into_any_element()
-                                } else {
-                                    div()
-                                        .px_2p5()
-                                        .py_2()
-                                        .flex()
-                                        .flex_col()
-                                        .gap(px(2.0))
-                                        .rounded(metrics::RADIUS_MD)
-                                        .bg(colors::bg_surface())
-                                        .border_1()
-                                        .border_color(colors::border_subtle())
-                                        .child(
-                                            div()
-                                                .text_xs()
-                                                .font_weight(FontWeight::MEDIUM)
-                                                .text_color(colors::text_secondary())
-                                                .child(act.label),
-                                        )
-                                        .child(
-                                            div()
-                                                .text_xs()
-                                                .text_color(colors::text_muted())
-                                                .child(act.requirement_note.unwrap_or("Planned")),
-                                        )
-                                        .into_any_element()
-                                }
-                            })),
-                    )
-                })),
-        )
+                        .children(smart_actions.into_iter().map(|act| {
+                            let act_id = act.id;
+                            if act.available {
+                                div()
+                                    .id(SharedString::from(format!("sa-{act_id}")))
+                                    .px_2p5()
+                                    .py_2()
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .justify_between()
+                                    .gap_2()
+                                    .rounded(metrics::radius_md())
+                                    .bg(colors::accent_soft())
+                                    .border_1()
+                                    .border_color(colors::accent_border())
+                                    .cursor_pointer()
+                                    .hover(|s| s.bg(colors::accent_soft_hover()))
+                                    .on_click(cx.listener(move |this, _, _, cx| {
+                                        this.run_smart_action(act_id, cx);
+                                    }))
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .flex_row()
+                                            .items_center()
+                                            .gap_1p5()
+                                            .child(icons::icon(
+                                                icons::SPARKLES,
+                                                metrics::ICON_XS,
+                                                colors::accent_text(),
+                                            ))
+                                            .child(
+                                                div()
+                                                    .text_xs()
+                                                    .font_weight(FontWeight::MEDIUM)
+                                                    .text_color(colors::accent_text())
+                                                    .child(act.label),
+                                            ),
+                                    )
+                                    .child(icons::icon(
+                                        icons::ARROW_RIGHT,
+                                        metrics::ICON_XS,
+                                        colors::accent_text(),
+                                    ))
+                                    .into_any_element()
+                            } else {
+                                div()
+                                    .px_2p5()
+                                    .py_2()
+                                    .flex()
+                                    .flex_col()
+                                    .gap(px(2.0))
+                                    .rounded(metrics::radius_md())
+                                    .bg(colors::bg_surface())
+                                    .border_1()
+                                    .border_color(colors::border_subtle())
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .font_weight(FontWeight::MEDIUM)
+                                            .text_color(colors::text_secondary())
+                                            .child(act.label),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(colors::text_disabled())
+                                            .child(act.requirement_note.unwrap_or("Planned")),
+                                    )
+                                    .into_any_element()
+                            }
+                        })),
+                )
+            })),
+    )
 }
 
 fn inspector_section(label: &'static str, content: impl IntoElement) -> gpui::Div {
@@ -1087,13 +1087,7 @@ fn inspector_section(label: &'static str, content: impl IntoElement) -> gpui::Di
         .flex_col()
         .flex_none()
         .gap_2()
-        .child(
-            div()
-                .text_xs()
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(colors::text_muted())
-                .child(label),
-        )
+        .child(section_label(label))
         .child(content)
 }
 
@@ -1102,41 +1096,5 @@ fn pill_btn(
     label: impl Into<SharedString>,
     active: bool,
 ) -> gpui::Stateful<gpui::Div> {
-    div()
-        .id(id.into())
-        .px_2()
-        .py_1()
-        .rounded(metrics::RADIUS_SM)
-        .border_1()
-        .cursor_pointer()
-        .text_xs()
-        .font_weight(if active {
-            FontWeight::SEMIBOLD
-        } else {
-            FontWeight::NORMAL
-        })
-        .bg(if active {
-            colors::accent_soft()
-        } else {
-            colors::bg_input()
-        })
-        .border_color(if active {
-            colors::accent()
-        } else {
-            colors::border_subtle()
-        })
-        .text_color(if active {
-            colors::accent_text()
-        } else {
-            colors::text_secondary()
-        })
-        .hover(|s| {
-            if active {
-                s
-            } else {
-                s.bg(colors::bg_control())
-                    .border_color(colors::border_default())
-            }
-        })
-        .child(label.into())
+    chip_option(id.into(), label, active)
 }

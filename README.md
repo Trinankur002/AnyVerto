@@ -1,25 +1,59 @@
-# Anyvert
+# AnyVert
 
 **A local-first, open-source, 100% self-contained universal file conversion utility for Windows 11.**
 
-Built in Rust with a native GPU-accelerated interface (**GPUI `0.3.0`**). Every converter, optimizer, archive tool, and audio decoder is compiled directly inside Anyvert — **zero external applications, zero cloud uploads, zero telemetry.**
+Built in Rust with a native GPU-accelerated interface (**GPUI `0.3.0`**). Every converter, optimizer, archive tool, and audio decoder is compiled directly inside AnyVert — **zero external applications, zero cloud uploads, zero telemetry.**
 
 ![Platform](https://img.shields.io/badge/platform-Windows%2011%20x64-0078D4?style=flat-square)
 ![Language](https://img.shields.io/badge/built%20with-Rust%201.101%2B-dea584?style=flat-square)
 ![UI](https://img.shields.io/badge/UI-GPUI%200.3.0-4f7cff?style=flat-square)
+![Engines](https://img.shields.io/badge/engines-10%20pure%20Rust-22c55e?style=flat-square)
+![Formats](https://img.shields.io/badge/formats-96%20%7C%20657%20edges-8b5cf6?style=flat-square)
 ![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-f59e0b?style=flat-square)
+
+![AnyVert — Apple Liquid Glass (Dark)](docs/screenshots/apple-glass-dark.png)
+
+---
+
+## Screenshots
+
+### Apple Liquid Glass (Light & Dark)
+A dedicated five-tier glass-material system (*Background*, *Secondary*, *Primary*, *Floating*, *Interactive*) with GPU-native inset specular edge reflections, analytical Gaussian ambient light pools, floating sidebar/inspector panes, floating capsule dock, and Windows native blur-behind (`WindowBackgroundAppearance::Blurred`).
+
+| Dark | Light |
+| :---: | :---: |
+| ![Apple Liquid Glass Dark](docs/screenshots/apple-glass-dark.png) | ![Apple Liquid Glass Light](docs/screenshots/apple-glass-light.png) |
+
+| Floating Glass Dropdown Menu | Settings & 5-Card Theme Gallery |
+| :---: | :---: |
+| ![Apple Liquid Glass Dropdown](docs/screenshots/apple-glass-dropdown.png) | ![Apple Liquid Glass Settings](docs/screenshots/apple-glass-settings.png) |
+
+### Five Distinct Design Languages + Independent Color Mode
+Every theme defines its own typography, corner radii, borders, elevation, navigation indicator, toggle switch, slider geometry, and individually tuned **Light** and **Dark** palettes. Color mode (**Light** / **Dark** / **System**) switches independently and tracks Windows appearance live when set to **System**.
+
+| Native Windows (Win11 Fluent & Mica) | Obsidian Dark (Slate & Restrained Indigo) |
+| :---: | :---: |
+| ![Native Windows Dark](docs/screenshots/windows-dark.png) | ![Obsidian Dark](docs/screenshots/obsidian-dark.png) |
+
+| Material 3 You (Tonal Surfaces & Pills) | Minimalist (Paper, Ink & Serif — Light) |
+| :---: | :---: |
+| ![Material 3 You Dark](docs/screenshots/material3-dark.png) | ![Minimalist Light](docs/screenshots/minimalist-light.png) |
+
+| Minimalist Settings — Live Light-Mode Preview Gallery |
+| :---: |
+| ![Minimalist Light Settings](docs/screenshots/minimalist-settings-light.png) |
 
 ---
 
 ## Highlights
 
-- **100% Self-Contained** — No FFmpeg, 7-Zip, LibreOffice, or Pandoc installations required.
+- **100% Self-Contained** — 10 built-in pure-Rust engines covering **96 formats** and **657 directed conversion edges**. No FFmpeg, 7-Zip, LibreOffice, or Pandoc installations required.
 - **Privacy & Safety First** — Runs completely offline. Uses atomic temporary staging, never overwrites source files by default, and guards archive extraction against Zip-Slip traversal.
 - **Magic-Byte Detection** — Identifies real file formats by content signature rather than trusting extensions alone, flagging mismatches explicitly.
-- **Modern Obsidian Desktop UI** — 3-zone layout (navigation rail, rounded queue cards with category icon tiles, contextual right inspector), real draggable sliders (`1–100%` quality, `1–8` workers), floating anchored dropdowns with click-outside dismiss, and drag-and-drop import.
+- **Modular Multi-Theme Design System** — Switch live between **Native Windows (Fluent & Mica)**, **Obsidian Dark**, **Material 3 You**, **Apple Liquid Glass**, and **Minimalist** with independent **Light / Dark / System** polarity, per-file inspector settings, real draggable sliders (`1–100%` quality, `1–8` workers), floating anchored dropdowns, and drag-and-drop import.
 - **Deterministic Smart Actions** — Rule-based one-click actions derived from selected file types (e.g., *Optimize PNG*, *Strip Image Metadata*, *Combine Images → PDF*, *Merge PDFs*, *Create ZIP*).
-- **Optional Headless CLI** — Automate conversions, merges, deduplication, renaming, and archive operations with the optional standalone `anyvert-cli.exe` (and optionally add it to your user `PATH`).
-- **5 Visual Themes & Dual Distribution** — Switch live between **Obsidian Dark**, **Native Windows (Fluent)**, **Material 3 You**, **Apple Glass**, and **Minimalist**; download either the **Portable (GUI-only)** zip or **Installer** zip (with optional CLI, optional `PATH`, and first-run Explorer `"Convert to..."` setup).
+- **Optional Headless CLI** — Automate conversions, merges, deduplication, renaming, and archive operations with the optional standalone `anyvert-cli.exe` (with optional user `PATH` setup in Settings).
+- **Dual Distribution** — Download either the **Portable (GUI-only)** zip or the **Installer** zip (with optional CLI, optional `PATH`, first-run Explorer `"Convert to..."` setup, and version-aware uninstall).
 
 ---
 
@@ -39,10 +73,11 @@ Built in Rust with a native GPU-accelerated interface (**GPUI `0.3.0`**). Every 
 
 ### Additional Built-in Utilities
 - Parallel batch queue (`1–8` configurable worker threads) with cooperative cancellation and collision-safe output naming.
+- Independent per-file settings persisted across sessions (`session.json`) with *Reset file*, *Apply to N similar*, and *Reset all*.
 - **Merge CSV** (with matching header deduplication) & **Merge Text**.
 - **SHA-256 Duplicate Finder** (unchecks extra copies safely; never deletes files).
 - **Two-phase Sequential Rename** with Windows-safe temp swaps and **Undo**.
-- Local JSON history & settings stored in `%LOCALAPPDATA%\Anyvert\`.
+- Local JSON history & settings stored in `%LOCALAPPDATA%\Anyvert\` (with UTF-8 BOM-safe loading).
 - Single-instance named-pipe IPC and Explorer reveal (`Show`).
 
 ---
@@ -51,10 +86,11 @@ Built in Rust with a native GPU-accelerated interface (**GPUI `0.3.0`**). Every 
 
 Choose whichever distribution fits you best on the [Releases](https://github.com/Trinankur002/AnyVert/releases) page (Windows 11 x64):
 
-- **`AnyVert-v0.5.0-portable-win64.zip`** — Portable GUI-only bundle (no installer, no CLI required)
-- **`AnyVert-v0.5.0-installer-win64.zip`** — Includes `Install-AnyVert.ps1` with optional **`Convert to...`** Explorer context menu (Admin/UAC), optional **`anyvert-cli.exe`**, and optional user **`PATH`** setup
+- **`AnyVert-v0.6.0-portable-win64.zip`** — Portable GUI-only bundle (no installer, no CLI required)
+- **`AnyVert-v0.6.0-installer-win64.zip`** — Includes `Install-AnyVert.ps1` with optional **`Convert to...`** Explorer context menu (Admin/UAC), optional **`anyvert-cli.exe`**, and optional user **`PATH`** setup
 - **`anyvert-ui.exe`** — Standalone portable desktop executable
 - **`anyvert-cli.exe`** — Optional standalone command-line utility
+- **`SHA256SUMS.txt`** — Verification checksums for all release artifacts
 
 Both portable and installed editions include a version-aware **Remove / Uninstall** button under **Settings → Edition & Uninstall**.
 
@@ -102,13 +138,13 @@ Both portable and installed editions include a version-aware **Remove / Uninstal
 | `Ctrl+A` | Select / deselect all queued files |
 | `Ctrl+Enter` | Start batch conversion |
 | `Delete` | Remove selected rows from queue |
-| `Esc` | Close open dropdown menu / cancel active batch |
+| `Esc` | Close any open dropdown menu / cancel active batch |
 
 ---
 
 ## Optional Windows Explorer Integration
 
-Anyvert **never modifies the Windows registry automatically**. To add opt-in right-click launch support:
+AnyVert **never modifies the Windows registry automatically**. To add opt-in right-click launch support:
 
 ```powershell
 # Safe per-user SendTo shortcut (no registry changes)
@@ -127,7 +163,7 @@ Anyvert **never modifies the Windows registry automatically**. To add opt-in rig
 
 ### Prerequisites
 - Windows 11 x64 (tested) or Windows 10 x64 1809+ (experimental, untested)
-- Rust **1.100.0+** (`stable-x86_64-pc-windows-msvc` — required by GPUI `0.3.0`)
+- Rust **1.101.0+** (`stable-x86_64-pc-windows-msvc` — required by GPUI `0.3.0`)
 - Visual Studio 2022 Build Tools (`Desktop development with C++`) + Windows 11 SDK
 
 ### Build & Test
@@ -157,11 +193,13 @@ AnyVert/
 │   ├── anyvert-app       # Orchestration, native engines, dedup, rename, history
 │   ├── anyvert-win       # Single-instance named-pipe IPC & Reveal in Explorer
 │   ├── anyvert-cli       # Headless CLI binary (anyvert-cli.exe)
-│   └── anyvert-ui        # GPUI 0.3.0 Obsidian desktop app (anyvert-ui.exe)
+│   └── anyvert-ui        # GPUI 0.3.0 multi-theme desktop app (anyvert-ui.exe)
+│       └── src/theme/    # Modular design system (tokens + 5 design languages)
 ├── docs/
-│   └── DESIGN_SYSTEM.md  # Tokens, shadows, typography, component conventions
+│   ├── DESIGN_SYSTEM.md
+│   └── screenshots/      # Actual desktop screenshots across all 5 themes
 ├── packaging/            # Sparse package manifest template
-├── scripts/              # Dev shell, env check, cleanup, opt-in context menu scripts
+├── scripts/              # Dev shell, packaging, and opt-in context menu scripts
 ├── ARCHITECTURE.md
 ├── CHANGELOG.md
 ├── ROADMAP.md
@@ -175,8 +213,8 @@ AnyVert/
 - [ARCHITECTURE.md](ARCHITECTURE.md) — Crate layering and design decisions
 - [docs/CONVERSION_COVERAGE.md](docs/CONVERSION_COVERAGE.md) — 15-category gap analysis & Rust-native feasibility audit
 - [docs/CONVERSION_ARCHITECTURE.md](docs/CONVERSION_ARCHITECTURE.md) — Directed-edge capability graph & engine architecture
-- [docs/FORMAT_COMPATIBILITY.md](docs/FORMAT_COMPATIBILITY.md) — Auto-generated format & edge matrix (`78` formats, `488` directed edges)
-- [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) — Obsidian dark UI tokens, sliders, floating dropdowns
+- [docs/FORMAT_COMPATIBILITY.md](docs/FORMAT_COMPATIBILITY.md) — Format & conversion edge matrix
+- [docs/DESIGN_SYSTEM.md](docs/DESIGN_SYSTEM.md) — Design tokens, sliders, floating dropdowns
 - [ROADMAP.md](ROADMAP.md) — Completed milestones and planned native engines
 - [CHANGELOG.md](CHANGELOG.md) — Version history
 - [THIRD_PARTY_LICENSES.md](THIRD_PARTY_LICENSES.md) — Direct crate inventory and licenses
