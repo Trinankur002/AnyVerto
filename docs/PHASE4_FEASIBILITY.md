@@ -1,6 +1,6 @@
 # Phase 4A / 4B Technical Feasibility & R&D Report
 
-This report documents what was **implemented in pure Rust** in `v0.5.0` and what remains **deferred, license-gated, or infeasible** under AnyVert's zero-external-executable policy.
+This report documents what was **implemented in pure Rust** in `v0.5.0` and what remains **deferred, license-gated, or infeasible** under AnyVerto's zero-external-executable policy.
 
 ## 1. Implemented in `v0.5.0` (Zero External Apps)
 

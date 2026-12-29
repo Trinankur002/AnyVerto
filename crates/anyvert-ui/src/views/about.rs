@@ -74,7 +74,7 @@ pub fn render_about_view(app: &AnyvertApp, _cx: &mut Context<AnyvertApp>) -> imp
                                                 .flex_row()
                                                 .items_center()
                                                 .gap_2()
-                                                .child(page_title("AnyVert"))
+                                                .child(page_title("AnyVerto"))
                                                 .child(
                                                     div()
                                                         .font_family(
@@ -113,7 +113,7 @@ pub fn render_about_view(app: &AnyvertApp, _cx: &mut Context<AnyvertApp>) -> imp
                                                 .text_xs()
                                                 .text_color(colors::text_secondary())
                                                 .child(
-                                                    "One toolbox. Every useful file operation. PolyForm Noncommercial 1.0.0.",
+                                                    "An all-in-one, offline-first Windows file utility toolkit. PolyForm Noncommercial 1.0.0.",
                                                 ),
                                         ),
                                 ),

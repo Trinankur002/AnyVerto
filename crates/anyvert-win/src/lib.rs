@@ -1,4 +1,4 @@
-//! Windows desktop integration utilities for Anyvert:
+//! Windows desktop integration utilities for AnyVerto:
 //! - Single-instance named-pipe IPC so multi-file Explorer launches coalesce into one window.
 //! - Reveal-in-Explorer helper (`explorer.exe /select,<path>`).
 //!
@@ -7,7 +7,7 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 
-/// Distinguishes portable vs installed copies of AnyVert so Settings shows accurate removal options.
+/// Distinguishes portable vs installed copies of AnyVerto so Settings shows accurate removal options.
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum InstallKind {
     Portable,
@@ -33,7 +33,10 @@ pub fn detect_install_kind(exe_path: &Path) -> InstallKind {
             return InstallKind::Installed;
         }
         let lower = dir.to_string_lossy().to_ascii_lowercase();
-        if lower.contains("\\program files\\anyvert")
+        if lower.contains("\\program files\\anyverto")
+            || lower.contains("\\program files (x86)\\anyverto")
+            || lower.contains("\\programs\\anyverto")
+            || lower.contains("\\program files\\anyvert")
             || lower.contains("\\program files (x86)\\anyvert")
             || lower.contains("\\programs\\anyvert")
         {
@@ -188,8 +191,10 @@ pub fn remove_context_menu_entries() -> std::io::Result<()> {
             "Remove-Item -Recurse -Force 'HKLM:\\Software\\Classes\\*\\shell\\AnyvertConvert' -ErrorAction SilentlyContinue",
         );
         let script = format!(
-            "$lnk = Join-Path $env:APPDATA 'Microsoft\\Windows\\SendTo\\Anyvert.lnk'; \
+            "$lnk = Join-Path $env:APPDATA 'Microsoft\\Windows\\SendTo\\AnyVerto.lnk'; \
              if (Test-Path -LiteralPath $lnk) {{ Remove-Item -LiteralPath $lnk -Force -ErrorAction SilentlyContinue }}; \
+             $legacyLnk = Join-Path $env:APPDATA 'Microsoft\\Windows\\SendTo\\Anyvert.lnk'; \
+             if (Test-Path -LiteralPath $legacyLnk) {{ Remove-Item -LiteralPath $legacyLnk -Force -ErrorAction SilentlyContinue }}; \
              if (Test-Path 'HKCU:\\Software\\Classes\\*\\shell\\AnyvertConvert') {{ Remove-Item -Recurse -Force 'HKCU:\\Software\\Classes\\*\\shell\\AnyvertConvert' -ErrorAction SilentlyContinue }}; \
              if (Test-Path 'HKLM:\\Software\\Classes\\*\\shell\\AnyvertConvert') {{ Start-Process -FilePath 'powershell.exe' -Verb RunAs -ArgumentList @('-NoProfile','-WindowStyle','Hidden','-EncodedCommand','{inner_b64}') }}"
         );
@@ -211,7 +216,7 @@ pub fn remove_context_menu_entries() -> std::io::Result<()> {
     }
 }
 
-/// Triggers version-aware removal/uninstallation of AnyVert after the app exits.
+/// Triggers version-aware removal/uninstallation of AnyVerto after the app exits.
 pub fn launch_uninstall(
     kind: InstallKind,
     exe_path: &Path,
@@ -300,7 +305,7 @@ pub fn find_installed_cli(gui_exe_path: Option<&Path>) -> Option<PathBuf> {
     None
 }
 
-/// Downloads the optional `AnyVert-CLI-v{version}-win64.exe` from GitHub Releases into
+/// Downloads the optional `AnyVerto-CLI-v{version}-win64.exe` from GitHub Releases into
 /// `%LOCALAPPDATA%\Anyvert\bin\anyvert-cli.exe` (no Admin required), verifies both its
 /// SHA-256 digest against `SHA256SUMS.txt` and its PE header, and optionally adds its
 /// folder to the user's `PATH`.
@@ -312,12 +317,12 @@ pub fn download_cli_from_github(version: &str, add_to_path: bool) -> std::io::Re
         let final_path = bin_dir.join("anyvert-cli.exe");
         let part_path = bin_dir.join("anyvert-cli.exe.part");
         let sums_path = bin_dir.join("SHA256SUMS.txt.part");
-        let asset_name = format!("AnyVert-CLI-v{version}-win64.exe");
+        let asset_name = format!("AnyVerto-CLI-v{version}-win64.exe");
         let url_exact = format!(
-            "https://github.com/Trinankur002/AnyVert/releases/download/v{version}/{asset_name}"
+            "https://github.com/Trinankur002/AnyVerto/releases/download/v{version}/{asset_name}"
         );
         let url_sums = format!(
-            "https://github.com/Trinankur002/AnyVert/releases/download/v{version}/SHA256SUMS.txt"
+            "https://github.com/Trinankur002/AnyVerto/releases/download/v{version}/SHA256SUMS.txt"
         );
         let part_esc = ps_single_quote_escape(&part_path.to_string_lossy());
         let sums_esc = ps_single_quote_escape(&sums_path.to_string_lossy());
@@ -660,7 +665,7 @@ mod ipc {
     }
 
     /// Acquires a per-user named mutex. Returns `Some(guard)` if this is the primary instance,
-    /// or `None` if another AnyVert instance is already running for this user.
+    /// or `None` if another AnyVerto instance is already running for this user.
     pub fn try_acquire_single_instance() -> Option<SingleInstanceGuard> {
         let user = std::env::var("USERNAME").unwrap_or_else(|_| "default".to_string());
         let safe_user: String = user
@@ -698,7 +703,7 @@ mod ipc {
             .collect()
     }
 
-    /// Attempts to forward newline-delimited file paths to an already-running Anyvert instance.
+    /// Attempts to forward newline-delimited file paths to an already-running AnyVerto instance.
     /// Returns `true` if successfully handed off.
     pub fn try_forward_to_running_instance(paths: &[PathBuf]) -> bool {
         if paths.is_empty() {

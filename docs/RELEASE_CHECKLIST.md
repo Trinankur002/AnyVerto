@@ -1,9 +1,9 @@
-# AnyVert `v1.0.0` — Release Engineering & Verification Checklist
+# AnyVerto `v1.0.0` — Release Engineering & Verification Checklist
 
 ## 1. Windows Packaging Evaluation (Inno Setup / WiX vs Self-Contained Scripts)
 - **Evaluated Options**:
   - **Inno Setup / WiX `.msi`**: Considered during Phase 4 (`P4-T3`). Neither tool (`iscc.exe` / `wix.exe`) is pre-installed on standard developer/CI runners without external Chocolatey/Winget installs, and per-machine Program Files `.msi` installs always force UAC elevation.
-  - **Selected `v1.0.0` Architecture**: Self-contained signed-layout PowerShell Setup (`AnyVert-v<version>-Setup-win64.zip` with `Install-AnyVert.ps1` + `uninstall.ps1`) alongside Portable GUI (`AnyVert-v<version>-Portable-win64.zip`) and standalone CLI (`AnyVert-CLI-v<version>-win64.exe`). Zero external installer compiler needed; installs cleanly per-user under `%LOCALAPPDATA%\Programs\AnyVert`, registers HKCU *Add/Remove Programs*, creates Start Menu shortcut, supports silent `-NonInteractive` CI deployment, preserves shared `%LOCALAPPDATA%\Anyvert\bin\anyvert-cli.exe` and user data by default on uninstall, and verifies CLI downloads via `SHA256SUMS.txt`.
+  - **Selected `v1.0.0` Architecture**: Self-contained signed-layout PowerShell Setup (`AnyVerto-v<version>-Setup-win64.zip` with `Install-AnyVerto.ps1` + `uninstall.ps1`) alongside Portable GUI (`AnyVerto-v<version>-Portable-win64.zip`) and standalone CLI (`AnyVerto-CLI-v<version>-win64.exe`). Zero external installer compiler needed; installs cleanly per-user under `%LOCALAPPDATA%\Programs\AnyVert`, registers HKCU *Add/Remove Programs*, creates Start Menu shortcut, supports silent `-NonInteractive` CI deployment, preserves shared `%LOCALAPPDATA%\Anyvert\bin\anyvert-cli.exe` and user data by default on uninstall, and verifies CLI downloads via `SHA256SUMS.txt`.
 
 ## 2. Clean Install, Upgrade & Uninstall Verification Matrix
 - [x] Portable layout (`portable.flag`, `anyvert-ui.exe`, context menu scripts) packaged via `scripts/build-portable.ps1`

@@ -799,9 +799,9 @@ impl AnyvertApp {
                                 app.push_toast(
                                     ToastKind::Success,
                                     if add {
-                                        "Added AnyVert CLI folder to user PATH (open a new terminal to use anyvert-cli)."
+                                        "Added AnyVerto CLI folder to user PATH (open a new terminal to use anyvert-cli)."
                                     } else {
-                                        "Removed AnyVert CLI folder from user PATH."
+                                        "Removed AnyVerto CLI folder from user PATH."
                                     },
                                     cx,
                                 );
@@ -828,7 +828,7 @@ impl AnyvertApp {
         self.cli_installing = true;
         self.push_toast(
             ToastKind::Info,
-            format!("Downloading AnyVert CLI v{}…", views::about::APP_VERSION),
+            format!("Downloading AnyVerto CLI v{}…", views::about::APP_VERSION),
             cx,
         );
         cx.notify();
@@ -855,7 +855,7 @@ impl AnyvertApp {
                                 app.cli_path = Some(path);
                                 app.push_toast(
                                     ToastKind::Success,
-                                    "Installed AnyVert CLI and added it to your user PATH (open a new terminal to run anyvert-cli).",
+                                    "Installed AnyVerto CLI and added it to your user PATH (open a new terminal to run anyvert-cli).",
                                     cx,
                                 );
                             }
@@ -898,7 +898,7 @@ impl AnyvertApp {
                                 app.cli_in_path = false;
                                 app.push_toast(
                                     ToastKind::Success,
-                                    "Removed AnyVert CLI and cleaned it from your user PATH.",
+                                    "Removed AnyVerto CLI and cleaned it from your user PATH.",
                                     cx,
                                 );
                             }
@@ -2425,7 +2425,7 @@ impl Render for AnyvertApp {
                                                     .text_sm()
                                                     .font_weight(FontWeight::SEMIBOLD)
                                                     .text_color(colors::text_primary())
-                                                    .child("AnyVert"),
+                                                    .child("AnyVerto"),
                                             )
                                             .child(
                                                 div()
@@ -2790,7 +2790,7 @@ impl Render for AnyvertApp {
                                                         div()
                                                             .text_xs()
                                                             .text_color(colors::text_secondary())
-                                                            .child("Right-click one or many files in Explorer to import them straight into AnyVert (asks for Admin / UAC)."),
+                                                            .child("Right-click one or many files in Explorer to import them straight into AnyVerto (asks for Admin / UAC)."),
                                                     ),
                                             ),
                                     )
@@ -3638,7 +3638,7 @@ fn main() {
     install_panic_hook("anyvert-ui");
     log_info(
         "startup",
-        &format!("AnyVert UI v{} starting", env!("CARGO_PKG_VERSION")),
+        &format!("AnyVerto UI v{} starting", env!("CARGO_PKG_VERSION")),
     );
     let cli_paths: Vec<PathBuf> = std::env::args_os().skip(1).map(PathBuf::from).collect();
     if !cli_paths.is_empty() && try_forward_to_running_instance(&cli_paths) {
@@ -3646,7 +3646,7 @@ fn main() {
     }
 
     let Some(_instance_guard) = try_acquire_single_instance() else {
-        // Another AnyVert instance is already running for this user.
+        // Another AnyVerto instance is already running for this user.
         return;
     };
 
@@ -3660,7 +3660,7 @@ fn main() {
                 window_bounds: Some(WindowBounds::Windowed(bounds)),
                 window_min_size: Some(size(px(940.0), px(580.0))),
                 titlebar: Some(TitlebarOptions {
-                    title: Some("AnyVert".into()),
+                    title: Some("AnyVerto".into()),
                     ..Default::default()
                 }),
                 ..Default::default()

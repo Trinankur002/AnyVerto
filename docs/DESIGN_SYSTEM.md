@@ -1,6 +1,6 @@
-# Anyvert Design System
+# AnyVerto Design System
 
-Single source of truth for Anyvert's **Obsidian Dark** desktop UI (`crates/anyvert-ui/src/theme.rs`, `components.rs`, `icons.rs`).
+Single source of truth for AnyVerto's **Obsidian Dark** desktop UI (`crates/anyvert-ui/src/theme.rs`, `components.rs`, `icons.rs`).
 
 ## 1. Design Principles
 - **Modern depth, zero clutter:** Deep obsidian canvas (`#0c0e13`), layered elevated surfaces (`#10131a` / `#151922` / `#181c26`), translucent white hairline borders (`rgba(0xffffff0d)`–`0x26`), and purposeful `BoxShadow` elevation on cards, thumbs, and floating menus.

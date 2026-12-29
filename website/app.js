@@ -1,5 +1,5 @@
 (() => {
-  const OWNER_REPO = "Trinankur002/AnyVert";
+  const OWNER_REPO = "Trinankur002/AnyVerto";
   const RELEASE_API = `https://api.github.com/repos/${OWNER_REPO}/releases/latest`;
   const FALLBACK_URL = `https://github.com/${OWNER_REPO}/releases/latest`;
   const AUTOPLAY_MS = 4600;
@@ -17,78 +17,78 @@
   const THEME_DECKS = {
     apple_glass: {
       dark: [
-        { tab: "Queue & Waveform", src: "./assets/screenshots/apple-glass-dark.png", alt: "AnyVert Apple Glass Dark Queue & Audio Waveform Inspector" },
-        { tab: "Home & Presets", src: "./assets/screenshots/home-apple-glass-dark.png", alt: "AnyVert Home Dashboard & Presets" },
-        { tab: "31-Tool Toolbox", src: "./assets/screenshots/toolbox-dark.png", alt: "AnyVert Searchable 31-Tool Toolbox" },
-        { tab: "Ctrl+K Palette", src: "./assets/screenshots/command-palette-dark.png", alt: "AnyVert Ctrl+K Command Palette" },
-        { tab: "Settings & Themes", src: "./assets/screenshots/apple-glass-settings.png", alt: "AnyVert Settings & 5-Theme Gallery" },
+        { tab: "Queue & Waveform", src: "./assets/screenshots/apple-glass-dark.png", alt: "AnyVerto Apple Glass Dark Queue & Audio Waveform Inspector" },
+        { tab: "Home & Presets", src: "./assets/screenshots/home-apple-glass-dark.png", alt: "AnyVerto Home Dashboard & Presets" },
+        { tab: "31-Tool Toolbox", src: "./assets/screenshots/toolbox-dark.png", alt: "AnyVerto Searchable 31-Tool Toolbox" },
+        { tab: "Ctrl+K Palette", src: "./assets/screenshots/command-palette-dark.png", alt: "AnyVerto Ctrl+K Command Palette" },
+        { tab: "Settings & Themes", src: "./assets/screenshots/apple-glass-settings.png", alt: "AnyVerto Settings & 5-Theme Gallery" },
       ],
       light: [
-        { tab: "Queue & Crop (Light)", src: "./assets/screenshots/apple-glass-light.png", alt: "AnyVert Apple Glass Light Queue & Image Crop Inspector" },
-        { tab: "Light Comparison", src: "./assets/screenshots/minimalist-light.png", alt: "AnyVert Minimalist Light Mode Comparison" },
-        { tab: "Home & Presets", src: "./assets/screenshots/home-apple-glass-dark.png", alt: "AnyVert Home Dashboard & Presets" },
-        { tab: "Settings & Themes", src: "./assets/screenshots/apple-glass-settings.png", alt: "AnyVert Settings & 5-Theme Gallery" },
+        { tab: "Queue & Crop (Light)", src: "./assets/screenshots/apple-glass-light.png", alt: "AnyVerto Apple Glass Light Queue & Image Crop Inspector" },
+        { tab: "Light Comparison", src: "./assets/screenshots/minimalist-light.png", alt: "AnyVerto Minimalist Light Mode Comparison" },
+        { tab: "Home & Presets", src: "./assets/screenshots/home-apple-glass-dark.png", alt: "AnyVerto Home Dashboard & Presets" },
+        { tab: "Settings & Themes", src: "./assets/screenshots/apple-glass-settings.png", alt: "AnyVerto Settings & 5-Theme Gallery" },
       ],
     },
     native_windows: {
       dark: [
-        { tab: "Fluent Queue", src: "./assets/screenshots/windows-dark.png", alt: "AnyVert Native Windows Fluent Dark Queue & Inspector" },
-        { tab: "Home & Presets", src: "./assets/screenshots/home-apple-glass-dark.png", alt: "AnyVert Home Dashboard & Presets" },
-        { tab: "31-Tool Toolbox", src: "./assets/screenshots/toolbox-dark.png", alt: "AnyVert Searchable 31-Tool Toolbox" },
-        { tab: "Ctrl+K Palette", src: "./assets/screenshots/command-palette-dark.png", alt: "AnyVert Ctrl+K Command Palette" },
-        { tab: "Settings & Themes", src: "./assets/screenshots/apple-glass-settings.png", alt: "AnyVert Settings & 5-Theme Gallery" },
+        { tab: "Fluent Queue", src: "./assets/screenshots/windows-dark.png", alt: "AnyVerto Native Windows Fluent Dark Queue & Inspector" },
+        { tab: "Home & Presets", src: "./assets/screenshots/home-apple-glass-dark.png", alt: "AnyVerto Home Dashboard & Presets" },
+        { tab: "31-Tool Toolbox", src: "./assets/screenshots/toolbox-dark.png", alt: "AnyVerto Searchable 31-Tool Toolbox" },
+        { tab: "Ctrl+K Palette", src: "./assets/screenshots/command-palette-dark.png", alt: "AnyVerto Ctrl+K Command Palette" },
+        { tab: "Settings & Themes", src: "./assets/screenshots/apple-glass-settings.png", alt: "AnyVerto Settings & 5-Theme Gallery" },
       ],
       light: [
-        { tab: "Fluent Queue", src: "./assets/screenshots/windows-dark.png", alt: "AnyVert Native Windows Fluent Queue & Inspector" },
-        { tab: "Light Crop View", src: "./assets/screenshots/apple-glass-light.png", alt: "AnyVert Light Mode Queue & Image Crop Inspector" },
-        { tab: "Home & Presets", src: "./assets/screenshots/home-apple-glass-dark.png", alt: "AnyVert Home Dashboard & Presets" },
-        { tab: "Settings & Themes", src: "./assets/screenshots/apple-glass-settings.png", alt: "AnyVert Settings & 5-Theme Gallery" },
+        { tab: "Fluent Queue", src: "./assets/screenshots/windows-dark.png", alt: "AnyVerto Native Windows Fluent Queue & Inspector" },
+        { tab: "Light Crop View", src: "./assets/screenshots/apple-glass-light.png", alt: "AnyVerto Light Mode Queue & Image Crop Inspector" },
+        { tab: "Home & Presets", src: "./assets/screenshots/home-apple-glass-dark.png", alt: "AnyVerto Home Dashboard & Presets" },
+        { tab: "Settings & Themes", src: "./assets/screenshots/apple-glass-settings.png", alt: "AnyVerto Settings & 5-Theme Gallery" },
       ],
     },
     obsidian: {
       dark: [
-        { tab: "Obsidian Queue", src: "./assets/screenshots/obsidian-dark.png", alt: "AnyVert Obsidian Dark Queue & Inspector" },
-        { tab: "Home & Presets", src: "./assets/screenshots/home-apple-glass-dark.png", alt: "AnyVert Home Dashboard & Presets" },
-        { tab: "31-Tool Toolbox", src: "./assets/screenshots/toolbox-dark.png", alt: "AnyVert Searchable 31-Tool Toolbox" },
-        { tab: "Ctrl+K Palette", src: "./assets/screenshots/command-palette-dark.png", alt: "AnyVert Ctrl+K Command Palette" },
-        { tab: "Settings & Themes", src: "./assets/screenshots/apple-glass-settings.png", alt: "AnyVert Settings & 5-Theme Gallery" },
+        { tab: "Obsidian Queue", src: "./assets/screenshots/obsidian-dark.png", alt: "AnyVerto Obsidian Dark Queue & Inspector" },
+        { tab: "Home & Presets", src: "./assets/screenshots/home-apple-glass-dark.png", alt: "AnyVerto Home Dashboard & Presets" },
+        { tab: "31-Tool Toolbox", src: "./assets/screenshots/toolbox-dark.png", alt: "AnyVerto Searchable 31-Tool Toolbox" },
+        { tab: "Ctrl+K Palette", src: "./assets/screenshots/command-palette-dark.png", alt: "AnyVerto Ctrl+K Command Palette" },
+        { tab: "Settings & Themes", src: "./assets/screenshots/apple-glass-settings.png", alt: "AnyVerto Settings & 5-Theme Gallery" },
       ],
       light: [
-        { tab: "Obsidian Queue", src: "./assets/screenshots/obsidian-dark.png", alt: "AnyVert Obsidian Queue & Inspector" },
-        { tab: "Light Crop View", src: "./assets/screenshots/apple-glass-light.png", alt: "AnyVert Light Mode Queue & Image Crop Inspector" },
-        { tab: "31-Tool Toolbox", src: "./assets/screenshots/toolbox-dark.png", alt: "AnyVert Searchable 31-Tool Toolbox" },
-        { tab: "Settings & Themes", src: "./assets/screenshots/apple-glass-settings.png", alt: "AnyVert Settings & 5-Theme Gallery" },
+        { tab: "Obsidian Queue", src: "./assets/screenshots/obsidian-dark.png", alt: "AnyVerto Obsidian Queue & Inspector" },
+        { tab: "Light Crop View", src: "./assets/screenshots/apple-glass-light.png", alt: "AnyVerto Light Mode Queue & Image Crop Inspector" },
+        { tab: "31-Tool Toolbox", src: "./assets/screenshots/toolbox-dark.png", alt: "AnyVerto Searchable 31-Tool Toolbox" },
+        { tab: "Settings & Themes", src: "./assets/screenshots/apple-glass-settings.png", alt: "AnyVerto Settings & 5-Theme Gallery" },
       ],
     },
     material3_you: {
       dark: [
-        { tab: "Material 3 Queue", src: "./assets/screenshots/material3-dark.png", alt: "AnyVert Material 3 You Dark Queue & Inspector" },
-        { tab: "Home & Presets", src: "./assets/screenshots/home-apple-glass-dark.png", alt: "AnyVert Home Dashboard & Presets" },
-        { tab: "31-Tool Toolbox", src: "./assets/screenshots/toolbox-dark.png", alt: "AnyVert Searchable 31-Tool Toolbox" },
-        { tab: "Ctrl+K Palette", src: "./assets/screenshots/command-palette-dark.png", alt: "AnyVert Ctrl+K Command Palette" },
-        { tab: "Settings & Themes", src: "./assets/screenshots/apple-glass-settings.png", alt: "AnyVert Settings & 5-Theme Gallery" },
+        { tab: "Material 3 Queue", src: "./assets/screenshots/material3-dark.png", alt: "AnyVerto Material 3 You Dark Queue & Inspector" },
+        { tab: "Home & Presets", src: "./assets/screenshots/home-apple-glass-dark.png", alt: "AnyVerto Home Dashboard & Presets" },
+        { tab: "31-Tool Toolbox", src: "./assets/screenshots/toolbox-dark.png", alt: "AnyVerto Searchable 31-Tool Toolbox" },
+        { tab: "Ctrl+K Palette", src: "./assets/screenshots/command-palette-dark.png", alt: "AnyVerto Ctrl+K Command Palette" },
+        { tab: "Settings & Themes", src: "./assets/screenshots/apple-glass-settings.png", alt: "AnyVerto Settings & 5-Theme Gallery" },
       ],
       light: [
-        { tab: "Material 3 Queue", src: "./assets/screenshots/material3-dark.png", alt: "AnyVert Material 3 You Queue & Inspector" },
-        { tab: "Light Crop View", src: "./assets/screenshots/apple-glass-light.png", alt: "AnyVert Light Mode Queue & Image Crop Inspector" },
-        { tab: "31-Tool Toolbox", src: "./assets/screenshots/toolbox-dark.png", alt: "AnyVert Searchable 31-Tool Toolbox" },
-        { tab: "Settings & Themes", src: "./assets/screenshots/apple-glass-settings.png", alt: "AnyVert Settings & 5-Theme Gallery" },
+        { tab: "Material 3 Queue", src: "./assets/screenshots/material3-dark.png", alt: "AnyVerto Material 3 You Queue & Inspector" },
+        { tab: "Light Crop View", src: "./assets/screenshots/apple-glass-light.png", alt: "AnyVerto Light Mode Queue & Image Crop Inspector" },
+        { tab: "31-Tool Toolbox", src: "./assets/screenshots/toolbox-dark.png", alt: "AnyVerto Searchable 31-Tool Toolbox" },
+        { tab: "Settings & Themes", src: "./assets/screenshots/apple-glass-settings.png", alt: "AnyVerto Settings & 5-Theme Gallery" },
       ],
     },
     minimalist: {
       light: [
-        { tab: "Minimalist Queue", src: "./assets/screenshots/minimalist-light.png", alt: "AnyVert Minimalist Light Queue & Inspector" },
-        { tab: "Light Crop View", src: "./assets/screenshots/apple-glass-light.png", alt: "AnyVert Light Mode Queue & Image Crop Inspector" },
-        { tab: "Home & Presets", src: "./assets/screenshots/home-apple-glass-dark.png", alt: "AnyVert Home Dashboard & Presets" },
-        { tab: "31-Tool Toolbox", src: "./assets/screenshots/toolbox-dark.png", alt: "AnyVert Searchable 31-Tool Toolbox" },
-        { tab: "Settings & Themes", src: "./assets/screenshots/apple-glass-settings.png", alt: "AnyVert Settings & 5-Theme Gallery" },
+        { tab: "Minimalist Queue", src: "./assets/screenshots/minimalist-light.png", alt: "AnyVerto Minimalist Light Queue & Inspector" },
+        { tab: "Light Crop View", src: "./assets/screenshots/apple-glass-light.png", alt: "AnyVerto Light Mode Queue & Image Crop Inspector" },
+        { tab: "Home & Presets", src: "./assets/screenshots/home-apple-glass-dark.png", alt: "AnyVerto Home Dashboard & Presets" },
+        { tab: "31-Tool Toolbox", src: "./assets/screenshots/toolbox-dark.png", alt: "AnyVerto Searchable 31-Tool Toolbox" },
+        { tab: "Settings & Themes", src: "./assets/screenshots/apple-glass-settings.png", alt: "AnyVerto Settings & 5-Theme Gallery" },
       ],
       dark: [
-        { tab: "Minimalist Queue", src: "./assets/screenshots/minimalist-light.png", alt: "AnyVert Minimalist Queue & Inspector" },
-        { tab: "Obsidian Dark", src: "./assets/screenshots/obsidian-dark.png", alt: "AnyVert Obsidian Dark Comparison" },
-        { tab: "31-Tool Toolbox", src: "./assets/screenshots/toolbox-dark.png", alt: "AnyVert Searchable 31-Tool Toolbox" },
-        { tab: "Ctrl+K Palette", src: "./assets/screenshots/command-palette-dark.png", alt: "AnyVert Ctrl+K Command Palette" },
-        { tab: "Settings & Themes", src: "./assets/screenshots/apple-glass-settings.png", alt: "AnyVert Settings & 5-Theme Gallery" },
+        { tab: "Minimalist Queue", src: "./assets/screenshots/minimalist-light.png", alt: "AnyVerto Minimalist Queue & Inspector" },
+        { tab: "Obsidian Dark", src: "./assets/screenshots/obsidian-dark.png", alt: "AnyVerto Obsidian Dark Comparison" },
+        { tab: "31-Tool Toolbox", src: "./assets/screenshots/toolbox-dark.png", alt: "AnyVerto Searchable 31-Tool Toolbox" },
+        { tab: "Ctrl+K Palette", src: "./assets/screenshots/command-palette-dark.png", alt: "AnyVerto Ctrl+K Command Palette" },
+        { tab: "Settings & Themes", src: "./assets/screenshots/apple-glass-settings.png", alt: "AnyVerto Settings & 5-Theme Gallery" },
       ],
     },
   };
@@ -160,7 +160,7 @@
     counterEl.textContent = `${slideIndex + 1} / ${currentDeck.length}`;
     const slide = currentDeck[slideIndex];
     if (slide) {
-      captionTextEl.textContent = slide.alt.replace(/^AnyVert\s+/i, "");
+      captionTextEl.textContent = slide.alt.replace(/^AnyVerto\s+/i, "");
     }
   }
 
@@ -501,7 +501,7 @@
     if (sums) {
       document.getElementById("dl-sums-btn").href = sums.browser_download_url;
     }
-    const targetName = setup ? setup.name : `AnyVert-${tag}-Setup-win64.zip`;
+    const targetName = setup ? setup.name : `AnyVerto-${tag}-Setup-win64.zip`;
     document.getElementById("checksum-preview").textContent = `Get-FileHash .\\${targetName} -Algorithm SHA256`;
   }
 
@@ -519,7 +519,7 @@
   autoplayBtn.textContent = autoplayEnabled ? "Pause" : "Play";
   applyTheme(currentTheme, currentMode);
 
-  const cacheKey = "anyvert_latest_release_v1";
+  const cacheKey = "anyverto_latest_release_v1";
   const cached = sessionStorage.getItem(cacheKey);
   if (cached) {
     try {

@@ -40,13 +40,13 @@ BEGIN
     BEGIN
         BLOCK "040904b0"
         BEGIN
-            VALUE "CompanyName",      "AnyVert"
-            VALUE "FileDescription",  "AnyVert - Local-first universal file conversion toolbox"
+            VALUE "CompanyName",      "AnyVerto"
+            VALUE "FileDescription",  "AnyVerto - An all-in-one, offline-first Windows file utility toolkit"
             VALUE "FileVersion",      "{ver_dot}"
             VALUE "InternalName",     "anyvert-ui.exe"
             VALUE "LegalCopyright",   "Copyright (c) 2026 Trinankur002 - PolyForm-Noncommercial-1.0.0"
             VALUE "OriginalFilename", "anyvert-ui.exe"
-            VALUE "ProductName",      "AnyVert"
+            VALUE "ProductName",      "AnyVerto"
             VALUE "ProductVersion",   "{ver_dot}"
         END
     END

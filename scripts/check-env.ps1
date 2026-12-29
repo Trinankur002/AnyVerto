@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Read-only Phase 0 environment verification script for Anyvert.
+    Read-only Phase 0 environment verification script for AnyVerto.
     Makes no modifications to the system, registry, or environment variables.
 #>
 [CmdletBinding()]
@@ -22,7 +22,7 @@ function Report-Check {
     Write-Host ("[{0}] {1}: {2}" -f $Status, $Name, $Detail) -ForegroundColor $color
 }
 
-Write-Host "=== Anyvert Read-Only Environment Check ===" -ForegroundColor White
+Write-Host "=== AnyVerto Read-Only Environment Check ===" -ForegroundColor White
 
 # 1. vswhere
 $vswhere = 'C:\Program Files (x86)\Microsoft Visual Studio\Installer\vswhere.exe'

@@ -63,7 +63,7 @@ jobs:
           $tag = "${{ github.ref_name }}".TrimStart('v')
           .\scripts\build-portable.ps1 -Version $tag
           .\scripts\build-installer.ps1 -Version $tag
-          Copy-Item "target/release/anyvert-cli.exe" "dist/AnyVert-CLI-v$tag-win64.exe" -Force
+          Copy-Item "target/release/anyvert-cli.exe" "dist/AnyVerto-CLI-v$tag-win64.exe" -Force
 
       - name: Generate SHA-256 checksums
         shell: pwsh
@@ -80,8 +80,8 @@ jobs:
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            dist/AnyVert-v*-Portable-win64.zip
-            dist/AnyVert-v*-Setup-win64.zip
-            dist/AnyVert-CLI-v*-win64.exe
+            dist/AnyVerto-v*-Portable-win64.zip
+            dist/AnyVerto-v*-Setup-win64.zip
+            dist/AnyVerto-CLI-v*-win64.exe
             dist/SHA256SUMS.txt
           generate_release_notes: false

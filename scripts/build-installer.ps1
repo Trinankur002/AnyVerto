@@ -1,8 +1,8 @@
 <#
 .SYNOPSIS
-    Packages the Windows x64 Setup (installer) bundle for AnyVert.
+    Packages the Windows x64 Setup (installer) bundle for AnyVerto.
     Does not bundle a duplicate copy of anyvert-cli.exe — if the user opts in,
-    Install-AnyVert.ps1 downloads AnyVert-CLI-v<version>-win64.exe from GitHub Releases
+    Install-AnyVerto.ps1 downloads AnyVerto-CLI-v<version>-win64.exe from GitHub Releases
     into %LOCALAPPDATA%\Anyvert\bin\anyvert-cli.exe (also manageable inside Settings).
 #>
 param(
@@ -25,7 +25,7 @@ if (-not (Test-Path $uiExe)) {
 }
 
 $dist = Join-Path $root 'dist'
-$stage = Join-Path $dist "AnyVert-v$Version-Setup-win64"
+$stage = Join-Path $dist "AnyVerto-v$Version-Setup-win64"
 $zip = "$stage.zip"
 
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
@@ -55,11 +55,11 @@ if (-not `$NonInteractive) {
         if (`$ans -match '^(y|yes)$') { `$AddContextMenu = `$true }
     }
     if (-not `$PSBoundParameters.ContainsKey('IncludeCli')) {
-        `$ans = Read-Host 'Download & install optional CLI tool (AnyVert-CLI-v$Version-win64.exe)? [y/N]'
+        `$ans = Read-Host 'Download & install optional CLI tool (AnyVerto-CLI-v$Version-win64.exe)? [y/N]'
         if (`$ans -match '^(y|yes)$') { `$IncludeCli = `$true }
     }
     if (`$IncludeCli -and -not `$PSBoundParameters.ContainsKey('AddToPath')) {
-        `$ans = Read-Host 'Add AnyVert CLI to your user PATH? [y/N]'
+        `$ans = Read-Host 'Add AnyVerto CLI to your user PATH? [y/N]'
         if (`$ans -match '^(y|yes)$') { `$AddToPath = `$true }
     }
 }
@@ -70,13 +70,13 @@ Copy-Item (Join-Path `$PSScriptRoot 'uninstall.ps1') -Destination `$installDir -
 
 if (`$IncludeCli) {
     New-Item -ItemType Directory -Path `$cliBinDir -Force | Out-Null
-    `$assetName = 'AnyVert-CLI-v$Version-win64.exe'
-    `$cliUrl = "https://github.com/Trinankur002/AnyVert/releases/download/v$Version/`$assetName"
-    `$sumsUrl = 'https://github.com/Trinankur002/AnyVert/releases/download/v$Version/SHA256SUMS.txt'
+    `$assetName = 'AnyVerto-CLI-v$Version-win64.exe'
+    `$cliUrl = "https://github.com/Trinankur002/AnyVerto/releases/download/v$Version/`$assetName"
+    `$sumsUrl = 'https://github.com/Trinankur002/AnyVerto/releases/download/v$Version/SHA256SUMS.txt'
     `$cliPart = Join-Path `$cliBinDir 'anyvert-cli.exe.part'
     `$sumsPart = Join-Path `$cliBinDir 'SHA256SUMS.txt.part'
     `$cliDest = Join-Path `$cliBinDir 'anyvert-cli.exe'
-    Write-Host "Downloading checksums and AnyVert CLI from `$cliUrl ..." -ForegroundColor Cyan
+    Write-Host "Downloading checksums and AnyVerto CLI from `$cliUrl ..." -ForegroundColor Cyan
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     Invoke-WebRequest -UseBasicParsing -Uri `$sumsUrl -OutFile `$sumsPart
     Invoke-WebRequest -UseBasicParsing -Uri `$cliUrl -OutFile `$cliPart
@@ -111,19 +111,21 @@ if (`$IncludeCli) {
     }
 }
 
-# Start Menu shortcut
-`$startMenu = Join-Path `$env:APPDATA 'Microsoft\Windows\Start Menu\Programs\AnyVert.lnk'
+# Start Menu shortcut (remove legacy AnyVert.lnk if upgrading)
+`$legacyStartMenu = Join-Path `$env:APPDATA 'Microsoft\Windows\Start Menu\Programs\AnyVert.lnk'
+if (Test-Path -LiteralPath `$legacyStartMenu) { Remove-Item -LiteralPath `$legacyStartMenu -Force -ErrorAction SilentlyContinue }
+`$startMenu = Join-Path `$env:APPDATA 'Microsoft\Windows\Start Menu\Programs\AnyVerto.lnk'
 `$ws = New-Object -ComObject WScript.Shell
 `$sc = `$ws.CreateShortcut(`$startMenu)
 `$sc.TargetPath = Join-Path `$installDir 'anyvert-ui.exe'
 `$sc.WorkingDirectory = `$installDir
-`$sc.Description = 'AnyVert - Self-Contained File Conversion Toolbox'
+`$sc.Description = 'AnyVerto - An all-in-one, offline-first Windows file utility toolkit'
 `$sc.Save()
 
-# Add / Remove Programs (HKCU Uninstall entry)
+# Add / Remove Programs (HKCU Uninstall entry — keeps legacy key name for seamless upgrades)
 `$unKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\AnyVert'
 New-Item -Path `$unKey -Force | Out-Null
-Set-ItemProperty -Path `$unKey -Name 'DisplayName' -Value 'AnyVert'
+Set-ItemProperty -Path `$unKey -Name 'DisplayName' -Value 'AnyVerto'
 Set-ItemProperty -Path `$unKey -Name 'DisplayVersion' -Value '$Version'
 Set-ItemProperty -Path `$unKey -Name 'Publisher' -Value 'Trinankur002'
 Set-ItemProperty -Path `$unKey -Name 'InstallLocation' -Value `$installDir
@@ -135,7 +137,7 @@ Set-ItemProperty -Path `$unKey -Name 'NoRepair' -Value 1 -Type DWord
 if (`$AddContextMenu) {
     & (Join-Path `$installDir 'scripts\install-context-menu.ps1') -Mode ElevatedRegistry -ExePath (Join-Path `$installDir 'anyvert-ui.exe')
 }
-Write-Host "Installed AnyVert v$Version to `$installDir" -ForegroundColor Green
+Write-Host "Installed AnyVerto v$Version to `$installDir" -ForegroundColor Green
 "@
 
 $uninstallScript = @'
@@ -167,15 +169,17 @@ if ($RemoveCli -and (Test-Path -LiteralPath (Join-Path $cliBinDir 'anyvert-cli.e
 if ($RemoveUserData -and (Test-Path -LiteralPath $dataDir)) {
     Get-ChildItem -LiteralPath $dataDir -Force | Where-Object { $_.Name -ne 'bin' } | Remove-Item -Recurse -Force
 }
-$startMenu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\AnyVert.lnk'
+$startMenu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\AnyVerto.lnk'
 if (Test-Path -LiteralPath $startMenu) { Remove-Item -LiteralPath $startMenu -Force }
+$legacyStartMenu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\AnyVert.lnk'
+if (Test-Path -LiteralPath $legacyStartMenu) { Remove-Item -LiteralPath $legacyStartMenu -Force }
 $unKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\AnyVert'
 if (Test-Path $unKey) { Remove-Item -Recurse -Force $unKey }
 $installEsc = $installDir.Replace("'", "''")
 Start-Process powershell.exe -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "Start-Sleep -Seconds 2; if (Test-Path -LiteralPath '$installEsc') { Remove-Item -LiteralPath '$installEsc' -Recurse -Force -ErrorAction SilentlyContinue }"
 '@
 
-Set-Content -Path (Join-Path $stage 'Install-AnyVert.ps1') -Value $installScript -Encoding utf8
+Set-Content -Path (Join-Path $stage 'Install-AnyVerto.ps1') -Value $installScript -Encoding utf8
 Set-Content -Path (Join-Path $stage 'uninstall.ps1') -Value $uninstallScript -Encoding utf8
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem

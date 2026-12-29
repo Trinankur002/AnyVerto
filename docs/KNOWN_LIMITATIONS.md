@@ -1,14 +1,14 @@
-# AnyVert `v1.0.0` — Known Limitations
+# AnyVerto `v1.0.0` — Known Limitations
 
-AnyVert is 100% self-contained and offline-first (no external FFmpeg, 7-Zip, LibreOffice, or Pandoc downloads). As a pure-Rust implementation, several inherent scope boundaries apply:
+AnyVerto is 100% self-contained and offline-first (no external FFmpeg, 7-Zip, LibreOffice, or Pandoc downloads). As a pure-Rust implementation, several inherent scope boundaries apply:
 
 ## Media, Audio & Video
-- **Lossy Audio Encoding**: AnyVert decodes `MP3`, `WAV`, `FLAC`, `OGG/Vorbis`, `AAC`/`M4A`, `AIFF`, and `ALAC/CAF`, and exports lossless **WAV** (`16/24-bit`) and **FLAC**. Lossy `MP3`/`Opus` encoding is intentionally omitted pending post-`v1.0` acoustic QA.
+- **Lossy Audio Encoding**: AnyVerto decodes `MP3`, `WAV`, `FLAC`, `OGG/Vorbis`, `AAC`/`M4A`, `AIFF`, and `ALAC/CAF`, and exports lossless **WAV** (`16/24-bit`) and **FLAC**. Lossy `MP3`/`Opus` encoding is intentionally omitted pending post-`v1.0` acoustic QA.
 - **Video Containers**: Video files (`MP4`, `MKV`, `WebM`, `MOV`, `AVI`) support container box/track inspection and native audio track extraction (`-> WAV / FLAC`), not full video stream transcoding.
 
 ## Archives & Documents
-- **RAR Creation Unsupported**: AnyVert extracts `.rar` (RAR4/RAR5) safely via statically linked UnRAR, but cannot create `.rar` archives due to RARLAB's proprietary compression license.
-- **Multi-Page TIFF**: AnyVert supports splitting multi-page `.tiff` files into individual pages in the **Toolbox**, while single conversion jobs operate on the primary frame.
+- **RAR Creation Unsupported**: AnyVerto extracts `.rar` (RAR4/RAR5) safely via statically linked UnRAR, but cannot create `.rar` archives due to RARLAB's proprietary compression license.
+- **Multi-Page TIFF**: AnyVerto supports splitting multi-page `.tiff` files into individual pages in the **Toolbox**, while single conversion jobs operate on the primary frame.
 - **PDF Rendering**: PDF workflows focus on structural creation (`Markdown`/`TXT`/`Images -> PDF`), page merging/splitting/rotation, metadata inspection/stripping, text extraction, and embedded image extraction rather than full rasterized `PDF -> PNG` rendering.
 - **Office Writer Scope**: Native `CSV/TSV/JSON -> XLSX` and `Markdown/TXT -> DOCX/PDF` emit clean structural spreadsheets and styled text documents without complex spreadsheet formulas or macro preservation.
 - **MicroDVD `.sub`**: Subtitle conversions treat `.sub` as frame-based text MicroDVD (default 25 fps), not binary DVD VobSub `.idx`/`.sub`.

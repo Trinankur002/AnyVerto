@@ -1,8 +1,8 @@
-# AnyVert
+# AnyVerto
 
-**A local-first, open-source, 100% self-contained universal file conversion utility for Windows 11.**
+**AnyVerto is a lightweight, offline-first Windows utility toolkit that brings powerful file operations and productivity tools together in one application.**
 
-Built in Rust with a native GPU-accelerated interface (**GPUI `0.3.0`**). Every converter, optimizer, archive tool, and audio decoder is compiled directly inside AnyVert — **zero external applications, zero cloud uploads, zero telemetry.**
+Built in Rust with a native GPU-accelerated interface (**GPUI `0.3.0`**). Every converter, optimizer, archive tool, and audio decoder is compiled directly inside AnyVerto — **zero external applications, zero cloud uploads, zero telemetry.**
 
 ![Platform](https://img.shields.io/badge/platform-Windows%2011%20x64-0078D4?style=flat-square)
 ![Language](https://img.shields.io/badge/built%20with-Rust%201.101%2B-dea584?style=flat-square)
@@ -11,7 +11,7 @@ Built in Rust with a native GPU-accelerated interface (**GPUI `0.3.0`**). Every 
 ![Formats](https://img.shields.io/badge/formats-96%20%7C%20657%20edges-8b5cf6?style=flat-square)
 ![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-f59e0b?style=flat-square)
 
-![AnyVert — Apple Liquid Glass (Dark)](docs/screenshots/apple-glass-dark.png)
+![AnyVerto — Apple Liquid Glass (Dark)](docs/screenshots/apple-glass-dark.png)
 
 ---
 
@@ -84,16 +84,16 @@ Every theme defines its own typography, corner radii, borders, elevation, naviga
 
 ## Downloads
 
-Three clean, self-explanatory assets — **zero duplicates** — on the [Releases](https://github.com/Trinankur002/AnyVert/releases) page (Windows 11 x64):
+Three clean, self-explanatory assets — **zero duplicates** — on the [Releases](https://github.com/Trinankur002/AnyVerto/releases) page (Windows 11 x64):
 
 | File | Description |
 | :--- | :--- |
-| **`AnyVert-v1.1.0-Portable-win64.zip`** | **Portable desktop app (GUI only)** — unzip and run `anyvert-ui.exe` with no installation. |
-| **`AnyVert-v1.1.0-Setup-win64.zip`** | **Windows installer package** — Start Menu shortcut, Add/Remove Programs uninstall entry, optional Explorer **`Convert to...`** right-click menu (Admin/UAC), and optional CLI setup. |
-| **`AnyVert-CLI-v1.1.0-win64.exe`** | **Optional standalone CLI tool** — run directly in a terminal, or install/remove automatically from inside **Settings → Optional CLI Tool** on *either* Portable or Installed builds. |
+| **`AnyVerto-v1.1.0-Portable-win64.zip`** | **Portable desktop app (GUI only)** — unzip and run `anyvert-ui.exe` with no installation. |
+| **`AnyVerto-v1.1.0-Setup-win64.zip`** | **Windows installer package** — Start Menu shortcut, Add/Remove Programs uninstall entry, optional Explorer **`Convert to...`** right-click menu (Admin/UAC), and optional CLI setup. |
+| **`AnyVerto-CLI-v1.1.0-win64.exe`** | **Optional standalone CLI tool** — run directly in a terminal, or install/remove automatically from inside **Settings → Optional CLI Tool** on *either* Portable or Installed builds. |
 | **`SHA256SUMS.txt`** | SHA-256 verification checksums for all three files above. |
 
-No matter which GUI edition you choose (Portable or Setup), you can click **Install CLI**, **Add / Remove from PATH**, or **Remove CLI** anytime inside **Settings**. Both editions also include a version-aware **Remove / Uninstall AnyVert** button under **Settings → Edition & Uninstall**.
+No matter which GUI edition you choose (Portable or Setup), you can click **Install CLI**, **Add / Remove from PATH**, or **Remove CLI** anytime inside **Settings**. Both editions also include a version-aware **Remove / Uninstall AnyVerto** button under **Settings → Edition & Uninstall**.
 
 ---
 
@@ -151,7 +151,7 @@ No matter which GUI edition you choose (Portable or Setup), you can click **Inst
 
 ## Optional Windows Explorer Integration
 
-AnyVert **never modifies the Windows registry automatically**. To add opt-in right-click launch support:
+AnyVerto **never modifies the Windows registry automatically**. To add opt-in right-click launch support:
 
 ```powershell
 # Safe per-user SendTo shortcut (no registry changes)
@@ -175,8 +175,8 @@ AnyVert **never modifies the Windows registry automatically**. To add opt-in rig
 
 ### Build & Test
 ```powershell
-git clone https://github.com/Trinankur002/AnyVert.git
-cd AnyVert
+git clone https://github.com/Trinankur002/AnyVerto.git
+cd AnyVerto
 
 # Optional: initialize VS Build Tools in the current shell only
 . .\scripts\dev-shell.ps1
@@ -192,7 +192,7 @@ cargo build --release --workspace
 ## Project Structure
 
 ```text
-AnyVert/
+AnyVerto/
 ├── crates/
 │   ├── anyvert-core      # Domain models, formats, safe paths, atomic staging, errors
 │   ├── anyvert-detect    # Magic-byte detection & extension mismatch checks

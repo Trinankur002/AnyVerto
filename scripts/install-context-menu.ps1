@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
     Registers "Convert to..." in Windows File Explorer.
-    Supports single and multi-file selection (coalesced via AnyVert named-pipe IPC).
+    Supports single and multi-file selection (coalesced via AnyVerto named-pipe IPC).
 .PARAMETER Mode
     SendTo           Creates a shortcut in %APPDATA%\Microsoft\Windows\SendTo (no registry, no admin).
     LegacyRegistry   Adds per-user HKCU "Convert to..." verb (no admin).
@@ -29,13 +29,15 @@ $ExePath = (Resolve-Path $ExePath).Path
 
 if ($Mode -eq 'SendTo') {
     $sendToDir = Join-Path $env:APPDATA 'Microsoft\Windows\SendTo'
-    $lnkPath = Join-Path $sendToDir 'Anyvert.lnk'
+    $lnkPath = Join-Path $sendToDir 'AnyVerto.lnk'
+    $legacyLnkPath = Join-Path $sendToDir 'Anyvert.lnk'
+    if (Test-Path -LiteralPath $legacyLnkPath) { Remove-Item -LiteralPath $legacyLnkPath -Force -ErrorAction SilentlyContinue }
     if ($PSCmdlet.ShouldProcess($lnkPath, "Create SendTo shortcut to $ExePath")) {
         $shell = New-Object -ComObject WScript.Shell
         $shortcut = $shell.CreateShortcut($lnkPath)
         $shortcut.TargetPath = $ExePath
         $shortcut.WorkingDirectory = Split-Path -Parent $ExePath
-        $shortcut.Description = 'Convert files locally with AnyVert'
+        $shortcut.Description = 'Convert files locally with AnyVerto'
         $shortcut.Save()
         Write-Host "Registered SendTo shortcut: $lnkPath" -ForegroundColor Green
     }
@@ -71,6 +73,6 @@ if ($Mode -eq 'SendTo') {
         Set-ItemProperty -Path $baseKey -Name 'MultiSelectModel' -Value 'Player'
         Set-ItemProperty -Path $cmdKey -Name '(default)' -Value "`"$ExePath`" `"%1`""
         Write-Host "Registered system-wide Explorer verb: $baseKey" -ForegroundColor Green
-        Write-Host "Single and multi-file selections automatically import into AnyVert." -ForegroundColor Cyan
+        Write-Host "Single and multi-file selections automatically import into AnyVerto." -ForegroundColor Cyan
     }
 }

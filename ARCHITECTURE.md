@@ -1,8 +1,8 @@
-# Anyvert Architecture
+# AnyVerto Architecture
 
 ## Layering & Workspace Crates
 
-Anyvert separates domain logic, detection, capability discovery, native engine execution, Windows IPC, CLI, and UI into seven focused crates:
+AnyVerto separates domain logic, detection, capability discovery, native engine execution, Windows IPC, CLI, and UI into seven focused crates:
 
 ```text
 anyvert-core      Domain types, formats, operations, safe paths, atomic writes, errors
@@ -23,7 +23,7 @@ Future crate (introduced only when needed):
 
 ## Key Architectural Decisions
 
-1. **100% self-contained native engines:** Rather than delegating to external applications (`FFmpeg`, `7-Zip`, `Pandoc`, `LibreOffice`), Anyvert embeds pure-Rust / statically compiled libraries directly inside the application binaries. Missing format families are built natively.
+1. **100% self-contained native engines:** Rather than delegating to external applications (`FFmpeg`, `7-Zip`, `Pandoc`, `LibreOffice`), AnyVerto embeds pure-Rust / statically compiled libraries directly inside the application binaries. Missing format families are built natively.
 2. **Magic-byte detection first:** Imported files are inspected via content signatures before trusting file extensions; mismatches are surfaced explicitly with warning badges.
 3. **Dynamic capability registry:** Every engine declares its supported input formats, output formats, operations, arity (`single`/`batch`/`merge`/`split`), dependencies, and known limitations. UI dropdowns and global batch selectors query this registry directly — zero hardcoded compatibility rules in UI code.
 4. **Atomic safe output planning:** Output paths are collision-resolved before writing, never target the source file by default, handle Unicode/long paths and Windows reserved device names (`CON`, `PRN`, `AUX`, `NUL`, `COM1–9`, `LPT1–9`), write to a unique temporary file on the destination volume, and atomically commit on success. Temporary files are automatically cleaned up on failure or cancellation.

@@ -1,6 +1,6 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  Anyvert Windows 11 Sparse Package Manifest Template (Phase 3).
+  AnyVerto Windows 11 Sparse Package Manifest Template (Phase 3).
   NOT registered automatically. Review Identity/Publisher/CLSID before signing and registering
   via `Add-AppxPackage -Register AppxManifest.xml -ExternalLocation <dir>` (Developer Mode or cert).
 -->
@@ -21,8 +21,8 @@
     ProcessorArchitecture="x64" />
 
   <Properties>
-    <DisplayName>Anyvert</DisplayName>
-    <PublisherDisplayName>Anyvert Open Source</PublisherDisplayName>
+    <DisplayName>AnyVerto</DisplayName>
+    <PublisherDisplayName>AnyVerto Open Source</PublisherDisplayName>
     <Logo>Assets\AnyvertLogo.png</Logo>
     <uap10:AllowExternalContent>true</uap10:AllowExternalContent>
   </Properties>
@@ -38,8 +38,8 @@
   <Applications>
     <Application Id="AnyvertApp" Executable="anyvert-ui.exe" uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="win32App">
       <uap:VisualElements
-        DisplayName="Anyvert"
-        Description="Local-first universal file conversion utility"
+        DisplayName="AnyVerto"
+        Description="An all-in-one, offline-first Windows file utility toolkit"
         BackgroundColor="transparent"
         Square150x150Logo="Assets\Anyvert150.png"
         Square44x44Logo="Assets\Anyvert44.png" />
@@ -55,7 +55,7 @@
         </desktop4:Extension>
         <com:Extension Category="windows.comServer">
           <com:ComServer>
-            <com:SurrogateServer DisplayName="Anyvert Explorer Context Menu">
+            <com:SurrogateServer DisplayName="AnyVerto Explorer Context Menu">
               <com:Class Id="00000000-0000-0000-0000-000000000000" Path="anyvert_shell_ext.dll" ThreadingModel="STA" />
             </com:SurrogateServer>
           </com:ComServer>

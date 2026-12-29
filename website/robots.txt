@@ -1,4 +1,4 @@
 User-agent: *
 Allow: /
 
-Sitemap: https://trinankur002.github.io/AnyVert/sitemap.xml
+Sitemap: https://trinankur002.github.io/AnyVerto/sitemap.xml

@@ -26,7 +26,7 @@
   <!-- Subtle indigo ambient disc -->
   <circle cx="128" cy="128" r="78" fill="#4f7cff" fill-opacity="0.12"/>
 
-  <!-- Centerpiece: AnyVert stacked conversion layers (matching BRAND_LAYERS) -->
+  <!-- Centerpiece: AnyVerto stacked conversion layers (matching BRAND_LAYERS) -->
   <!-- Bottom layer -->
   <path d="M56 164 L128 200 L200 164" fill="none" stroke="#4f7cff" stroke-width="16" stroke-linecap="round" stroke-linejoin="round" opacity="0.65"/>
 

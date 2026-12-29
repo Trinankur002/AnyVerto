@@ -57,7 +57,7 @@ foreach ($dir in $extraDirs) {
 [System.Environment]::SetEnvironmentVariable('Path', $currentPath, 'Process')
 
 if (-not $Quiet) {
-    Write-Host "Anyvert dev shell initialized (process-local only)." -ForegroundColor Green
+    Write-Host "AnyVerto dev shell initialized (process-local only)." -ForegroundColor Green
     Write-Host "  VS Root : $vsBuildTools"
     foreach ($tool in 'cl.exe', 'link.exe', 'cmake.exe', 'ninja.exe', 'rustc.exe', 'cargo.exe') {
         $cmd = Get-Command $tool -ErrorAction SilentlyContinue

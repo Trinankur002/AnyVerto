@@ -1,8 +1,8 @@
 # Third-Party Licenses
 
-Anyvert itself is licensed under `PolyForm-Noncommercial-1.0.0` (source-available, non-commercial use only; see `LICENSE`).
+AnyVerto itself is licensed under `PolyForm-Noncommercial-1.0.0` (source-available, non-commercial use only; see `LICENSE`).
 
-Anyvert ships **zero external third-party applications**. All active functionality is compiled directly from the Rust crates listed below.
+AnyVerto ships **zero external third-party applications**. All active functionality is compiled directly from the Rust crates listed below.
 
 ## Direct Workspace Dependencies
 

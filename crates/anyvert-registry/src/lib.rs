@@ -129,7 +129,7 @@ impl CompatibilityMatrix {
     /// Renders a clean Markdown compatibility report strictly from verified registry data.
     pub fn to_markdown(&self) -> String {
         let mut out = String::new();
-        out.push_str("# AnyVert Format Compatibility Matrix\n\n");
+        out.push_str("# AnyVerto Format Compatibility Matrix\n\n");
         out.push_str(
             "> Generated directly from `EngineRegistry` via `anyvert-cli matrix --markdown`.\n",
         );

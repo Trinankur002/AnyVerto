@@ -1,10 +1,10 @@
-# AnyVert Conversion Architecture
+# AnyVerto Conversion Architecture
 
 This document defines the capability-driven conversion architecture introduced in `v0.4.0` (Phases 1–3).
 
 ## 1. Design Principles
 
-1. **100% self-contained processing:** Every codec, parser, archive engine, XML/data serializer, PDF tool, vector emitter, 3D mesh converter, GIS converter, and font inspector is compiled directly into AnyVert from pure-Rust crates (plus `libdeflate-sys` statically compiled via `oxipng`). Zero external runtime executables (`FFmpeg`, `LibreOffice`, `7-Zip`, `Pandoc`, `Ghostscript`, `Inkscape`, `Calibre`, `HandBrake`).
+1. **100% self-contained processing:** Every codec, parser, archive engine, XML/data serializer, PDF tool, vector emitter, 3D mesh converter, GIS converter, and font inspector is compiled directly into AnyVerto from pure-Rust crates (plus `libdeflate-sys` statically compiled via `oxipng`). Zero external runtime executables (`FFmpeg`, `LibreOffice`, `7-Zip`, `Pandoc`, `Ghostscript`, `Inkscape`, `Calibre`, `HandBrake`).
 2. **Magic-byte detection first:** `anyvert-detect` inspects up to 16 KiB of leading content bytes before trusting file extensions, explicitly surfacing extension mismatches.
 3. **Explicit directed conversion edges:** `EngineCapability::edges` enumerates real `(source, target, semantic, fidelity)` directed pairs instead of assuming the Cartesian product `input_formats × output_formats`. Both the GPUI UI and `anyvert-cli` derive valid targets dynamically from `EngineRegistry`.
 4. **Honest operation semantics & fidelity:**

@@ -1,4 +1,4 @@
-# AnyVert — Release Benchmarks (`v0.8.0`)
+# AnyVerto — Release Benchmarks (`v0.8.0`)
 
 Measured against stripped release binaries built on Windows 11 x64 (`[profile.release] opt-level = 3, lto = "thin", codegen-units = 1, strip = "symbols"`).
 

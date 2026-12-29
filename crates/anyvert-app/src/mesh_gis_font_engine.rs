@@ -391,7 +391,7 @@ fn parse_off(path: &Path, text: &str) -> Result<TriangleMesh> {
 fn write_stl_binary(mesh: &TriangleMesh) -> Vec<u8> {
     let mut buf = Vec::with_capacity(84 + mesh.triangles.len() * 50);
     let mut header = [0u8; 80];
-    header[..20].copy_from_slice(b"AnyVert Binary STL  ");
+    header[..20].copy_from_slice(b"AnyVerto Binary STL ");
     buf.extend_from_slice(&header);
     buf.extend_from_slice(&(mesh.triangles.len() as u32).to_le_bytes());
     for &[i0, i1, i2] in &mesh.triangles {
@@ -424,7 +424,7 @@ fn face_normal(a: [f32; 3], b: [f32; 3], c: [f32; 3]) -> [f32; 3] {
 }
 
 fn write_obj(mesh: &TriangleMesh) -> String {
-    let mut out = String::from("# Exported by AnyVert\n");
+    let mut out = String::from("# Exported by AnyVerto\n");
     for [x, y, z] in &mesh.vertices {
         out.push_str(&format!("v {x} {y} {z}\n"));
     }
@@ -575,7 +575,7 @@ fn parse_ply(path: &Path, raw: &[u8]) -> Result<TriangleMesh> {
 
 fn write_ply_ascii(mesh: &TriangleMesh) -> String {
     let mut out = format!(
-        "ply\nformat ascii 1.0\ncomment Exported by AnyVert\nelement vertex {}\nproperty float x\nproperty float y\nproperty float z\nelement face {}\nproperty list uchar int vertex_indices\nend_header\n",
+        "ply\nformat ascii 1.0\ncomment Exported by AnyVerto\nelement vertex {}\nproperty float x\nproperty float y\nproperty float z\nelement face {}\nproperty list uchar int vertex_indices\nend_header\n",
         mesh.vertices.len(),
         mesh.triangles.len()
     );
@@ -615,7 +615,7 @@ fn build_gltf_payload(mesh: &TriangleMesh) -> (Value, Vec<u8>) {
     }
 
     let doc = json!({
-        "asset": { "version": "2.0", "generator": "AnyVert" },
+        "asset": { "version": "2.0", "generator": "AnyVerto" },
         "scene": 0,
         "scenes": [{ "nodes": [0] }],
         "nodes": [{ "mesh": 0 }],
@@ -1390,7 +1390,7 @@ fn write_geojson(features: &[GisFeature]) -> String {
 
 fn write_gpx(features: &[GisFeature]) -> String {
     let mut out = String::from(
-        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<gpx version=\"1.1\" creator=\"AnyVert\">\n",
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<gpx version=\"1.1\" creator=\"AnyVerto\">\n",
     );
     for f in features {
         let name_tag = f

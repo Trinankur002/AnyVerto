@@ -1,4 +1,4 @@
-//! Semantic design tokens and style enumerations shared across all five AnyVert design languages.
+//! Semantic design tokens and style enumerations shared across all five AnyVerto design languages.
 //! Every visual language defines its own Light and Dark `Palette` plus distinct `DesignSpec`
 //! (typography, shape, chrome, interaction styles, elevation, and window backdrop material).
 

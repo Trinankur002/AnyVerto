@@ -1,4 +1,4 @@
-# AnyVert — Complete Project Audit & Next-Phase Readiness Assessment
+# AnyVerto — Complete Project Audit & Next-Phase Readiness Assessment
 
 **Audit Date:** 2026-12-29  
 **Baseline:** `HEAD` at `a2019fb` (`v0.6.1` reported in `CHANGELOG.md` / `anyvert.rc` / `about.rs`; `0.1.0` in all 7 `Cargo.toml` manifests)  
@@ -9,9 +9,9 @@
 
 ## 1. Executive Summary
 
-AnyVert is **significantly further along than a prototype** — its core conversion engine, safety primitives, capability graph, CLI, and multi-theme GPUI `0.3.0` desktop interface are clean, well-factored, and pass formatting, strict Clippy, and all 45 unit tests.
+AnyVerto is **significantly further along than a prototype** — its core conversion engine, safety primitives, capability graph, CLI, and multi-theme GPUI `0.3.0` desktop interface are clean, well-factored, and pass formatting, strict Clippy, and all 45 unit tests.
 
-However, **AnyVert is NOT yet a polished, production-ready v1.0 release candidate.** It sits in a **strong late-beta / feature-incomplete v0.6.x state** where backend capability outpaces UI integration, security hardening, version hygiene, and real-world QA:
+However, **AnyVerto is NOT yet a polished, production-ready v1.0 release candidate.** It sits in a **strong late-beta / feature-incomplete v0.6.x state** where backend capability outpaces UI integration, security hardening, version hygiene, and real-world QA:
 
 - **What is genuinely strong:** 7-crate Rust workspace architecture, 10 built-in pure-Rust/statically-linked engines (96 formats, 657 directed conversion edges per `docs/FORMAT_COMPATIBILITY.md` / `README.md`), magic-byte detection, atomic staging writes, Zip-Slip guards, zero `TODO`/`FIXME` debt markers, clean `cargo fmt` + `clippy -D warnings`, and a surprisingly cohesive 5-theme design system (`Native Windows`, `Obsidian Dark`, `Material 3 You`, `Apple Glass`, `Minimalist`) with independent Light/Dark/System polarity.
 - **Biggest gaps preventing release readiness:**
@@ -237,7 +237,7 @@ Compared against established web converters (CloudConvert/Convertio/Zamzar) and 
 
 ## 11. Concise Answers to Final Review Questions
 
-1. **What is the actual state of AnyVert today?**  
+1. **What is the actual state of AnyVerto today?**  
    A genuinely impressive, self-contained **late-beta (`~64%` v1.0 readiness)** Windows desktop file converter with 10 real native engines, 96 formats, a clean 7-crate Rust architecture, 45 passing unit tests, zero Clippy warnings, and a strong 5-theme GPUI UI — but with unhardened CLI download/IPC/archive paths, major UI wiring gaps for `v0.4`/`v0.5` features, version drift, zero tests in `ui`/`cli`/`win`, and unsigned PowerShell-zip packaging.
 2. **What are the biggest remaining problems?**  
    (a) Unverified CLI downloads & unhardened PowerShell/cmd/IPC/LZMA paths; (b) `v0.4`/`v0.5` deep inspectors & advanced controls exist in backend/CLI but are invisible in the GUI; (c) zero automated tests in `anyvert-ui`, `anyvert-cli`, and `anyvert-win` plus zero E2E/installer QA; (d) version drift & unsigned packaging.
@@ -247,5 +247,5 @@ Compared against established web converters (CloudConvert/Convertio/Zamzar) and 
    P0 items: SHA-256 verification for CLI downloads, PowerShell/cmd escaping & pipe hardening, LZMA/zip-bomb memory limits. P1 items: `strip_metadata` before commit, single-instance mutex, version unification, `LocalStore` fixes, `JXL`/`TTML`/`SUB` Inspector fix, Apple Glass Light off-toggle contrast, hiding Convert dock outside `Queue`, `Needs format` row badge, and baseline `cli`/`win` tests.
 5. **What should we work on next, and in what order?**  
    See [NEXT_PHASE_ROADMAP.md](file:///c:/Users/Trinankur/Projects/myOwnProjects/AnyVert/docs/NEXT_PHASE_ROADMAP.md): Phase 1 (Security, Stability & Versioning) → Phase 2 (UI Polish & Feature Wiring) → Phase 3 (Reliability & Large-File Hardening) → Phase 4 (Testing, Packaging & Release v1.0) → Phase 5 (Optional Expansions & Marketing Website).
-6. **What is the realistic path toward a polished, production-ready AnyVert?**  
-   Focus strictly on **hardening what already exists and surfacing the 10 native engines in the UI** rather than chasing exotic new formats (AVIF/HEIC/RAW/CAD/video transcoding). With focused execution across Phases 1–4, AnyVert can reach a trustworthy, polished `v1.0` release on its existing architecture without any rewrite.
+6. **What is the realistic path toward a polished, production-ready AnyVerto?**  
+   Focus strictly on **hardening what already exists and surfacing the 10 native engines in the UI** rather than chasing exotic new formats (AVIF/HEIC/RAW/CAD/video transcoding). With focused execution across Phases 1–4, AnyVerto can reach a trustworthy, polished `v1.0` release on its existing architecture without any rewrite.

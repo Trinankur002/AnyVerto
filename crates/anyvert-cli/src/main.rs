@@ -69,7 +69,7 @@ fn main() -> ExitCode {
 
 fn print_help() {
     println!(
-        "Anyvert CLI (100% self-contained local-first file conversion toolbox)\n\n\
+        "AnyVerto CLI (100% self-contained offline-first Windows file utility toolkit)\n\n\
          USAGE:\n  \
            anyvert-cli engines\n  \
            anyvert-cli matrix [--json | --markdown] [--out <file>]\n  \

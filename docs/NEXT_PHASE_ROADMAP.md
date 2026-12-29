@@ -1,4 +1,4 @@
-# AnyVert — Complete Development Roadmap & Task Governance
+# AnyVerto — Complete Development Roadmap & Task Governance
 
 **Baseline:** `v0.6.1` (`64%` toward production-ready `v1.0` per [PROJECT_AUDIT_AND_NEXT_PHASES.md](file:///c:/Users/Trinankur/Projects/myOwnProjects/AnyVert/docs/PROJECT_AUDIT_AND_NEXT_PHASES.md))  
 **Phase 1 Status:** **Completed (`v0.6.2`)** — shipped & tagged on GitHub.  

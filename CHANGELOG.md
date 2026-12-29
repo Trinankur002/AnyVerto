@@ -1,6 +1,6 @@
 # Changelog
 
-All notable changes to Anyvert will be documented in this file.
+All notable changes to AnyVerto will be documented in this file.
 
 ## [1.1.0] - 2026-12-29 (Quality Gate `Q1`–`Q7` & Official Product Website)
 
@@ -11,7 +11,7 @@ All notable changes to Anyvert will be documented in this file.
   - `crates/anyvert-cli/tests/cli_e2e.rs`: Automated CLI ↔ GUI Toolbox/Inspector parity guard (`Q6`).
   - `crates/anyvert-win/tests/installer_e2e.rs`: PowerShell AST parser validation across all packaging/context-menu scripts, Portable vs Installed marker coexistence, PE header & SHA-256 tamper verification (`Q7`).
 - **Official Product Showcase & Live Download Portal (`website/`)**:
-  - Zero-dependency static site (`website/index.html`, `styles.css`, `app.js`, `data/format_matrix.json`, `assets/screenshots/`) mirroring all 5 AnyVert design languages × Light/Dark polarity, interactive screenshot switcher, searchable 96-format explorer, verified benchmark metrics, live GitHub Releases API download picker with `SHA256SUMS.txt` copy helper, and `.github/workflows/pages.yml` GitHub Pages deployment workflow.
+  - Zero-dependency static site (`website/index.html`, `styles.css`, `app.js`, `data/format_matrix.json`, `assets/screenshots/`) mirroring all 5 AnyVerto design languages × Light/Dark polarity, interactive screenshot switcher, searchable 96-format explorer, verified benchmark metrics, live GitHub Releases API download picker with `SHA256SUMS.txt` copy helper, and `.github/workflows/pages.yml` GitHub Pages deployment workflow.
 
 ### Fixed
 - **Font Parser Fuzz Guard (`mesh_gis_font_engine.rs`)**: Pre-validated SFNT directory offset/length bounds before `ttf_parser::Face::parse` (plus `catch_unwind` guard) so malformed fonts never trigger integer-overflow assertions in `ttf-parser`.
@@ -88,11 +88,11 @@ All notable changes to Anyvert will be documented in this file.
 ## [0.6.1] - 2026-12-29 (Unified In-App CLI Management & Deduplicated Release Assets)
 
 ### Added
-- **In-App CLI Install / Remove / PATH Controls (Both Portable & Setup)**: Any GUI build can now click **`Install CLI`** in **Settings → Optional CLI Tool** to download `AnyVert-CLI-v<version>-win64.exe` into `%LOCALAPPDATA%\Anyvert\bin\anyvert-cli.exe` (PE-header verified, non-blocking background thread, no Admin/UAC required), toggle **`Add to PATH`** / **`Remove from PATH`**, and click **`Remove CLI`** to uninstall cleanly.
+- **In-App CLI Install / Remove / PATH Controls (Both Portable & Setup)**: Any GUI build can now click **`Install CLI`** in **Settings → Optional CLI Tool** to download `AnyVerto-CLI-v<version>-win64.exe` into `%LOCALAPPDATA%\Anyvert\bin\anyvert-cli.exe` (PE-header verified, non-blocking background thread, no Admin/UAC required), toggle **`Add to PATH`** / **`Remove from PATH`**, and click **`Remove CLI`** to uninstall cleanly.
 - **Self-Explanatory, Zero-Duplicate Release Assets**: Release workflows now publish exactly 3 distinct files plus checksums:
   - `AnyVert-v<version>-Portable-win64.zip` (GUI only)
   - `AnyVert-v<version>-Setup-win64.zip` (Windows installer; optionally downloads the CLI instead of bundling a duplicate copy)
-  - `AnyVert-CLI-v<version>-win64.exe` (optional standalone CLI)
+  - `AnyVerto-CLI-v<version>-win64.exe` (optional standalone CLI)
   - `SHA256SUMS.txt`
 
 ## [0.6.0] - 2026-12-29 (Multi-Theme Design System Reconstruction, Light/Dark/System Polarity & Apple Liquid Glass)
@@ -113,7 +113,7 @@ All notable changes to Anyvert will be documented in this file.
 - Removed duplicate `insp-strip-meta` and `CONFLICT POLICY` blocks from the Inspector panel.
 - Fixed `Escape` key handler to also close `open_output_mode_menu` and `open_theme_menu`.
 - Stripped optional leading UTF-8 BOM (`\u{feff}`) when loading `settings.json` and `history.json`.
-- Calmed Queue row selection borders so only the active/focused row carries the accent outline, widened format selector (`118px`) and status container (`104px`) to prevent clipping, and unified `"AnyVert"` branding.
+- Calmed Queue row selection borders so only the active/focused row carries the accent outline, widened format selector (`118px`) and status container (`104px`) to prevent clipping, and unified `"AnyVerto"` branding.
 
 ## [0.5.0] - 2026-12-29 (Phase 4A/4B Expansions, Themes, About Page, Optional CLI & Dual Distribution)
 
@@ -128,7 +128,7 @@ All notable changes to Anyvert will be documented in this file.
 - **5 Live-Switching Visual Themes (`Settings → Appearance & Theme`):** `Obsidian Dark`, `Native Windows` (Win11 Fluent), `Material 3 You` (Android Jetpack tonal), `Apple Glass` (translucent glassmorphism), and `Minimalist` (light paper & ink).
 - **Output Destination Modes (`Settings → Output & Safety`):** Added `Same folder as source`, `Default output folder`, and `Ask every time` (prompts folder picker before each batch).
 - **First-Run `"Convert to..."` Context Menu Prompt:** On first launch, asks whether to register the Explorer right-click `"Convert to..."` entry (`MultiSelectModel=Player`, multi-file import via named-pipe IPC) using Administrator elevation (UAC). Also configurable in Settings.
-- **Dual Distribution & Version-Aware Uninstall:** Added `scripts/build-portable.ps1` (GUI-only portable zip by default, `-IncludeCli` optional) and `scripts/build-installer.ps1` (interactive optional CLI & user `PATH` setup, Start Menu shortcut, HKCU Uninstall entry). Settings detects `Portable` vs `Installed` and provides a two-step confirmed **`Remove / Uninstall AnyVert`** button.
+- **Dual Distribution & Version-Aware Uninstall:** Added `scripts/build-portable.ps1` (GUI-only portable zip by default, `-IncludeCli` optional) and `scripts/build-installer.ps1` (interactive optional CLI & user `PATH` setup, Start Menu shortcut, HKCU Uninstall entry). Settings detects `Portable` vs `Installed` and provides a two-step confirmed **`Remove / Uninstall AnyVerto`** button.
 - **Optional CLI & User `PATH` Control:** `anyvert-cli.exe` is optional in both portable and installer distributions, with optional `Add to PATH` / `Remove from PATH` controls inside Settings.
 - **Feasibility & R&D Report:** Added `docs/PHASE4_FEASIBILITY.md`.
 
@@ -141,7 +141,7 @@ All notable changes to Anyvert will be documented in this file.
 ### Added
 - **Independent Per-File Conversion Settings (`anyvert-core`, `anyvert-app`, `anyvert-ui`)**: Added `BatchDefaults`, `ConversionConfig`, `SessionQueueItem`, and per-file overrides (`quality`, `width`, `rotate_deg`, `flip_horizontal`, `flip_vertical`, `audio_bit_depth`, `sheet_index`, `subtitle_shift_ms`, `compression_level`, `pdf_landscape`, `strip_metadata`, `collision`). Clicking a queue card focuses it independently of batch checkboxes; customized rows show a `Custom` pill; `File Settings` displays only format-relevant controls plus `Reset file`, `Apply to N similar`, and `Reset all`. Per-file overrides persist in `%LOCALAPPDATA%\Anyvert\session.json` and `HistoryRecord::options_summary`.
 - **RAR4/RAR5 & CBR Read Support (`unrar 0.5.8`)**: Statically compiled UnRAR integration (linked via Windows `advapi32.lib`, zero external executables) supporting `RAR` extract/list/verify/repack to `ZIP`, `7Z`, `TAR`, `TAR.GZ`, `TAR.XZ`, and `CBR → PDF`. Honestly marked `can_read: true, can_write: false`.
-- **Custom Windows Application Icon & Version Info**: Added multi-resolution `assets/anyvert.ico` (`256/128/64/48/32/16` px rendered from `assets/anyvert.svg` via AnyVert itself) embedded into `anyvert-ui.exe` with `VERSIONINFO` (`0.4.0.0`).
+- **Custom Windows Application Icon & Version Info**: Added multi-resolution `assets/anyvert.ico` (`256/128/64/48/32/16` px rendered from `assets/anyvert.svg` via AnyVerto itself) embedded into `anyvert-ui.exe` with `VERSIONINFO` (`0.4.0.0`).
 - **License**: Added `LICENSE` and switched all 7 workspace crates to `PolyForm-Noncommercial-1.0.0`.
 - **Directed-Edge Compatibility Engine (`anyvert-core` + `anyvert-registry`)**: Explicit `ConversionEdgeDescriptor` graph with `OperationSemantic`, `ConversionFidelity`, and `FormatCapabilities`. Generates `docs/FORMAT_COMPATIBILITY.md` and `docs/format_matrix.json` (**78 formats, 488 directed edges, 9 engines**).
 - **Automated Contract & Parallel Tests**: Added tests verifying every declared conversion edge resolves cleanly and parallel batches respect independent per-file options.

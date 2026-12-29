@@ -1,4 +1,4 @@
-# AnyVert Conversion Coverage & Gap Analysis
+# AnyVerto Conversion Coverage & Gap Analysis
 
 > **Baseline audited:** commit `f759ef8` (`v0.3.0`) on branch `main`.
 > **Policy:** 100% self-contained offline processing. External runtime wrappers (FFmpeg, LibreOffice, 7-Zip, ImageMagick, Pandoc, Ghostscript, Inkscape, Calibre, HandBrake) are explicitly prohibited.
@@ -29,7 +29,7 @@ Public web converters (CloudConvert, Convertio, Zamzar, FreeConvert, Online-Conv
 - **HandBrake** defines the UX benchmark for container/codec/preset video transcoding.
 - **Subtitle Edit** defines the bar for timed-text conversion, timing shift, FPS sync, encoding fixes, and styling awareness.
 
-AnyVert should compete on **offline privacy, native speed, honest conversion semantics, and zero-bloat UX**, not on inflated Cartesian pair counts.
+AnyVerto should compete on **offline privacy, native speed, honest conversion semantics, and zero-bloat UX**, not on inflated Cartesian pair counts.
 
 ---
 
@@ -100,7 +100,7 @@ These should be fixed **first** in Phase 1 before adding new formats:
 
 ### A. Raster Images
 
-| Format / Extensions | Description | Read | Write | AnyVert Status | Rust-Native Options | Limitations / Notes | Class | Priority |
+| Format / Extensions | Description | Read | Write | AnyVerto Status | Rust-Native Options | Limitations / Notes | Class | Priority |
 | :--- | :--- | :---: | :---: | :--- | :--- | :--- | :---: | :---: |
 | `PNG` (`.png`) | Lossless raster + alpha | Yes | Yes | **Supported** + `oxipng` + `little_exif` strip | Existing (`image`, `oxipng`, `little_exif`) | Preserve EXIF/ICC optional in v0.4 | — | — |
 | `JPG`/`JPEG` (`.jpg`, `.jpeg`, `.jpe`, `.jfif`) | Lossy photo raster | Yes | Yes | **Supported** + `little_exif` strip | Existing (`image`, `little_exif`) | No alpha; EXIF dropped on re-encode | — | — |
@@ -128,7 +128,7 @@ These should be fixed **first** in Phase 1 before adding new formats:
 
 ### B. Vector Graphics
 
-| Format / Extensions | Description | Read | Write | AnyVert Status | Rust-Native Options | Limitations / Notes | Class | Priority |
+| Format / Extensions | Description | Read | Write | AnyVerto Status | Rust-Native Options | Limitations / Notes | Class | Priority |
 | :--- | :--- | :---: | :---: | :--- | :--- | :--- | :---: | :---: |
 | `SVG` (`.svg`) | Scalable Vector Graphics | Yes (rasterize) | No | **Rasterize only** (`resvg` → 12 raster formats) | Add `svg2pdf` (pure Rust, MIT/Apache-2.0, uses existing `usvg`) | `svg2pdf` preserves true vectors in PDF! | Easy | P1 |
 | `SVGZ` (`.svgz`) | Gzip-compressed SVG | No | No | Missing | Existing `flate2` + `usvg` + `svg2pdf` | Trivial decompress-then-parse wrapper | Easy | P1 |
@@ -143,7 +143,7 @@ These should be fixed **first** in Phase 1 before adding new formats:
 
 ### C. Audio
 
-| Format / Extensions | Description | Read | Write | AnyVert Status | Rust-Native Options | Limitations / Notes | Class | Priority |
+| Format / Extensions | Description | Read | Write | AnyVerto Status | Rust-Native Options | Limitations / Notes | Class | Priority |
 | :--- | :--- | :---: | :---: | :--- | :--- | :--- | :---: | :---: |
 | `MP3` (`.mp3`) | MPEG Layer III | Yes | No | **Read only** (`symphonia` → `WAV`/`FLAC`) | `shine-rs` (pure Rust MP3 encoder) or `rusty_mp3` — evaluate audio quality & license | Check quality vs reference LAME before shipping | Moderate–Complex | P1 |
 | `WAV` (`.wav`) | RIFF PCM | Yes | Yes (16-bit) | **Supported** | Existing `hound`; extend to 24/32-bit float/int, resample (`rubato`), channel mix | Add trim/split/merge & waveform peak extraction | Easy | P1 |
@@ -162,7 +162,7 @@ These should be fixed **first** in Phase 1 before adding new formats:
 
 ### D. Video
 
-| Format / Extensions | Description | Read | Write | AnyVert Status | Rust-Native Options | Limitations / Notes | Class | Priority |
+| Format / Extensions | Description | Read | Write | AnyVerto Status | Rust-Native Options | Limitations / Notes | Class | Priority |
 | :--- | :--- | :---: | :---: | :--- | :--- | :--- | :---: | :---: |
 | `MP4` / `M4V` (`.mp4`, `.m4v`) | ISOBMFF container | Audio track only | No | **Audio extract only** (`symphonia`) | `mp4` / `muxide` / `mp4e` (pure-Rust muxing) | Remuxing feasible before transcoding | Specialized | P3 |
 | `MKV` (`.mkv`) | Matroska container | Detected only | No | **Recognized only** | `matroska-demuxer` / `symphonia` `mkv` | Container inspection & audio extract feasible | Moderate (audio) / Specialized (video) | P2–P3 |
@@ -177,7 +177,7 @@ These should be fixed **first** in Phase 1 before adding new formats:
 
 ### E. Documents & PDF
 
-| Format / Extensions | Description | Read | Write | AnyVert Status | Rust-Native Options | Limitations / Notes | Class | Priority |
+| Format / Extensions | Description | Read | Write | AnyVerto Status | Rust-Native Options | Limitations / Notes | Class | Priority |
 | :--- | :--- | :---: | :---: | :--- | :--- | :--- | :---: | :---: |
 | `PDF` (`.pdf`) | Portable Document Format | Inspect / merge / split / strip / extract JPEG | From images / merge / split | **Standalone tools** (not in `EngineRegistry`) | Existing `lopdf`; evaluate `pdf-extract` / `lopdf` text extract, page rotation/reorder, `hayro` rasterize | No PDF→DOCX layout reconstruction; no encrypted PDF bypass | Easy–Moderate | P1 |
 | `TXT` (`.txt`, `.log`) | Plain text | Yes | Yes | **Supported** | Existing | Add encoding conversion (`encoding_rs`: UTF-8/UTF-16/Windows-1252/Shift-JIS) | Easy | P1 |
@@ -195,7 +195,7 @@ These should be fixed **first** in Phase 1 before adding new formats:
 
 ### F. Spreadsheets & Tabular Data
 
-| Format / Extensions | Description | Read | Write | AnyVert Status | Rust-Native Options | Limitations / Notes | Class | Priority |
+| Format / Extensions | Description | Read | Write | AnyVerto Status | Rust-Native Options | Limitations / Notes | Class | Priority |
 | :--- | :--- | :---: | :---: | :--- | :--- | :--- | :---: | :---: |
 | `CSV` (`.csv`) | Comma-separated values | Yes | Yes | **Supported** | Existing; replace naive line parser with `csv` crate (handles quoted newlines, custom delimiters, BOM) | Current parser breaks on embedded newlines inside quotes! | Easy | P1 |
 | `TSV` (`.tsv`) | Tab-separated values | Yes | Yes | **Supported** | Same `csv` crate with `\t` | Same | Easy | P1 |
@@ -209,7 +209,7 @@ These should be fixed **first** in Phase 1 before adding new formats:
 
 ### G. Presentations
 
-| Format / Extensions | Description | Read | Write | AnyVert Status | Rust-Native Options | Limitations / Notes | Class | Priority |
+| Format / Extensions | Description | Read | Write | AnyVerto Status | Rust-Native Options | Limitations / Notes | Class | Priority |
 | :--- | :--- | :---: | :---: | :--- | :--- | :--- | :---: | :---: |
 | `PPTX` (`.pptx`) | PowerPoint OpenXML | Text + media extract | No | **Extract only** | `quick-xml` for per-slide text/speaker notes/metadata; `ppt-rs` (check maturity) | No layout/animation/transition rendering to PDF/images | Moderate | P2 |
 | `PPT`, `PPTM`, `PPS`, `PPSX`, `POT`, `POTX`, `ODP`, `FODP`, `ODG`, `Keynote` | Legacy / OpenDoc / Apple slides | No | No | Missing | `ODP`/`PPSX`/`POTX`/`PPTM` are ZIP+XML (text/media extract easy) | Full visual slide rendering is a Specialized Project | Easy (extract) / Not Feasible (full render) | P2–P4 |
@@ -218,7 +218,7 @@ These should be fixed **first** in Phase 1 before adding new formats:
 
 ### H. E-Books & Comic Archives
 
-| Format / Extensions | Description | Read | Write | AnyVert Status | Rust-Native Options | Limitations / Notes | Class | Priority |
+| Format / Extensions | Description | Read | Write | AnyVerto Status | Rust-Native Options | Limitations / Notes | Class | Priority |
 | :--- | :--- | :---: | :---: | :--- | :--- | :--- | :---: | :---: |
 | `EPUB` (`.epub`, v2/v3) | Open e-book container | Text extract only | No | **Basic extract** | `epub` / `rbook` (metadata, spine order, chapters, cover); `epub-builder` (`MD/TXT/HTML → EPUB`) | Respect DRM (reject encrypted EPUB gracefully) | Easy–Moderate | P2 |
 | `CBZ` (`.cbz`) | Comic Book ZIP | Yes (`→ PDF`) | No | **Supported** | Existing (`zip` + `combine_images_to_pdf`); add `Images → CBZ` & `CBZ` extract/inspect | Easy win | Easy | P2 |
@@ -232,7 +232,7 @@ These should be fixed **first** in Phase 1 before adding new formats:
 
 ### I. Archives & Compressed Files
 
-| Format / Extensions | Description | Read | Write | AnyVert Status | Rust-Native Options | Limitations / Notes | Class | Priority |
+| Format / Extensions | Description | Read | Write | AnyVerto Status | Rust-Native Options | Limitations / Notes | Class | Priority |
 | :--- | :--- | :---: | :---: | :--- | :--- | :--- | :---: | :---: |
 | `ZIP` (`.zip`) | DEFLATE archive | Yes | Yes | **Supported** (Zip-Slip guarded) | Existing `zip 9.10.1` (can enable `bzip2`/`lzma`/`zstd` methods + password read & inspect) | Add archive contents preview & password support | Easy | P1 |
 | `7Z` (`.7z`) | 7-Zip LZMA2 archive | Yes | Yes | **Supported** (`sevenz-rust2`) | Existing `sevenz-rust2` (check password feature & compression level config) | Add contents preview | Easy | P1 |
@@ -255,7 +255,7 @@ These should be fixed **first** in Phase 1 before adding new formats:
 
 ### J. Subtitles & Captions
 
-| Format / Extensions | Description | Read | Write | AnyVert Status | Rust-Native Options | Limitations / Notes | Class | Priority |
+| Format / Extensions | Description | Read | Write | AnyVerto Status | Rust-Native Options | Limitations / Notes | Class | Priority |
 | :--- | :--- | :---: | :---: | :--- | :--- | :--- | :---: | :---: |
 | `SRT` (`.srt`) | SubRip | Yes | Yes | **Supported** | Existing | Add timestamp shift, FPS retime, encoding fix, merge/split | Easy | P1 |
 | `VTT` (`.vtt`) | WebVTT | Yes | Yes | **Supported** | Existing | Preserve cue settings/styling tags where applicable | Easy | P1 |
@@ -270,7 +270,7 @@ These should be fixed **first** in Phase 1 before adding new formats:
 
 ### K. Fonts
 
-| Format / Extensions | Description | Read | Write | AnyVert Status | Rust-Native Options | Limitations / Notes | Class | Priority |
+| Format / Extensions | Description | Read | Write | AnyVerto Status | Rust-Native Options | Limitations / Notes | Class | Priority |
 | :--- | :--- | :---: | :---: | :--- | :--- | :--- | :---: | :---: |
 | `TTF` / `OTF` (`.ttf`, `.otf`) | TrueType / OpenType | No | No | Missing | `ttf-parser` / `read-fonts` (metadata, tables, glyphs, names, license flags) | Inspect + preview first; check embedding/fsType license flags! | Easy (inspect) | P2 |
 | `TTC` / `OTC` (`.ttc`, `.otc`) | Font collections | No | No | Missing | `ttf-parser` (indexed faces) + extract individual faces | Useful Windows system font utility | Easy–Moderate | P2 |
@@ -282,7 +282,7 @@ These should be fixed **first** in Phase 1 before adding new formats:
 
 ### L. CAD & 3D Models
 
-| Format / Extensions | Description | Read | Write | AnyVert Status | Rust-Native Options | Limitations / Notes | Class | Priority |
+| Format / Extensions | Description | Read | Write | AnyVerto Status | Rust-Native Options | Limitations / Notes | Class | Priority |
 | :--- | :--- | :---: | :---: | :--- | :--- | :--- | :---: | :---: |
 | `STL` (`.stl`) | Stereolithography mesh | No | No | Missing | `stl_io` (pure Rust, MIT/Apache-2.0, ASCII + binary) | Triangles only — no colors/materials/units metadata | Easy | P2 |
 | `OBJ` (`.obj` + `.mtl`) | Wavefront mesh | No | No | Missing | `tobj` (pure Rust, MIT) + custom writer | Preserve normals/UVs/materials | Easy | P2 |
@@ -298,7 +298,7 @@ These should be fixed **first** in Phase 1 before adding new formats:
 
 ### M. GIS & Geospatial Data
 
-| Format / Extensions | Description | Read | Write | AnyVert Status | Rust-Native Options | Limitations / Notes | Class | Priority |
+| Format / Extensions | Description | Read | Write | AnyVerto Status | Rust-Native Options | Limitations / Notes | Class | Priority |
 | :--- | :--- | :---: | :---: | :--- | :--- | :--- | :---: | :---: |
 | `GeoJSON` (`.geojson`) | RFC 7946 vector JSON | No | No | Missing | `geojson` (GeoRust, pure Rust, MIT/Apache-2.0) | CRS always WGS84 (RFC 7946) | Easy | P2 |
 | `GPX` (`.gpx`) | GPS Exchange XML | No | No | Missing | `gpx` (GeoRust, pure Rust, MIT) | Tracks/routes/waypoints | Easy | P2 |
@@ -310,7 +310,7 @@ These should be fixed **first** in Phase 1 before adding new formats:
 
 ### N. Scientific & Specialized Data
 
-| Format / Extensions | Description | Read | Write | AnyVert Status | Rust-Native Options | Limitations / Notes | Class | Priority |
+| Format / Extensions | Description | Read | Write | AnyVerto Status | Rust-Native Options | Limitations / Notes | Class | Priority |
 | :--- | :--- | :---: | :---: | :--- | :--- | :--- | :---: | :---: |
 | `Parquet` (`.parquet`) | Apache columnar format | No | No | Missing | `parquet` / `arrow` (pure Rust, Apache-2.0) | Huge compile weight — feature-gate or lazy engine! | Moderate (binary bloat!) | P2 |
 | `Feather` / `Arrow` (`.arrow`, `.feather`) | Arrow IPC | No | No | Missing | `arrow-ipc` (same ecosystem as `parquet`) | `Parquet ↔ Arrow ↔ CSV/JSON` | Moderate | P2 |
@@ -322,7 +322,7 @@ These should be fixed **first** in Phase 1 before adding new formats:
 
 ### O. Structured Data & Developer Formats
 
-| Format / Extensions | Description | Read | Write | AnyVert Status | Rust-Native Options | Limitations / Notes | Class | Priority |
+| Format / Extensions | Description | Read | Write | AnyVerto Status | Rust-Native Options | Limitations / Notes | Class | Priority |
 | :--- | :--- | :---: | :---: | :--- | :--- | :--- | :---: | :---: |
 | `JSON` (`.json`) | JavaScript Object Notation | Yes | Yes | **Supported** | Existing `serde_json` | Add minify/prettify/validate action | Easy | P1 |
 | `JSONL` / `NDJSON` | Line-delimited JSON | Yes | Yes | **Supported** (2 bugs) | Fix `JSONL→JSONL`, `JSONL→TOML` | Easy fix | Easy | P0 |

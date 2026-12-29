@@ -1,4 +1,4 @@
-//! AnyVert multi-theme design system.
+//! AnyVerto multi-theme design system.
 //! Provides 5 genuinely distinct visual design languages, each with hand-tuned Light and Dark
 //! palettes, independent appearance polarity (`Light`, `Dark`, `System`), typography, shape tokens,
 //! interaction geometry, elevation, and native Windows backdrop material hints.

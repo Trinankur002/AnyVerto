@@ -69,13 +69,13 @@ pub fn render_home_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> impl 
                                         .flex()
                                         .flex_col()
                                         .gap_1()
-                                        .child(page_title("Welcome to AnyVert"))
+                                        .child(page_title("Welcome to AnyVerto"))
                                         .child(
                                             div()
                                                 .text_xs()
                                                 .text_color(colors::text_secondary())
                                                 .child(
-                                                    "Local, offline conversion & inspection toolbox — drop files anywhere or launch a utility.",
+                                                    "An all-in-one, offline-first Windows file utility toolkit — drop files anywhere or launch a utility.",
                                                 ),
                                         ),
                                 ),

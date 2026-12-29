@@ -27,7 +27,7 @@ impl FormatCategory {
     }
 }
 
-/// Static capability metadata for a format across AnyVert's self-contained engines.
+/// Static capability metadata for a format across AnyVerto's self-contained engines.
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Serialize)]
 pub struct FormatCapabilities {
     pub can_read: bool,

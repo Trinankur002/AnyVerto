@@ -1,7 +1,7 @@
 <#
 .SYNOPSIS
-    Packages the portable Windows x64 GUI distribution zip for AnyVert.
-    The optional CLI tool (AnyVert-CLI-v<version>-win64.exe) is distributed separately
+    Packages the portable Windows x64 GUI distribution zip for AnyVerto.
+    The optional CLI tool (AnyVerto-CLI-v<version>-win64.exe) is distributed separately
     and can be installed or removed anytime from Settings inside the app.
 #>
 param(
@@ -24,7 +24,7 @@ if (-not (Test-Path $uiExe)) {
 }
 
 $dist = Join-Path $root 'dist'
-$stage = Join-Path $dist "AnyVert-v$Version-Portable-win64"
+$stage = Join-Path $dist "AnyVerto-v$Version-Portable-win64"
 $zip = "$stage.zip"
 
 if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }

@@ -531,7 +531,7 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
                     vec![
                         setting_row(
                             "\"Convert to...\" Right-Click Menu",
-                            "Select one or many files in Explorer and import them into AnyVert. Requires Admin (UAC) to register system-wide.",
+                            "Select one or many files in Explorer and import them into AnyVerto. Requires Admin (UAC) to register system-wide.",
                             div()
                                 .flex()
                                 .flex_row()
@@ -563,7 +563,7 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
                                     path.display()
                                 ),
                                 None if app.cli_installing => {
-                                    "Downloading AnyVert CLI from GitHub Releases into %LOCALAPPDATA%\\Anyvert\\bin…".to_string()
+                                    "Downloading AnyVerto CLI from GitHub Releases into %LOCALAPPDATA%\\Anyvert\\bin…".to_string()
                                 }
                                 None => {
                                     "Not installed. Install the optional headless CLI for terminal/scripting workflows (works on both Portable and Installed builds).".to_string()
@@ -681,8 +681,8 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
                             danger_btn(
                                 "set-uninst-btn",
                                 match app.install_kind {
-                                    InstallKind::Portable => "Remove AnyVert",
-                                    InstallKind::Installed => "Uninstall AnyVert",
+                                    InstallKind::Portable => "Remove AnyVerto",
+                                    InstallKind::Installed => "Uninstall AnyVerto",
                                 },
                                 Some(icons::TRASH),
                             )

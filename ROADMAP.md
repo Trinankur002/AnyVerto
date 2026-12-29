@@ -1,8 +1,8 @@
-# AnyVert Roadmap
+# AnyVerto Roadmap
 
 **Current Version:** `v1.1.0` (Workspace `Cargo.toml`)  
-**Website:** https://trinankur002.github.io/AnyVert/  
-**Repository:** https://github.com/Trinankur002/AnyVert  
+**Website:** https://trinankur002.github.io/AnyVerto/  
+**Repository:** https://github.com/Trinankur002/AnyVerto  
 **Target Milestone:** `v1.5.0`
 
 **Architectural Guarantees (All Releases):** 100% offline local processing · Zero external CLI wrappers · Existing 7-crate Rust workspace · Zero telemetry · `PolyForm-Noncommercial-1.0.0` license compliance · CI binary size budget (`anyvert-ui.exe <= 45 MiB`).
@@ -58,7 +58,7 @@
 - [x] Opt-in Explorer packaging templates: `packaging/sparse/AppxManifest.xml`, `scripts/install-context-menu.ps1` (`SendTo` / per-user HKCU), and `scripts/uninstall-context-menu.ps1` (never executed automatically).
 
 ## Phase 4 — 100% Self-Contained Native Engines (`v0.3.0`)
-- [x] Removed all external CLI wrappers (`FFmpeg`, `Pandoc`, `7-Zip`, `LibreOffice`) — all active converters compile directly into AnyVert.
+- [x] Removed all external CLI wrappers (`FFmpeg`, `Pandoc`, `7-Zip`, `LibreOffice`) — all active converters compile directly into AnyVerto.
 - [x] **Images & SVG** (`image_engine.rs`, `vector_engine.rs`, `optimize_engine.rs`): 13 inputs × 12 raster outputs (`image 0.25.10` + `resvg 0.49.0`) + lossless PNG optimization (`oxipng`) + EXIF/XMP/TIFF stripping (`little_exif`).
 - [x] **Archives & Containers** (`archive_engine.rs`): `ZIP ↔ 7Z ↔ TAR ↔ TAR.GZ` (`zip`, `sevenz-rust2`, `tar`, `flate2`), Zip-Slip guards, `CBZ → PDF`, Office/EPUB text & media extraction, binary split/rejoin.
 - [x] **Audio** (`audio_engine.rs`): `MP3`, `WAV`, `FLAC`, `OGG`, `MP4` audio decode → `WAV` / lossless `FLAC` (`symphonia`, `hound`, `flacenc`).
@@ -87,7 +87,7 @@
 - [x] **Video (`video_engine.rs`, `rust-video`):** Container metadata/stream inspection (`MP4`, `MKV`, `WebM`, `MOV`, `M4V`) and audio-track extraction. *(Zero FFmpeg wrappers.)*
 
 ## Phase 8 — Packaging, First-Run Setup & Multi-Theme Design System (`v0.6.0–v0.6.1`)
-- [x] Ships both **Portable** (`.zip`, GUI-only by default) and **Installed** Windows Setup (`.zip` + PowerShell setup with optional CLI & user `PATH`), with version-aware **`Remove / Uninstall AnyVert`** (`InstallKind::Portable` vs `Installed`).
+- [x] Ships both **Portable** (`.zip`, GUI-only by default) and **Installed** Windows Setup (`.zip` + PowerShell setup with optional CLI & user `PATH`), with version-aware **`Remove / Uninstall AnyVerto`** (`InstallKind::Portable` vs `Installed`).
 - [x] First-run Windows right-click **`Convert to...`** context menu prompt with UAC elevation and single-instance named-pipe IPC import.
 - [x] Output Destination Modes (`Ask every time`, `Default output folder`, `Same folder as source`) and dedicated **`About`** page.
 - [x] Modular 5-theme design system in `crates/anyvert-ui/src/theme/` (**Apple Glass**, **Native Windows**, **Obsidian Dark**, **Material 3 You**, **Minimalist**) with independent **Light / Dark / System** polarity tracking Windows appearance live.
@@ -112,7 +112,7 @@
 
 ## Phase 12 — Quality Gate (`Q1`–`Q7`) & Official SEO Website (`v1.1.0`)
 - [x] **`Q1`–`Q7` Reliability & Security Suite:** Crash recovery/partial-JSON/rename rollback (`reliability_security.rs`), `520 MiB` bounded GLB rejection + `#[ignore]` `600 MiB` CSV stress, 1,200-iter parser mutator fuzzing, ZIP/TAR Zip-Slip & extended-length path guards, WCAG AA contrast across all 5 themes × Light/Dark, CLI↔GUI parity test (`cli_e2e.rs`), and PowerShell AST + coexistence installer tests (`installer_e2e.rs`).
-- [x] **Official Product Website (`website/`):** Live on GitHub Pages (https://trinankur002.github.io/AnyVert/) via `.github/workflows/pages.yml` — mirrors all 5 themes × Light/Dark, custom accessible theme dropdown, live GitHub Releases download picker & SHA-256 snippet, compact searchable 96-format explorer, theme-synced automated animated screenshot carousel, direct GitHub repo links, and technical SEO (`robots.txt`, `sitemap.xml`, Open Graph, Twitter Card, `SoftwareApplication` + `FAQPage` JSON-LD, `favicon.svg`, visible `#faq`).
+- [x] **Official Product Website (`website/`):** Live on GitHub Pages (https://trinankur002.github.io/AnyVerto/) via `.github/workflows/pages.yml` — mirrors all 5 themes × Light/Dark, custom accessible theme dropdown, live GitHub Releases download picker & SHA-256 snippet, compact searchable 96-format explorer, theme-synced automated animated screenshot carousel, direct GitHub repo links, and technical SEO (`robots.txt`, `sitemap.xml`, Open Graph, Twitter Card, `SoftwareApplication` + `FAQPage` JSON-LD, `favicon.svg`, visible `#faq`).
 
 ---
 
@@ -121,7 +121,7 @@
 ## Phase 13 — Website & Release Polish (`v1.1.1`, Next)
 - [ ] Capture per-theme desktop screenshots for secondary views (Toolbox, Command Palette, Settings across all 5 themes × Light/Dark) so every carousel slide uses a native theme capture.
 - [ ] Complete `WEB-5` responsive visual QA (`375px` mobile, `768px` tablet, `1440px` desktop) in live browser.
-- [ ] Submit `https://trinankur002.github.io/AnyVert/sitemap.xml` to Google Search Console & Bing Webmaster Tools; add website URL & topics in GitHub repo About settings; link live website from `README.md`.
+- [ ] Submit `https://trinankur002.github.io/AnyVerto/sitemap.xml` to Google Search Console & Bing Webmaster Tools; add website URL & topics in GitHub repo About settings; link live website from `README.md`.
 - [ ] Confirm `v1.1.0` GitHub Release binaries and publish release notes.
 
 ## Phase 14 — High-ROI Format, Metadata & Media Upgrades (`v1.2.0`)

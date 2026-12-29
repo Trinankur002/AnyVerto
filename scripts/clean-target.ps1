@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Safely cleans Cargo target/build artifacts inside the AnyVert repository
+    Safely cleans Cargo target/build artifacts inside the AnyVerto repository
     to reclaim disk space. Does not touch source code or global caches.
 #>
 [CmdletBinding(SupportsShouldProcess)]

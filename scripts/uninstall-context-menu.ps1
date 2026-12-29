@@ -1,17 +1,19 @@
 <#
 .SYNOPSIS
-    Cleanly removes AnyVert Windows File Explorer entries (SendTo, HKCU, and HKLM).
+    Cleanly removes AnyVerto Windows File Explorer entries (SendTo, HKCU, and HKLM).
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param()
 
 $ErrorActionPreference = 'Stop'
 
-$lnkPath = Join-Path $env:APPDATA 'Microsoft\Windows\SendTo\Anyvert.lnk'
-if (Test-Path $lnkPath) {
-    if ($PSCmdlet.ShouldProcess($lnkPath, 'Remove SendTo shortcut')) {
-        Remove-Item -Force $lnkPath
-        Write-Host "Removed: $lnkPath" -ForegroundColor Green
+foreach ($lnkName in @('AnyVerto.lnk', 'Anyvert.lnk')) {
+    $lnkPath = Join-Path $env:APPDATA "Microsoft\Windows\SendTo\$lnkName"
+    if (Test-Path $lnkPath) {
+        if ($PSCmdlet.ShouldProcess($lnkPath, 'Remove SendTo shortcut')) {
+            Remove-Item -Force $lnkPath
+            Write-Host "Removed: $lnkPath" -ForegroundColor Green
+        }
     }
 }
 

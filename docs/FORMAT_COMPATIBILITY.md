@@ -1,4 +1,4 @@
-# AnyVert Format Compatibility Matrix
+# AnyVerto Format Compatibility Matrix
 
 > Generated directly from `EngineRegistry` via `anyvert-cli matrix --markdown`.
 > Every conversion edge listed here corresponds to a compiled, self-contained native engine path.
