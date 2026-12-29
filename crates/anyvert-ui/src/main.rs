@@ -18,7 +18,7 @@ use anyvert_win::{
     InstallKind, detect_install_kind, download_cli_from_github, find_installed_cli,
     install_context_menu_elevated, is_dir_in_user_path, launch_uninstall,
     remove_context_menu_entries, remove_installed_cli, set_dir_in_user_path, start_ipc_server,
-    try_forward_to_running_instance,
+    try_acquire_single_instance, try_forward_to_running_instance,
 };
 use components::{
     ActiveSlider, Toast, ToastKind, danger_btn, glass_ambient_backdrop, icon_btn, nav_item,
@@ -196,6 +196,16 @@ impl AnyvertApp {
             }
         }
 
+        if let Some(notice) = app.store.recovery_notices.first().cloned() {
+            app.status_message = notice.clone().into();
+            app.toast = Some(Toast {
+                id: app.next_toast_id,
+                kind: ToastKind::Warning,
+                message: notice.into(),
+            });
+            app.next_toast_id += 1;
+        }
+
         app
     }
 
@@ -291,26 +301,44 @@ impl AnyvertApp {
             return;
         };
         let add = !self.cli_in_path;
-        match set_dir_in_user_path(&dir, add) {
-            Ok(()) => {
-                self.cli_in_path = add;
-                self.push_toast(
-                    ToastKind::Success,
-                    if add {
-                        "Added AnyVert CLI folder to user PATH (open a new terminal to use anyvert-cli)."
-                    } else {
-                        "Removed AnyVert CLI folder from user PATH."
-                    },
-                    cx,
-                );
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let res = set_dir_in_user_path(&dir, add);
+            let _ = tx.send(res);
+        });
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(80))
+                    .await;
+                if let Ok(result) = rx.try_recv() {
+                    let _ = this.update(cx, |app, cx| {
+                        match result {
+                            Ok(()) => {
+                                app.cli_in_path = add;
+                                app.push_toast(
+                                    ToastKind::Success,
+                                    if add {
+                                        "Added AnyVert CLI folder to user PATH (open a new terminal to use anyvert-cli)."
+                                    } else {
+                                        "Removed AnyVert CLI folder from user PATH."
+                                    },
+                                    cx,
+                                );
+                            }
+                            Err(err) => app.push_toast(
+                                ToastKind::Error,
+                                format!("Failed to update user PATH: {err}"),
+                                cx,
+                            ),
+                        }
+                        cx.notify();
+                    });
+                    break;
+                }
             }
-            Err(err) => self.push_toast(
-                ToastKind::Error,
-                format!("Failed to update user PATH: {err}"),
-                cx,
-            ),
-        }
-        cx.notify();
+        })
+        .detach();
     }
 
     pub fn install_cli(&mut self, cx: &mut Context<Self>) {
@@ -372,21 +400,41 @@ impl AnyvertApp {
         let Some(path) = self.cli_path.clone() else {
             return;
         };
-        match remove_installed_cli(&path) {
-            Ok(()) => {
-                self.cli_path = None;
-                self.cli_in_path = false;
-                self.push_toast(
-                    ToastKind::Success,
-                    "Removed AnyVert CLI and cleaned it from your user PATH.",
-                    cx,
-                );
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let res = remove_installed_cli(&path);
+            let _ = tx.send(res);
+        });
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(80))
+                    .await;
+                if let Ok(result) = rx.try_recv() {
+                    let _ = this.update(cx, |app, cx| {
+                        match result {
+                            Ok(()) => {
+                                app.cli_path = None;
+                                app.cli_in_path = false;
+                                app.push_toast(
+                                    ToastKind::Success,
+                                    "Removed AnyVert CLI and cleaned it from your user PATH.",
+                                    cx,
+                                );
+                            }
+                            Err(err) => app.push_toast(
+                                ToastKind::Error,
+                                format!("Failed to remove CLI: {err}"),
+                                cx,
+                            ),
+                        }
+                        cx.notify();
+                    });
+                    break;
+                }
             }
-            Err(err) => {
-                self.push_toast(ToastKind::Error, format!("Failed to remove CLI: {err}"), cx)
-            }
-        }
-        cx.notify();
+        })
+        .detach();
     }
 
     pub fn trigger_uninstall(&mut self, cx: &mut Context<Self>) {
@@ -1413,7 +1461,7 @@ impl AnyvertApp {
                     .get(&result.file_id)
                     .map(ConversionOptions::summary)
                     .filter(|s| !s.is_empty());
-                self.store.record_history(HistoryRecord {
+                self.store.push_history_deferred(HistoryRecord {
                     timestamp: now_timestamp_display(),
                     source_path: result.source_path.display().to_string(),
                     output_path: result.output_path.map(|p| p.display().to_string()),
@@ -1430,6 +1478,7 @@ impl AnyvertApp {
                 skipped,
                 cancelled,
             } => {
+                let _ = self.store.save_history();
                 self.is_running = false;
                 self.cancel_flag = None;
                 let summary = format!(
@@ -2142,6 +2191,11 @@ fn main() {
     if !cli_paths.is_empty() && try_forward_to_running_instance(&cli_paths) {
         return;
     }
+
+    let Some(_instance_guard) = try_acquire_single_instance() else {
+        // Another AnyVert instance is already running for this user.
+        return;
+    };
 
     let (ipc_tx, ipc_rx) = mpsc::channel();
     start_ipc_server(ipc_tx);

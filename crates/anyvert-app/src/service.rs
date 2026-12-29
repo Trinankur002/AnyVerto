@@ -338,7 +338,7 @@ impl AnyvertService {
             }
         };
 
-        let warnings = match engine.execute_to_stage(job, stage.temp_path()) {
+        let mut warnings = match engine.execute_to_stage(job, stage.temp_path()) {
             Ok(w) => w,
             Err(err) => {
                 drop(stage);
@@ -354,6 +354,21 @@ impl AnyvertService {
                 };
             }
         };
+
+        // Apply per-file metadata stripping on the temp stage BEFORE atomic commit.
+        if job.options.strip_metadata
+            && matches!(
+                job.target_format,
+                FileFormat::Jpeg | FileFormat::Png | FileFormat::WebP | FileFormat::Tiff
+            )
+            && let Err(err) =
+                crate::strip_image_metadata(stage.temp_path(), stage.temp_path(), true)
+        {
+            warnings.push(anyvert_core::ConversionWarning::warning(
+                "METADATA_STRIP_FAILED",
+                format!("Metadata stripping failed (output kept unmodified): {err}"),
+            ));
+        }
 
         if cancel_flag.load(Ordering::Relaxed) {
             drop(stage);
@@ -371,29 +386,16 @@ impl AnyvertService {
 
         let allow_overwrite = effective_policy.collision == CollisionPolicy::Overwrite;
         match stage.commit(allow_overwrite) {
-            Ok(mut size) => {
-                // Apply per-file metadata stripping on supported image outputs.
-                if job.options.strip_metadata
-                    && matches!(
-                        job.target_format,
-                        FileFormat::Jpeg | FileFormat::Png | FileFormat::WebP | FileFormat::Tiff
-                    )
-                    && let Ok(clean_size) =
-                        crate::strip_image_metadata(&planned.path, &planned.path, true)
-                {
-                    size = clean_size;
-                }
-                ConversionResult {
-                    file_id: job.file_id,
-                    source_path: job.source_path.clone(),
-                    output_path: Some(planned.path),
-                    status: JobStatus::Succeeded,
-                    output_size_bytes: Some(size),
-                    warnings,
-                    error_message: None,
-                    renamed_from_collision: planned.renamed_from_collision,
-                }
-            }
+            Ok(size) => ConversionResult {
+                file_id: job.file_id,
+                source_path: job.source_path.clone(),
+                output_path: Some(planned.path),
+                status: JobStatus::Succeeded,
+                output_size_bytes: Some(size),
+                warnings,
+                error_message: None,
+                renamed_from_collision: planned.renamed_from_collision,
+            },
             Err(err) => ConversionResult {
                 file_id: job.file_id,
                 source_path: job.source_path.clone(),
@@ -808,5 +810,41 @@ mod tests {
         let img_b = image::open(res_b.output_path.as_ref().unwrap()).unwrap();
         assert_eq!((img_a.width(), img_a.height()), (8, 12));
         assert_eq!((img_b.width(), img_b.height()), (24, 16));
+    }
+
+    #[test]
+    fn strip_metadata_runs_before_commit_without_leaving_temp_files() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("meta.png");
+        let out_dir = dir.path().join("out");
+        write_sample_png(&src, false);
+
+        let mut svc = AnyvertService::new();
+        let entry = svc.import_file(&src).unwrap();
+        let job = AnyvertService::build_job(
+            &entry,
+            FileFormat::Jpeg,
+            ConversionOptions {
+                quality: Some(85),
+                strip_metadata: true,
+                ..Default::default()
+            },
+            OutputPolicy {
+                output_dir: Some(out_dir.clone()),
+                collision: CollisionPolicy::AutoRename,
+                protect_source: true,
+            },
+        );
+        let cancel = AtomicBool::new(false);
+        let summary = svc.execute_batch(&[job], &cancel, |_| {});
+        assert_eq!(summary.succeeded, 1);
+        let out_path = summary.results[0].output_path.as_ref().unwrap();
+        assert!(out_path.exists());
+        let leftovers: Vec<_> = std::fs::read_dir(&out_dir)
+            .unwrap()
+            .filter_map(|e| e.ok())
+            .filter(|e| e.file_name().to_string_lossy().contains(".tmp"))
+            .collect();
+        assert!(leftovers.is_empty(), "temp files leaked: {leftovers:?}");
     }
 }

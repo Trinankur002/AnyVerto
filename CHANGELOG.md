@@ -2,6 +2,23 @@
 
 All notable changes to Anyvert will be documented in this file.
 
+## [0.6.2] - 2026-12-29 (Phase 1 — Security, Stability & Version Hygiene)
+
+### Security
+- **CLI Download SHA-256 Verification (`anyvert-win`, `build-installer.ps1`)**: Both in-app `Install CLI` and `Install-AnyVert.ps1` now download `SHA256SUMS.txt` and verify the downloaded executable's SHA-256 digest before moving `.part` into place, rejecting missing, corrupted, or mismatched files. PE header validation now reads only the first 2 bytes instead of loading the entire binary into RAM.
+- **Hardened Named-Pipe IPC & Single-Instance Mutex (`anyvert-win`, `anyvert-ui`)**: Added a protected current-user-only DACL (`D:P(A;;GA;;;<USER_SID>)(A;;GA;;;SY)(A;;GA;;;BA)`) plus `PIPE_REJECT_REMOTE_CLIENTS` on `CreateNamedPipeW`, and a per-user `Local\Anyvert.SingleInstanceMutex.<user>` guard so duplicate empty-arg launches exit cleanly instead of racing on JSON persistence files.
+- **Encoded PowerShell Execution (`anyvert-win`)**: Replaced nested-quote PowerShell and `cmd.exe /C rmdir` calls with UTF-16LE Base64 `-EncodedCommand` scripts using `ps_single_quote_escape`.
+- **Archive Safety Limits (`anyvert-app`)**: Capped LZMA decompression memory at 256 MiB (down from `u32::MAX`), capped single-stream in-memory decompression at 1 GiB, and added `ExtractionGuard` (100k entries, 10 GiB extracted size, 200:1 compression ratio) across `ZIP`, `7Z`, `TAR`, and `RAR` extraction.
+
+### Fixed
+- **Atomic Metadata Stripping (`anyvert-app`)**: Moved `strip_image_metadata` onto `stage.temp_path()` *before* `stage.commit()`; errors now emit explicit `METADATA_STRIP_FAILED` warnings instead of failing silently post-commit.
+- **`LocalStore` Integrity & Batch Performance (`anyvert-app`, `anyvert-ui`)**: Added UTF-8 BOM stripping to `load_session()`, `.corrupt` backup + startup warning toast on malformed JSON, aligned `ThemePreset::default()` with `NativeWindows`, and batched `history.json` writes to once per batch via `push_history_deferred`.
+- **Non-Blocking CLI Controls (`anyvert-ui`)**: Moved `toggle_cli_in_path` and `remove_cli` off the UI thread.
+- **Safe Uninstall Defaults (`scripts/build-installer.ps1`)**: `uninstall.ps1` now preserves the shared managed CLI and user data unless `-RemoveCli` or `-RemoveUserData` is explicitly passed.
+
+### Changed
+- **Single Workspace Version Source (`Cargo.toml`, `anyvert-ui/build.rs`, `scripts/build-*.ps1`)**: Added `[workspace.package] version = "0.6.2"` inherited by all 7 crates, wired `APP_VERSION` to `env!("CARGO_PKG_VERSION")`, dynamically generated Windows `VERSIONINFO` in `build.rs`, and updated packaging scripts to read the version directly from `Cargo.toml`.
+
 ## [0.6.1] - 2026-12-29 (Unified In-App CLI Management & Deduplicated Release Assets)
 
 ### Added

@@ -5,11 +5,19 @@
     and can be installed or removed anytime from Settings inside the app.
 #>
 param(
-    [string]$Version = '0.6.0'
+    [string]$Version
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+if (-not $Version) {
+    $cargoToml = Get-Content (Join-Path $root 'Cargo.toml') -Raw
+    if ($cargoToml -match '(?ms)\[workspace\.package\].*?version\s*=\s*"([^"]+)"') {
+        $Version = $Matches[1]
+    } else {
+        throw 'Could not determine workspace version from Cargo.toml; pass -Version explicitly.'
+    }
+}
 $uiExe = Join-Path $root 'target\release\anyvert-ui.exe'
 if (-not (Test-Path $uiExe)) {
     throw 'Run cargo build --release --workspace first.'

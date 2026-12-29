@@ -7,7 +7,7 @@ use crate::icons;
 use crate::theme::{self, CardStyle, colors, metrics, shadows};
 use gpui::{Context, FontWeight, IntoElement, div, prelude::*, px};
 
-pub const APP_VERSION: &str = "0.6.1";
+pub const APP_VERSION: &str = env!("CARGO_PKG_VERSION");
 
 pub fn render_about_view(app: &AnyvertApp, _cx: &mut Context<AnyvertApp>) -> impl IntoElement {
     let descriptors = app.service.engine_descriptors();

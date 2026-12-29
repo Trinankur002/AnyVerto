@@ -519,6 +519,96 @@ pub fn compress_stream_bytes_with_level(
     Ok(())
 }
 
+const MAX_LZMA_MEM_LIMIT_BYTES: u32 = 256 * 1024 * 1024;
+const MAX_STREAM_DECOMPRESSED_BYTES: u64 = 1024 * 1024 * 1024;
+const MAX_ARCHIVE_ENTRIES: usize = 100_000;
+const MAX_ARCHIVE_EXTRACTED_BYTES: u64 = 10 * 1024 * 1024 * 1024;
+const MAX_ARCHIVE_COMPRESSION_RATIO: u64 = 200;
+const RATIO_CHECK_MIN_BYTES: u64 = 10 * 1024 * 1024;
+
+#[derive(Debug, Default)]
+struct ExtractionGuard {
+    archive_size: u64,
+    entries: usize,
+    total_bytes: u64,
+}
+
+impl ExtractionGuard {
+    fn new(archive_path: &Path) -> Self {
+        let archive_size = fs::metadata(to_extended_length_path(archive_path))
+            .map(|m| m.len())
+            .unwrap_or(0);
+        Self {
+            archive_size,
+            entries: 0,
+            total_bytes: 0,
+        }
+    }
+
+    fn check_entry(&mut self, archive_path: &Path) -> Result<()> {
+        self.entries += 1;
+        if self.entries > MAX_ARCHIVE_ENTRIES {
+            return Err(AnyvertError::InvalidOption {
+                name: "archive".to_string(),
+                reason: format!(
+                    "archive '{}' exceeds maximum entry limit ({MAX_ARCHIVE_ENTRIES})",
+                    archive_path.display()
+                ),
+            });
+        }
+        Ok(())
+    }
+
+    fn record_bytes(&mut self, archive_path: &Path, added: u64) -> Result<()> {
+        self.total_bytes = self.total_bytes.saturating_add(added);
+        if self.total_bytes > MAX_ARCHIVE_EXTRACTED_BYTES {
+            return Err(AnyvertError::InvalidOption {
+                name: "archive".to_string(),
+                reason: format!(
+                    "archive '{}' exceeds maximum extracted size limit (10 GiB; possible zip bomb)",
+                    archive_path.display()
+                ),
+            });
+        }
+        if self.archive_size > 0
+            && self.total_bytes >= RATIO_CHECK_MIN_BYTES
+            && self.total_bytes / self.archive_size.max(1) > MAX_ARCHIVE_COMPRESSION_RATIO
+        {
+            return Err(AnyvertError::InvalidOption {
+                name: "archive".to_string(),
+                reason: format!(
+                    "archive '{}' exceeds maximum compression ratio ({MAX_ARCHIVE_COMPRESSION_RATIO}:1; possible zip bomb)",
+                    archive_path.display()
+                ),
+            });
+        }
+        Ok(())
+    }
+}
+
+fn copy_bounded(
+    reader: &mut dyn Read,
+    writer: &mut dyn Write,
+    archive_path: &Path,
+    target: &Path,
+    guard: &mut ExtractionGuard,
+) -> Result<()> {
+    let mut buf = [0u8; 64 * 1024];
+    loop {
+        let n = reader
+            .read(&mut buf)
+            .map_err(|e| AnyvertError::io(target, e))?;
+        if n == 0 {
+            break;
+        }
+        guard.record_bytes(archive_path, n as u64)?;
+        writer
+            .write_all(&buf[..n])
+            .map_err(|e| AnyvertError::io(target, e))?;
+    }
+    Ok(())
+}
+
 pub fn decompress_stream_bytes(source: &Path, fmt: FileFormat) -> Result<Vec<u8>> {
     let file =
         File::open(to_extended_length_path(source)).map_err(|e| AnyvertError::io(source, e))?;
@@ -527,25 +617,34 @@ pub fn decompress_stream_bytes(source: &Path, fmt: FileFormat) -> Result<Vec<u8>
         path: source.to_path_buf(),
         message: format!("failed to decompress {}: {e}", fmt.display_name()),
     };
-    match fmt {
-        FileFormat::Gzip => GzDecoder::new(file)
-            .read_to_end(&mut out)
-            .map_err(map_err)?,
-        FileFormat::Xz => XzReader::new(file, false)
-            .read_to_end(&mut out)
-            .map_err(map_err)?,
-        FileFormat::Lzma => {
-            let mut dec = LzmaReader::new_mem_limit(file, u32::MAX, None).map_err(|e| {
-                AnyvertError::ImageError {
-                    path: source.to_path_buf(),
-                    message: format!("invalid LZMA header: {e}"),
-                }
-            })?;
-            dec.read_to_end(&mut out).map_err(map_err)?
+    let read_capped = |reader: &mut dyn Read, buf: &mut Vec<u8>| -> Result<()> {
+        let mut limited = reader.take(MAX_STREAM_DECOMPRESSED_BYTES + 1);
+        limited.read_to_end(buf).map_err(map_err)?;
+        if buf.len() as u64 > MAX_STREAM_DECOMPRESSED_BYTES {
+            return Err(AnyvertError::InvalidOption {
+                name: "stream".to_string(),
+                reason: format!(
+                    "decompressed {} stream exceeds 1 GiB safety limit",
+                    fmt.display_name()
+                ),
+            });
         }
-        FileFormat::Lz4 => lz4_flex::frame::FrameDecoder::new(file)
-            .read_to_end(&mut out)
-            .map_err(map_err)?,
+        Ok(())
+    };
+    match fmt {
+        FileFormat::Gzip => read_capped(&mut GzDecoder::new(file), &mut out)?,
+        FileFormat::Xz => read_capped(&mut XzReader::new(file, false), &mut out)?,
+        FileFormat::Lzma => {
+            let mut dec =
+                LzmaReader::new_mem_limit(file, MAX_LZMA_MEM_LIMIT_BYTES, None).map_err(|e| {
+                    AnyvertError::ImageError {
+                        path: source.to_path_buf(),
+                        message: format!("invalid LZMA header: {e}"),
+                    }
+                })?;
+            read_capped(&mut dec, &mut out)?
+        }
+        FileFormat::Lz4 => read_capped(&mut lz4_flex::frame::FrameDecoder::new(file), &mut out)?,
         FileFormat::Zstd => {
             let mut dec = ruzstd::decoding::StreamingDecoder::new(file).map_err(|e| {
                 AnyvertError::ImageError {
@@ -553,14 +652,10 @@ pub fn decompress_stream_bytes(source: &Path, fmt: FileFormat) -> Result<Vec<u8>
                     message: format!("invalid ZSTD frame: {e}"),
                 }
             })?;
-            dec.read_to_end(&mut out).map_err(map_err)?
+            read_capped(&mut dec, &mut out)?
         }
-        FileFormat::Bz2 => bzip2_rs::DecoderReader::new(file)
-            .read_to_end(&mut out)
-            .map_err(map_err)?,
-        FileFormat::Brotli => brotli::Decompressor::new(file, 4096)
-            .read_to_end(&mut out)
-            .map_err(map_err)?,
+        FileFormat::Bz2 => read_capped(&mut bzip2_rs::DecoderReader::new(file), &mut out)?,
+        FileFormat::Brotli => read_capped(&mut brotli::Decompressor::new(file, 4096), &mut out)?,
         other => {
             return Err(AnyvertError::InvalidOption {
                 name: "format".to_string(),
@@ -917,7 +1012,9 @@ pub fn extract_zip_safe(archive_path: &Path, out_dir: &Path) -> Result<()> {
         message: format!("invalid ZIP archive: {e}"),
     })?;
 
+    let mut guard = ExtractionGuard::new(archive_path);
     for i in 0..archive.len() {
+        guard.check_entry(archive_path)?;
         let mut entry = archive.by_index(i).map_err(|e| AnyvertError::ImageError {
             path: archive_path.to_path_buf(),
             message: e.to_string(),
@@ -937,7 +1034,7 @@ pub fn extract_zip_safe(archive_path: &Path, out_dir: &Path) -> Result<()> {
                 fs::create_dir_all(parent).map_err(|e| AnyvertError::io(parent, e))?;
             }
             let mut out = File::create(&target).map_err(|e| AnyvertError::io(&target, e))?;
-            io::copy(&mut entry, &mut out).map_err(|e| AnyvertError::io(&target, e))?;
+            copy_bounded(&mut entry, &mut out, archive_path, &target, &mut guard)?;
         }
     }
     Ok(())
@@ -1096,6 +1193,7 @@ fn add_dir_to_7z<W: Write + io::Seek>(
 /// Note: RAR creation is proprietary and intentionally unsupported.
 pub fn extract_rar_safe(archive_path: &Path, out_dir: &Path) -> Result<()> {
     fs::create_dir_all(out_dir).map_err(|e| AnyvertError::io(out_dir, e))?;
+    let mut guard = ExtractionGuard::new(archive_path);
     let mut archive = unrar::Archive::new(archive_path)
         .open_for_processing()
         .map_err(|e| AnyvertError::ImageError {
@@ -1109,6 +1207,7 @@ pub fn extract_rar_safe(archive_path: &Path, out_dir: &Path) -> Result<()> {
             message: format!("failed to read RAR header: {e}"),
         })?
     {
+        guard.check_entry(archive_path)?;
         let entry_name = header.entry().filename.to_string_lossy().into_owned();
         let target = safe_join_entry(out_dir, &entry_name)?;
         if header.entry().is_directory() {
@@ -1118,6 +1217,7 @@ pub fn extract_rar_safe(archive_path: &Path, out_dir: &Path) -> Result<()> {
                 message: format!("failed to skip RAR directory entry: {e}"),
             })?;
         } else {
+            guard.record_bytes(archive_path, header.entry().unpacked_size)?;
             if let Some(parent) = target.parent() {
                 fs::create_dir_all(parent).map_err(|e| AnyvertError::io(parent, e))?;
             }
@@ -1134,16 +1234,23 @@ pub fn extract_rar_safe(archive_path: &Path, out_dir: &Path) -> Result<()> {
 
 pub fn extract_7z_safe(archive_path: &Path, out_dir: &Path) -> Result<()> {
     fs::create_dir_all(out_dir).map_err(|e| AnyvertError::io(out_dir, e))?;
-    let mut traversal_err: Option<AnyvertError> = None;
+    let mut guard = ExtractionGuard::new(archive_path);
+    let mut guard_err: Option<AnyvertError> = None;
     let res = sevenz_rust2::decompress_file_with_extract_fn(
         to_extended_length_path(archive_path),
         out_dir,
         |entry, reader, _dest_path| {
+            if let Err(err) = guard.check_entry(archive_path) {
+                guard_err = Some(err);
+                return Err(sevenz_rust2::Error::Other(
+                    "archive exceeds safety entry limit".into(),
+                ));
+            }
             let name = entry.name();
             let target = match safe_join_entry(out_dir, name) {
                 Ok(p) => p,
                 Err(err) => {
-                    traversal_err = Some(err);
+                    guard_err = Some(err);
                     return Err(sevenz_rust2::Error::Other(
                         "archive entry attempts path traversal (Zip-Slip blocked)".into(),
                     ));
@@ -1156,12 +1263,18 @@ pub fn extract_7z_safe(archive_path: &Path, out_dir: &Path) -> Result<()> {
                     fs::create_dir_all(parent)?;
                 }
                 let mut out = File::create(&target)?;
-                io::copy(reader, &mut out)?;
+                if let Err(err) = copy_bounded(reader, &mut out, archive_path, &target, &mut guard)
+                {
+                    guard_err = Some(err);
+                    return Err(sevenz_rust2::Error::Other(
+                        "archive exceeds extraction safety limit".into(),
+                    ));
+                }
             }
             Ok(true)
         },
     );
-    if let Some(err) = traversal_err {
+    if let Some(err) = guard_err {
         return Err(err);
     }
     res.map_err(|e| AnyvertError::ImageError {
@@ -1176,6 +1289,7 @@ pub fn extract_tar_safe(
     compression: TarCompression,
 ) -> Result<()> {
     fs::create_dir_all(out_dir).map_err(|e| AnyvertError::io(out_dir, e))?;
+    let mut guard = ExtractionGuard::new(archive_path);
     let file = File::open(to_extended_length_path(archive_path))
         .map_err(|e| AnyvertError::io(archive_path, e))?;
     let reader: Box<dyn Read> = match compression {
@@ -1189,6 +1303,7 @@ pub fn extract_tar_safe(
         .entries()
         .map_err(|e| AnyvertError::io(archive_path, e))?
     {
+        guard.check_entry(archive_path)?;
         let mut entry = entry_res.map_err(|e| AnyvertError::io(archive_path, e))?;
         let rel = entry
             .path()
@@ -1202,9 +1317,8 @@ pub fn extract_tar_safe(
             if let Some(parent) = target.parent() {
                 fs::create_dir_all(parent).map_err(|e| AnyvertError::io(parent, e))?;
             }
-            entry
-                .unpack(&target)
-                .map_err(|e| AnyvertError::io(&target, e))?;
+            let mut out = File::create(&target).map_err(|e| AnyvertError::io(&target, e))?;
+            copy_bounded(&mut entry, &mut out, archive_path, &target, &mut guard)?;
         }
     }
     Ok(())
@@ -1485,6 +1599,46 @@ mod tests {
         // Zip-Slip guard
         assert!(safe_join_entry(&out, "../evil.txt").is_err());
         assert!(safe_join_entry(&out, "/abs/evil.txt").is_err());
+
+        // Zip-bomb guard (ratio & entry cap)
+        let mut guard = ExtractionGuard {
+            archive_size: 100,
+            entries: 0,
+            total_bytes: 0,
+        };
+        assert!(guard.record_bytes(&zip_path, 25 * 1024 * 1024).is_err());
+        guard.entries = MAX_ARCHIVE_ENTRIES;
+        assert!(guard.check_entry(&zip_path).is_err());
+
+        // Real ZIP-bomb integration check (12 MiB of zeros compresses well above 200:1 ratio)
+        let bomb_zip = dir.path().join("bomb.zip");
+        {
+            let file = File::create(&bomb_zip).unwrap();
+            let mut zw = zip::ZipWriter::new(file);
+            let opts = zip::write::SimpleFileOptions::default()
+                .compression_method(zip::CompressionMethod::Deflated);
+            zw.start_file("zeros.bin", opts).unwrap();
+            let chunk = vec![0u8; 1024 * 1024];
+            for _ in 0..12 {
+                zw.write_all(&chunk).unwrap();
+            }
+            zw.finish().unwrap();
+        }
+        let bomb_out = dir.path().join("bomb_out");
+        let bomb_err = extract_zip_safe(&bomb_zip, &bomb_out).unwrap_err();
+        assert!(
+            bomb_err.to_string().contains("ratio") || bomb_err.to_string().contains("zip bomb"),
+            "unexpected error for zip bomb: {bomb_err}"
+        );
+
+        // Oversized LZMA dictionary header (> 256 MiB cap) must be rejected cleanly
+        let huge_lzma = dir.path().join("huge.lzma");
+        let mut hdr = [0u8; 13];
+        hdr[0] = 0x5d; // standard lc=3, lp=0, pb=2
+        hdr[1..5].copy_from_slice(&u32::MAX.to_le_bytes()); // 4 GiB dictionary
+        hdr[5..13].copy_from_slice(&16u64.to_le_bytes());
+        fs::write(&huge_lzma, hdr).unwrap();
+        assert!(decompress_stream_bytes(&huge_lzma, FileFormat::Lzma).is_err());
     }
 
     #[test]

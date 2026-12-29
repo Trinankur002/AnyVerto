@@ -33,27 +33,41 @@
   - [x] Generated `docs/FORMAT_COMPATIBILITY.md`, `docs/format_matrix.json`, and `docs/CONVERSION_ARCHITECTURE.md`.
 - [ ] **Phase 4A & 4B — Advanced Processing & Specialized Subsystems (v0.5.0)**
   - [ ] **4A — High-ROI Formats & Codecs**
-    - [ ] Modern Images: `JXL` decode (`jxl-oxide`), `TIFF` multi-page split/extract/create, contact sheet & crop, ICC/EXIF preservation check; feasibility audit for `AVIF`, `HEIC`, and Camera `RAW` (`rawler` LGPL-2.1).
-    - [ ] Audio: `CAF`/`ALAC` decode (`symphonia`), sample-rate/channel conversion, trim/split/merge, audio tag inspect/preserve (`lofty`), waveform peak extraction; feasibility audit for pure-Rust `MP3`/`Opus` encoding.
-    - [ ] Archives & Streams: `ZSTD` (`ruzstd`), `TAR.BZ2`/`BZ2`, `LZ4` (`lz4_flex`), `CAB` extract, archive password support, batch extract-to-subfolders.
-    - [ ] Data, Docs, Subtitles & Fonts: `MessagePack` (`rmp-serde`), `CBOR` (`ciborium`), `TTML`/`DFXP` & MicroDVD/SAMI subtitles, `TTF/OTF ↔ WOFF` + `TTC/OTC` unpacking, `PDF` page reordering & `hayro` pure-Rust rasterization audit.
+    - [x] Modern Images (core): `JXL` read-only decode (`jxl-oxide`), pixel `crop`, `create_contact_sheet`, `split_tiff_pages` helper, and feasibility audit for `AVIF`, `HEIC`, and Camera `RAW` (`rawler` LGPL-2.1) in `docs/PHASE4_FEASIBILITY.md`.
+    - [ ] Modern Images (remaining): Full multi-page `TIFF` iteration/create (switching directly to the `tiff` crate) and ICC/EXIF preservation across re-encoding.
+    - [x] Audio (core): `CAF`/`ALAC` decode (`symphonia`), sample-rate conversion (`audio_sample_rate`), mono/stereo channel mixdown (`audio_channels`), `lofty` tag inspection, `extract_audio_waveform` peak extraction, and feasibility audit for pure-Rust `MP3`/`Opus` encoding.
+    - [ ] Audio (remaining): Trim/split/merge (`supports_merge`/`supports_split`) and audio tag preservation on write.
+    - [x] Archives & Streams (core): `ZSTD` read (`ruzstd`), `TAR.BZ2`/`BZ2` read (`bzip2-rs`), and `LZ4` R/W (`lz4_flex`).
+    - [ ] Archives & Streams (remaining): `CAB` extract, archive password support, and batch extract-to-subfolders.
+    - [x] Data, Docs, Subtitles & Fonts (core): `MessagePack` (`rmp-serde`), `CBOR` (`ciborium`), `TTML`/`DFXP` & MicroDVD `.sub` subtitles, `TTF/OTF ↔ WOFF 1.0` + `unpack_ttc_faces`, and `hayro` pure-Rust PDF rasterization audit.
+    - [ ] Data, Docs, Subtitles & Fonts (remaining): `SAMI` subtitles and `PDF` page reordering.
   - [ ] **4B — Specialized Subsystems**
-    - [ ] **CAD & 3D (`rust-mesh3d`):** `PLY` (ASCII/binary), `GLTF ↔ GLB`, `OBJ/STL/PLY ↔ GLB`, `3MF` (ZIP+XML), and `DXF → SVG/PDF/PNG` subset (`dxf`). Parametric B-rep (`STEP`/`IGES`/`DWG`) remains separate R&D.
-    - [ ] **GIS (`rust-gis`):** `SHP`/`SHX`/`DBF` inspect & convert with explicit `.prj` CRS sidecar warnings.
-    - [ ] **Video (`rust-video`):** Container metadata/stream inspection (`MP4`, `MKV`, `WebM`, `MOV`, `M4V`) and audio-track extraction; R&D report for pure-Rust remuxing and `AV1` (`rav1d`/`rav1e`). *(Zero FFmpeg wrappers.)*
+    - [x] **CAD & 3D (`rust-mesh3d`, core):** `PLY` (ASCII/binary LE), `GLTF ↔ GLB`, `OBJ/STL/PLY ↔ GLB`, `3MF` (ZIP+XML), and ASCII 2D `DXF → SVG/PDF` subset. Parametric B-rep (`STEP`/`IGES`/`DWG`) remains separate R&D.
+    - [ ] **CAD & 3D (remaining):** Direct `DXF → PNG` conversion edge.
+    - [x] **GIS (`rust-gis`, core):** Read-only ESRI `SHP` geometry convert with explicit sibling `.prj` CRS sidecar warnings.
+    - [ ] **GIS (remaining):** `SHX` index and `DBF` attribute import.
+    - [x] **Video (`rust-video`):** Container metadata/stream inspection (`MP4`, `MKV`, `WebM`, `MOV`, `M4V`) and audio-track extraction; R&D report for pure-Rust remuxing and `AV1` (`rav1d`/`rav1e`) in `docs/PHASE4_FEASIBILITY.md`. *(Zero FFmpeg wrappers.)*
     - [ ] **Scientific / Columnar (feature-gated):** `Parquet`/`Arrow`/`Feather` → `CSV`/`JSON` behind an optional Cargo feature or lazy engine to keep binary size tight.
 - [ ] **Phase 5 — Complete Toolbox Experience & Packaging (v0.6.0)**
-  - [ ] **Distribution & Lifecycle:** Ship **both** a **portable** build (`.exe` / `.zip`) and an **installable** Windows setup (`.msi` or installer `.exe`), with a version-aware **Remove / Uninstall** button in Settings (uninstalls installed builds; cleans app data / removes portable binaries safely for portable builds).
-  - [ ] **First-Run Context Menu Setup:** On first launch, prompt the user whether to add the Windows right-click **`Convert to...`** context menu entry; if accepted, run the registration script with **Administrator elevation** (UAC). Supports selecting **one or many files** and imports all of them into AnyVert via single-instance named-pipe IPC.
-  - [ ] **Output Destination Modes (Settings):** Add **`Ask every time`**, **`Default output folder`**, and **`Same folder as source`** options for converted files.
-  - [ ] **Navigation Cleanup & About Page:** Remove the dedicated **`Engines`** sidebar page and the **`100% Offline`** sidebar card; move built-in engine inventory, offline architecture info, version, license, and credits into a dedicated **`About`** page.
-  - [ ] **Searchable Toolbox & Deep Inspectors:** Expand navigation into `Home`, `Toolbox`, `Conversion`, `Queue`, `History`, `Automation`, `Settings`, and `About`; wire all deep inspectors (PDF, EXIF, audio tags, archive entries, EPUB DRM, 3D mesh, GIS, font tables) into the GPUI UI; add favorites, recent tools, and `Ctrl+K` command palette.
+  - [x] **Distribution & Lifecycle:** Ships both a **portable** build (`.zip`, GUI-only by default) and an **installable** Windows package (`.zip` + interactive PowerShell setup with optional CLI & user `PATH`), with version-aware **`Remove / Uninstall AnyVert`** in Settings (`InstallKind::Portable` vs `Installed`).
+  - [x] **First-Run Context Menu Setup:** On first launch, prompts the user whether to add the Windows right-click **`Convert to...`** context menu entry; if accepted, runs registration with **Administrator elevation** (UAC) and imports single or multiple files via single-instance named-pipe IPC.
+  - [x] **Output Destination Modes (Settings):** Added **`Ask every time`**, **`Default output folder`**, and **`Same folder as source`** (`OutputMode`).
+  - [x] **Navigation Cleanup & About Page:** Removed the dedicated **`Engines`** sidebar page and **`100% Offline`** sidebar card; moved engine inventory, offline architecture info, version, edition, license, and credits into **`About`**.
+  - [ ] **Installer Format Upgrade:** Optional native `.msi` or standalone setup `.exe` wrapper (currently PowerShell installer inside `.zip`).
+  - [ ] **Searchable Toolbox & Deep Inspectors:** Expand navigation (`ActivePage`) beyond `Workspace`, `History`, `Settings`, `About` into `Home`, `Toolbox`, `Conversion`, `Queue`, `History`, `Automation`, `Settings`, and `About`; wire all deep inspectors (PDF, EXIF, audio tags, archive entries, EPUB DRM, 3D mesh, GIS, font tables) into the GPUI UI; add favorites, recent tools, and `Ctrl+K` command palette.
   - [ ] **Presets, Recipes, Previews & Storage:** Named conversion presets, multi-step recipes, before/after previews with labeled size estimates, opt-in watch folders, and SQLite persistence (`rusqlite`).
 - [ ] **Phase 6 — Multi-Theme Design System & Release Hardening**
-  - [ ] **Selectable Visual Themes / Design Languages:**
+  - [x] **Selectable Visual Themes / Design Languages:** Live-switching themes implemented in `theme.rs`:
+    - **Obsidian Dark** (signature dark slate & indigo)
     - **Native Windows** (Fluent / WinUI-inspired)
-    - **Android Jetpack Material 3 You** (tonal surfaces & dynamic accent palettes)
+    - **Android Jetpack Material 3 You** (tonal surfaces & expressive violet accent)
     - **Apple Glassmorphism** (translucent layered frosted surfaces)
-    - **Minimalist** (clean flat typography-first layout)
-    - Plus Dark / Light / System appearance polarity where supported.
+    - **Minimalist** (clean light paper & ink layout)
+  - [ ] **Appearance Polarity:** Independent Dark / Light / System polarity toggle per theme.
   - [ ] **Hardening & Release:** Compiled `IExplorerCommand` COM DLL (`anyvert_shell_ext.dll`) for native Win11 top-level menu, property/fuzz tests for parsers/archives, binary size & startup benchmarks, and code-signed release builds.
+- [ ] **Phase 7 — Product Showcase & Download Website (`website/`)**
+  - [ ] Create a simple, professional, modern, polished marketing website in a dedicated separate folder (`website/`) to advertise AnyVert.
+  - [ ] Highlight core value proposition (100% offline, zero external apps, 10 native engines, 96 formats, 657 directed conversion edges, per-file settings, 5 visual themes, optional CLI).
+  - [ ] Showcase real app screenshots, supported format categories, feature highlights, system requirements, and `PolyForm-Noncommercial-1.0.0` license info.
+  - [ ] **Direct GitHub Releases Download Picker:** Fetch the latest release dynamically from the GitHub Releases API (`Trinankur002/AnyVert`) and provide a clean download button that directly downloads the user's preferred edition/asset (`Portable GUI-only`, `Installer (optional CLI + PATH)`, standalone `anyvert-ui.exe`, optional `anyvert-cli.exe`, and `SHA256SUMS.txt`).
+  - [ ] Responsive mobile/desktop layout, clean dark/light visual polish, fast static hosting readiness (e.g., GitHub Pages).

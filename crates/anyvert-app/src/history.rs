@@ -81,8 +81,8 @@ impl AppearanceMode {
 #[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
 #[serde(rename_all = "snake_case")]
 pub enum ThemePreset {
-    #[default]
     Obsidian,
+    #[default]
     NativeWindows,
     Material3You,
     AppleGlass,
@@ -178,6 +178,33 @@ pub struct LocalStore {
     root: Option<PathBuf>,
     pub history: Vec<HistoryRecord>,
     pub settings: PersistedSettings,
+    pub recovery_notices: Vec<String>,
+}
+
+fn load_json_with_recovery<T: serde::de::DeserializeOwned>(
+    path: &std::path::Path,
+    label: &str,
+    notices: &mut Vec<String>,
+) -> Option<T> {
+    let raw = fs::read_to_string(path).ok()?;
+    let trimmed = raw.trim_start_matches('\u{feff}');
+    match serde_json::from_str::<T>(trimmed) {
+        Ok(val) => Some(val),
+        Err(err) => {
+            let backup = path.with_file_name(format!(
+                "{}.corrupt",
+                path.file_name()
+                    .map(|n| n.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| label.to_string())
+            ));
+            let _ = fs::copy(path, &backup);
+            notices.push(format!(
+                "Recovered {label} after a read error ({err}); backed up to {}.",
+                backup.display()
+            ));
+            None
+        }
+    }
 }
 
 impl LocalStore {
@@ -188,33 +215,33 @@ impl LocalStore {
     pub fn load_from(root: PathBuf) -> Self {
         let history_path = root.join("history.json");
         let settings_path = root.join("settings.json");
+        let mut recovery_notices = Vec::new();
 
-        let history = fs::read_to_string(&history_path)
-            .ok()
-            .and_then(|s| {
-                serde_json::from_str::<Vec<HistoryRecord>>(s.trim_start_matches('\u{feff}')).ok()
-            })
+        let history = load_json_with_recovery(&history_path, "history.json", &mut recovery_notices)
             .unwrap_or_default();
 
-        let settings = fs::read_to_string(&settings_path)
-            .ok()
-            .and_then(|s| {
-                serde_json::from_str::<PersistedSettings>(s.trim_start_matches('\u{feff}')).ok()
-            })
-            .unwrap_or_default();
+        let settings =
+            load_json_with_recovery(&settings_path, "settings.json", &mut recovery_notices)
+                .unwrap_or_default();
 
         Self {
             root: Some(root),
             history,
             settings,
+            recovery_notices,
         }
     }
 
-    pub fn record_history(&mut self, record: HistoryRecord) {
+    /// Inserts a history record in memory without writing to disk (call `save_history` once per batch).
+    pub fn push_history_deferred(&mut self, record: HistoryRecord) {
         self.history.insert(0, record);
         if self.history.len() > MAX_HISTORY_ENTRIES {
             self.history.truncate(MAX_HISTORY_ENTRIES);
         }
+    }
+
+    pub fn record_history(&mut self, record: HistoryRecord) {
+        self.push_history_deferred(record);
         let _ = self.save_history();
     }
 
@@ -248,14 +275,12 @@ impl LocalStore {
         Ok(())
     }
 
-    pub fn load_session(&self) -> Vec<SessionQueueItem> {
+    pub fn load_session(&mut self) -> Vec<SessionQueueItem> {
         let Some(root) = &self.root else {
             return Vec::new();
         };
         let path = root.join("session.json");
-        fs::read_to_string(&path)
-            .ok()
-            .and_then(|s| serde_json::from_str::<Vec<SessionQueueItem>>(&s).ok())
+        load_json_with_recovery(&path, "session.json", &mut self.recovery_notices)
             .unwrap_or_default()
     }
 
@@ -269,5 +294,63 @@ impl LocalStore {
         fs::write(stage.temp_path(), json).map_err(|e| anyvert_core::AnyvertError::io(&path, e))?;
         stage.commit(true)?;
         Ok(())
+    }
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+
+    #[test]
+    fn loads_bom_prefixed_session_and_backs_up_corrupt_json() {
+        let dir = tempfile::tempdir().unwrap();
+        fs::write(dir.path().join("settings.json"), b"{not valid json").unwrap();
+        fs::write(dir.path().join("session.json"), "\u{feff}[]".as_bytes()).unwrap();
+
+        let mut store = LocalStore::load_from(dir.path().to_path_buf());
+        assert_eq!(store.settings.theme_preset, ThemePreset::NativeWindows);
+        assert!(dir.path().join("settings.json.corrupt").exists());
+        assert_eq!(store.recovery_notices.len(), 1);
+
+        let items = store.load_session();
+        assert!(items.is_empty());
+        assert_eq!(store.recovery_notices.len(), 1);
+    }
+
+    #[test]
+    fn deferred_history_batches_disk_writes_and_backs_up_corrupt_history() {
+        let dir = tempfile::tempdir().unwrap();
+        let hist_path = dir.path().join("history.json");
+        fs::write(&hist_path, b"corrupt!").unwrap();
+
+        let mut store = LocalStore::load_from(dir.path().to_path_buf());
+        assert!(dir.path().join("history.json.corrupt").exists());
+        assert_eq!(store.recovery_notices.len(), 1);
+
+        // Remove original so we can prove deferred push doesn't write disk yet
+        fs::remove_file(&hist_path).unwrap();
+        store.push_history_deferred(HistoryRecord {
+            timestamp: "2026-12-29 18:00:00".to_string(),
+            source_path: "a.png".to_string(),
+            output_path: Some("a.jpg".to_string()),
+            target_format: "JPEG".to_string(),
+            status: JobStatus::Succeeded,
+            output_size_bytes: Some(123),
+            error_message: None,
+            options_summary: None,
+        });
+        assert!(!hist_path.exists());
+        store.save_history().unwrap();
+        assert!(hist_path.exists());
+        let reloaded = LocalStore::load_from(dir.path().to_path_buf());
+        assert_eq!(reloaded.history.len(), 1);
+    }
+
+    #[test]
+    fn theme_preset_default_matches_settings_default() {
+        assert_eq!(
+            ThemePreset::default(),
+            PersistedSettings::default().theme_preset
+        );
     }
 }

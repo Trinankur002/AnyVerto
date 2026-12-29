@@ -6,11 +6,19 @@
     into %LOCALAPPDATA%\Anyvert\bin\anyvert-cli.exe (also manageable inside Settings).
 #>
 param(
-    [string]$Version = '0.6.0'
+    [string]$Version
 )
 
 $ErrorActionPreference = 'Stop'
 $root = Split-Path -Parent $PSScriptRoot
+if (-not $Version) {
+    $cargoToml = Get-Content (Join-Path $root 'Cargo.toml') -Raw
+    if ($cargoToml -match '(?ms)\[workspace\.package\].*?version\s*=\s*"([^"]+)"') {
+        $Version = $Matches[1]
+    } else {
+        throw 'Could not determine workspace version from Cargo.toml; pass -Version explicitly.'
+    }
+}
 $uiExe = Join-Path $root 'target\release\anyvert-ui.exe'
 if (-not (Test-Path $uiExe)) {
     throw 'Run cargo build --release --workspace first.'
@@ -62,11 +70,36 @@ Copy-Item (Join-Path `$PSScriptRoot 'uninstall.ps1') -Destination `$installDir -
 
 if (`$IncludeCli) {
     New-Item -ItemType Directory -Path `$cliBinDir -Force | Out-Null
-    `$cliUrl = 'https://github.com/Trinankur002/AnyVert/releases/download/v$Version/AnyVert-CLI-v$Version-win64.exe'
+    `$assetName = 'AnyVert-CLI-v$Version-win64.exe'
+    `$cliUrl = "https://github.com/Trinankur002/AnyVert/releases/download/v$Version/`$assetName"
+    `$sumsUrl = 'https://github.com/Trinankur002/AnyVert/releases/download/v$Version/SHA256SUMS.txt'
+    `$cliPart = Join-Path `$cliBinDir 'anyvert-cli.exe.part'
+    `$sumsPart = Join-Path `$cliBinDir 'SHA256SUMS.txt.part'
     `$cliDest = Join-Path `$cliBinDir 'anyvert-cli.exe'
-    Write-Host "Downloading AnyVert CLI from `$cliUrl ..." -ForegroundColor Cyan
+    Write-Host "Downloading checksums and AnyVert CLI from `$cliUrl ..." -ForegroundColor Cyan
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
-    Invoke-WebRequest -UseBasicParsing -Uri `$cliUrl -OutFile `$cliDest
+    Invoke-WebRequest -UseBasicParsing -Uri `$sumsUrl -OutFile `$sumsPart
+    Invoke-WebRequest -UseBasicParsing -Uri `$cliUrl -OutFile `$cliPart
+    `$expected = `$null
+    foreach (`$line in (Get-Content -LiteralPath `$sumsPart)) {
+        `$parts = (`$line.TrimStart([char]0xFEFF) -split '\s+')
+        if (`$parts.Count -ge 2 -and `$parts[1].TrimStart('*') -ieq `$assetName) {
+            `$expected = `$parts[0].ToLowerInvariant()
+            break
+        }
+    }
+    Remove-Item -LiteralPath `$sumsPart -Force -ErrorAction SilentlyContinue
+    if (-not `$expected -or `$expected.Length -ne 64) {
+        Remove-Item -LiteralPath `$cliPart -Force -ErrorAction SilentlyContinue
+        throw "SHA256SUMS.txt did not contain a valid checksum for `$assetName."
+    }
+    `$actual = (Get-FileHash -LiteralPath `$cliPart -Algorithm SHA256).Hash.ToLowerInvariant()
+    if (`$actual -ne `$expected) {
+        Remove-Item -LiteralPath `$cliPart -Force -ErrorAction SilentlyContinue
+        throw "SHA-256 mismatch for `$assetName (expected `$expected, got `$actual)."
+    }
+    Move-Item -LiteralPath `$cliPart -Destination `$cliDest -Force
+    Write-Host "Verified SHA-256 for `$assetName." -ForegroundColor Green
     if (`$AddToPath) {
         `$cur = [Environment]::GetEnvironmentVariable('Path', 'User')
         `$parts = @(); if (`$cur) { `$parts = `$cur -split ';' | Where-Object { `$_ -ne '' } }
@@ -106,31 +139,40 @@ Write-Host "Installed AnyVert v$Version to `$installDir" -ForegroundColor Green
 "@
 
 $uninstallScript = @'
+param(
+    [switch]$RemoveCli,
+    [switch]$RemoveUserData
+)
 $ErrorActionPreference = 'SilentlyContinue'
 $installDir = $PSScriptRoot
 $cliBinDir = Join-Path $env:LOCALAPPDATA 'Anyvert\bin'
+$dataDir = Join-Path $env:LOCALAPPDATA 'Anyvert'
 $scriptsDir = Join-Path $installDir 'scripts'
 if (Test-Path (Join-Path $scriptsDir 'uninstall-context-menu.ps1')) {
     & (Join-Path $scriptsDir 'uninstall-context-menu.ps1')
 }
-# Remove install dir & managed CLI dir from user PATH if present
+# Remove install dir from user PATH if present; preserve shared CLI unless explicitly requested.
 $cur = [Environment]::GetEnvironmentVariable('Path', 'User')
 if ($cur) {
     $parts = $cur -split ';' | Where-Object {
         $_ -ne '' -and
         $_.TrimEnd('\') -ine $installDir.TrimEnd('\') -and
-        $_.TrimEnd('\') -ine $cliBinDir.TrimEnd('\')
+        (-not $RemoveCli -or $_.TrimEnd('\') -ine $cliBinDir.TrimEnd('\'))
     }
     [Environment]::SetEnvironmentVariable('Path', ($parts -join ';'), 'User')
 }
-if (Test-Path (Join-Path $cliBinDir 'anyvert-cli.exe')) {
-    Remove-Item -Force (Join-Path $cliBinDir 'anyvert-cli.exe')
+if ($RemoveCli -and (Test-Path -LiteralPath (Join-Path $cliBinDir 'anyvert-cli.exe'))) {
+    Remove-Item -LiteralPath (Join-Path $cliBinDir 'anyvert-cli.exe') -Force
+}
+if ($RemoveUserData -and (Test-Path -LiteralPath $dataDir)) {
+    Get-ChildItem -LiteralPath $dataDir -Force | Where-Object { $_.Name -ne 'bin' } | Remove-Item -Recurse -Force
 }
 $startMenu = Join-Path $env:APPDATA 'Microsoft\Windows\Start Menu\Programs\AnyVert.lnk'
-if (Test-Path $startMenu) { Remove-Item -Force $startMenu }
+if (Test-Path -LiteralPath $startMenu) { Remove-Item -LiteralPath $startMenu -Force }
 $unKey = 'HKCU:\Software\Microsoft\Windows\CurrentVersion\Uninstall\AnyVert'
 if (Test-Path $unKey) { Remove-Item -Recurse -Force $unKey }
-Start-Process cmd.exe -WindowStyle Hidden -ArgumentList "/C timeout /t 2 /nobreak >nul & rmdir /s /q `"$installDir`""
+$installEsc = $installDir.Replace("'", "''")
+Start-Process powershell.exe -WindowStyle Hidden -ArgumentList '-NoProfile', '-Command', "Start-Sleep -Seconds 2; if (Test-Path -LiteralPath '$installEsc') { Remove-Item -LiteralPath '$installEsc' -Recurse -Force -ErrorAction SilentlyContinue }"
 '@
 
 Set-Content -Path (Join-Path $stage 'Install-AnyVert.ps1') -Value $installScript -Encoding utf8
