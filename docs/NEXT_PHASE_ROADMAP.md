@@ -104,14 +104,16 @@
 
 ---
 
-## Post-`v1.0` Expansion & Quality Roadmap (`v1.1.0`–`v1.4.0` + Experimental Track)
+## Post-`v1.0` Expansion & Quality Roadmap (`v1.1.0`–`v1.5.0` + Experimental Track)
 
-**Authoritative Detail:** See [implementation_plan.md](file:///C:/Users/Trinankur/.gemini/antigravity/brain/392cc81c-e411-44f0-8999-6f118a1e1044/implementation_plan.md) for the full task breakdown, complexity ratings, and technical risk register.
+**Authoritative Detail:** See [`ROADMAP.md`](../ROADMAP.md) for the consolidated milestone checklist through `v1.5.0`, and [implementation_plan.md](file:///C:/Users/Trinankur/.gemini/antigravity/brain/392cc81c-e411-44f0-8999-6f118a1e1044/implementation_plan.md) for the underlying complexity ratings and technical risk register.
 
 - **`v1.1.0` (Completed) — Dedicated Quality Gate (`Q1`–`Q7`) & First-Class Website (`website/`):**
   - `Q1`–`Q7` Verified (`crates/anyvert-app/tests/reliability_security.rs`, `crates/anyvert-cli/tests/cli_e2e.rs`, `crates/anyvert-ui/src/theme/mod.rs` + `ui_state.rs`, `crates/anyvert-win/tests/installer_e2e.rs`). Note: `q2_stress_streams_600mib_csv_to_tsv_in_bounded_ram` is `#[ignore]` for opt-in heavy disk runs.
-  - `WEB-1`–`WEB-4` Implemented & HTTP/API Verified (`website/index.html`, `styles.css`, `app.js`, `data/format_matrix.json`, `assets/screenshots/`, `.github/workflows/pages.yml`); `WEB-5` interactive Chrome DevTools mobile/desktop visual audit pending `chrome://inspect/#remote-debugging` host enablement.
+  - `WEB-1`–`WEB-4` Implemented & Live (`website/index.html`, `styles.css`, `app.js`, `data/format_matrix.json`, `assets/screenshots/`, `.github/workflows/pages.yml`, `robots.txt`, `sitemap.xml`, JSON-LD SEO, custom theme dropdown, theme-synced automated carousel); `WEB-5` interactive Chrome DevTools mobile/desktop visual audit pending.
+- **`v1.1.1` (Immediate Follow-Up):** Per-theme secondary-view screenshots, `WEB-5` responsive QA, Google Search Console / Bing sitemap submission, `README.md` website link, and `v1.1.0` release verification.
 - **`v1.2.0` — High-ROI Format & Metadata Upgrades:** Full multi-page TIFF (`tiff` crate), EXIF/ICC preservation, audio trim/split/merge + tag write-back, PDF page reorder + `DXF -> PNG`, archive passwords/subfolder batch extract + `SAMI`, `.shx`/`.dbf` GIS import (each with 4-part format test contract).
 - **`v1.3.0` — Desktop Workflows:** Multi-step Conversion Recipes, before/after Inspector preview/size estimates, opt-in Watch Folders, benchmark-gated `LocalStore` evaluation.
 - **`v1.4.0` — Native Win11 Integration:** Compiled `IExplorerCommand` COM DLL + Sparse Package, `.msi` / WiX installer evaluation, Authenticode CI signing.
+- **`v1.5.0` — Ecosystem, Shareable Workflows & Production Maturity:** Shareable `.anyvert-recipe.json` library + starter packs, CSV/JSON batch conversion reports, accessibility/UIA & high-DPI polish, CI binary-size (`<= 45 MiB`) & scheduled fuzz/stress gate + automated `format_matrix.json` website sync, deep-linkable `#format=<id>` explorer URLs & `v1.5.0` benchmarks.
 - **Isolated Experimental Track:** `--features scientific` (`Parquet`/`Arrow`/`Feather`), `MP3`/`Opus`/`AV1`/`hayro` R&D, `CAB` / `WOFF2` encode, `HEIC`/`RAW` legal clearance.

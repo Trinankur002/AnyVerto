@@ -65,12 +65,54 @@
     - **Minimalist** (clean paper & ink layout)
   - [x] **Appearance Polarity:** Independent **Light / Dark / System** polarity toggle per theme tracking Windows appearance live.
   - [x] **Baseline Benchmarks & Corpus Tests (`v0.8.0–v1.0.0`):** Multi-domain valid/malformed corpus (`conversion_corpus.rs`), CLI E2E suite (`cli_e2e.rs`), and Windows x64 benchmarks (`docs/BENCHMARKS.md`).
-- [ ] **Post-`v1.0` Hardening, Formats & Shell Integration (`v1.1.0–v1.4.0`)**
-  - [ ] Quality & Reliability suite (`Q1`–`Q7`: crash recovery, >600 MiB stress, parser fuzzing, GUI state tests, parity matrix, installer E2E).
-  - [ ] Compiled `IExplorerCommand` COM DLL (`anyvert_shell_ext.dll`) + code-signed release builds (`v1.4.0`).
-- [ ] **Phase 7 — Product Showcase & Download Website (`website/`)**
-  - [ ] Create a simple, professional, modern, polished marketing website in a dedicated separate folder (`website/`) to advertise AnyVert.
-  - [ ] Highlight core value proposition (100% offline, zero external apps, 10 native engines, 96 formats, 657 directed conversion edges, per-file settings, 5 visual themes, optional CLI).
-  - [ ] Showcase real app screenshots, supported format categories, feature highlights, system requirements, and `PolyForm-Noncommercial-1.0.0` license info.
-  - [ ] **Direct GitHub Releases Download Picker:** Fetch the latest release dynamically from the GitHub Releases API (`Trinankur002/AnyVert`) and provide a clean download button that directly downloads the user's preferred edition/asset (`Portable GUI-only`, `Installer (optional CLI + PATH)`, standalone `anyvert-ui.exe`, optional `anyvert-cli.exe`, and `SHA256SUMS.txt`).
-  - [ ] Responsive mobile/desktop layout, clean dark/light visual polish, fast static hosting readiness (e.g., GitHub Pages).
+- [x] **Post-`v1.0` Hardening & Website Foundation (`v1.0.1`–`v1.1.0`)**
+  - [x] **`v1.0.1` UI Polish & CLI–GUI Parity** — Removed redundant Home KPI strip, added `.occlude()` + `.on_scroll()` backdrop scroll lock & `FocusHandle` `Esc` routing, added `--crop`/`--strip-meta`/`--sample-rate`/`--channels` to CLI, `31` Toolbox tools, refreshed 10 screenshots, synced `README.md`/`CHANGELOG.md`.
+  - [x] **`v1.1.0` Quality Suite (`Q1`–`Q7`)** — Crash recovery/partial-JSON/rename rollback (`reliability_security.rs`), 520 MiB bounded GLB rejection + `#[ignore]` 600 MiB CSV stress, 1,200-iter parser mutator fuzzing, ZIP/TAR Zip-Slip & extended-length path guards, WCAG AA contrast across all 5 themes × Light/Dark, CLI↔GUI parity test, PowerShell AST + coexistence installer tests.
+  - [x] **Phase 7 — Product Showcase & Download Website (`website/`)** — Multi-theme static site mirroring AnyVert's 5 design languages × Light/Dark, live GitHub Releases download picker & SHA-256 verification snippet, custom accessible theme dropdown, compact searchable 96-format explorer, theme-synced automated animated screenshot carousel, direct GitHub repo links, technical SEO (`sitemap.xml`, `robots.txt`, Open Graph, Twitter Card, `SoftwareApplication` + `FAQPage` JSON-LD, `favicon.svg`), live at https://trinankur002.github.io/AnyVert/.
+
+---
+
+## Roadmap to `v1.5.0`
+
+**Architectural Guarantees (All Releases):** 100% offline local processing · Zero external CLI wrappers · Existing 7-crate Rust workspace · Zero telemetry · `PolyForm-Noncommercial-1.0.0` license compliance · CI binary size budget (`anyvert-ui.exe <= 45 MiB`).
+
+### Release `v1.1.1` — Website & Release Polish *(Immediate Follow-Up)*
+- [ ] Per-theme desktop screenshot captures for secondary views (Toolbox, Command Palette, Settings across all 5 themes × Light/Dark) so every carousel slide uses a native theme capture.
+- [ ] Complete `WEB-5` responsive visual QA (`375px` mobile, `768px` tablet, `1440px` desktop) in live browser.
+- [ ] Submit `https://trinankur002.github.io/AnyVert/sitemap.xml` to Google Search Console & Bing Webmaster Tools; add website URL & topics in GitHub repo About settings; link live website from `README.md`.
+- [ ] Confirm `v1.1.0` GitHub Release binaries and publish release notes.
+
+### Release `v1.2.0` — High-ROI Format, Metadata & Media Upgrades
+*Every format addition requires the 4-part test contract: compatibility matrix assertion, valid + corrupt round-trip validation, performance/memory bound check, and metadata-preservation test.*
+- [ ] **`V120-1` Multi-Page TIFF & EXIF/ICC Preservation** — Direct `tiff` crate multi-IFD split/create (`>= 3`-page fixtures) and EXIF/ICC preservation across `JPEG`/`PNG`/`WebP`/`TIFF` re-encodes when `strip_metadata == false`.
+- [ ] **`V120-2` Audio Trim, Split, Merge & Tag Write-Back** — `--start-ms`/`--end-ms` trim, split, multi-file audio merge (`supports_merge`/`supports_split`) with sample-rate/channel alignment warnings, and `lofty` core tag write-back (`FLAC` `VorbisComment`, `WAV` `RIFF INFO`).
+- [ ] **`V120-3` PDF Page Reordering & Direct `DXF → PNG`** — 1-indexed page reorder (`1,3,2`) across core/CLI/Toolbox; connect `DXF → SVG → resvg` pipeline for direct `DXF → PNG`.
+- [ ] **`V120-4` Archive Passwords, Subfolder Batch Extract & `SAMI`** — Encrypted `ZIP`/`7Z` extraction (`--password` / GUI modal with zero-log password hygiene), batch `"extract each archive into its own subfolder"`, and `SAMI` (`.smi`) subtitle read/write.
+- [ ] **`V120-5` ESRI `.shx` & `.dbf` GIS Attribute Import** — Import sibling `.shx`/`.dbf` sidecars alongside `.shp` and preserve feature attributes inside `GeoJSON` `properties` (`encoding_rs` safe decoding).
+
+### Release `v1.3.0` — Power-User Desktop Workflows & Measured Persistence
+- [ ] **`V130-1` Multi-Step Conversion Recipes** — Declarative JSON transform chains (e.g., *Center Crop 16:9 → Resize 1920px → Strip EXIF → WebP*) runnable from Home, Queue, `Ctrl+K`, and CLI `--recipe`.
+- [ ] **`V130-2` Before/After Inspector Previews & Size Estimates** — Async cropped thumbnail/text preview (LRU-bounded `<= 16` entries) and lightweight format-aware size estimate pill in `Inspector`.
+- [ ] **`V130-3` Opt-In Watch Folders** — Background `notify` watcher routing incoming files through chosen recipes with write-debounce and destination loop prevention.
+- [ ] **`V130-4` Persistence Benchmark Gate** — Benchmark `LocalStore` JSON with `5,000` history records + `100` recipes; only migrate to `rusqlite` if measured save/load exceeds `50 ms`.
+
+### Release `v1.4.0` — Native Windows 11 Integration & Signed Installer
+- [ ] **`V140-1` Compiled `IExplorerCommand` COM Shell Extension** — Minimal Win32 `cdylib` (`anyvert_shell_ext.dll`) for top-level Windows 11 right-click verbs (*Convert to…*, *Inspect*, *Optimize*, *Extract*), forwarding paths via hardened current-user named-pipe IPC; finalize `packaging/sparse/AppxManifest.xml` (real version & GUIDs).
+- [ ] **`V140-2` Native WiX v4 `.msi` / Standalone Setup `.exe`** — Evaluate WiX v4 on `windows-2022` CI alongside Portable `.zip` with silent `/quiet`, upgrade from `v1.0.x`, and clean uninstall verification.
+- [ ] **`V140-3` Authenticode CI Signing Pipeline** — Integrate Azure Trusted Signing or EV certificate secrets in `.github/workflows/ci-release.yml` (conditional on secrets, preserving `SHA256SUMS.txt` fallback).
+
+### Release `v1.5.0` — Ecosystem, Shareable Workflows & Production Maturity
+- [ ] **`V150-1` Shareable Recipe & Preset Library** — Import/export validated `.anyvert-recipe.json` bundles plus built-in starter packs (*Web Assets*, *Print PDF*, *Archive Cleanup*, *Podcast Audio*, *GIS Prep*).
+- [ ] **`V150-2` Batch Conversion Reports & Audit Exports** — Optional CSV/JSON summary export (input, output, bytes saved, duration, warnings, SHA-256) from Queue/History and CLI `--report`.
+- [ ] **`V150-3` Accessibility, UIA & High-DPI Polish** — Keyboard-only walkthrough, Windows Narrator/UIA labeling across core controls, `100%–200%` DPI scaling check, and string externalization prep for future localization.
+- [ ] **`V150-4` Hardened CI Release Gate** — Automated binary-size budget check (`anyvert-ui.exe <= 45 MiB`), scheduled heavy stress/fuzz workflow (`>= 600 MiB` CSV + extended parser mutator), and automated `format_matrix.json` sync to `website/data/` on release.
+- [ ] **`V150-5` Website Deep-Links & `v1.5.0` Benchmarks** — Deep-linkable format explorer URLs (`#format=<id>`) for search traffic, refreshed `docs/BENCHMARKS.md` against `v1.5.0` release binaries, and updated full-theme screenshot showcase.
+
+### Isolated Experimental Track *(Post-`v1.5.0` / Excluded from Default Stable Builds)*
+- [ ] **`EXP-1` Scientific / Columnar (`--features scientific`)** — `Parquet`/`Arrow`/`Feather` → `CSV`/`JSON` behind an optional Cargo feature to avoid bloating default Portable builds.
+- [ ] **`EXP-2` Pure-Rust Lossy Audio & PDF Rasterization** — `MP3`/`Opus` encoding and `hayro` `PDF → PNG` gated on acoustic/PSNR quality suites.
+- [ ] **`EXP-3` Extended Formats R&D** — Lossy `WebP`, `CAB` extraction, `WOFF2` encode, and exact Office → PDF pagination.
+- [ ] **`EXP-4` Video Remuxing & `AV1`** — Pure-Rust `MP4`/`MKV` remuxing and `rav1d`/`rav1e` benchmark evaluation.
+- [ ] **`EXP-5` Patent/License-Gated Formats** — `HEIC` and Camera `RAW` (`rawler`, `LGPL-2.1`) strictly pending legal/licensing clearance.
+
+> Detailed task IDs, dependencies, complexity ratings, and technical risk register are tracked in [`docs/NEXT_PHASE_ROADMAP.md`](docs/NEXT_PHASE_ROADMAP.md).
