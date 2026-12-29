@@ -3,8 +3,124 @@
 <head>
   <meta charset="utf-8">
   <meta name="viewport" content="width=device-width, initial-scale=1.0">
-  <title>AnyVert — Self-Contained Pure-Rust File Conversion Utility for Windows 11</title>
-  <meta name="description" content="Convert, inspect, optimize, split, merge, and verify 96+ file formats 100% offline in native Rust & GPUI on Windows 11. Zero external executables or cloud uploads.">
+  <title>AnyVert — Offline File Converter for Windows 11 (96+ Formats, Pure Rust)</title>
+  <meta name="description" content="AnyVert is a free, offline Windows 11 file converter built in pure Rust &amp; GPUI. Convert, inspect, optimize, split, and verify 96+ image, audio, video, PDF, archive, data, 3D, GIS, and font formats with zero cloud uploads or external executables.">
+  <meta name="keywords" content="offline file converter, Windows 11 file converter, pure Rust file converter, batch image converter, local audio converter, archive extractor, PDF utility, GPUI app, AnyVert, privacy-first file conversion">
+  <meta name="author" content="Trinankur002">
+  <meta name="robots" content="index, follow, max-image-preview:large, max-snippet:-1, max-video-preview:-1">
+  <meta name="theme-color" media="(prefers-color-scheme: dark)" content="#090e1a">
+  <meta name="theme-color" media="(prefers-color-scheme: light)" content="#edf2f9">
+
+  <link rel="canonical" href="https://trinankur002.github.io/AnyVert/">
+  <link rel="icon" type="image/svg+xml" href="./assets/favicon.svg">
+  <link rel="preload" as="image" href="./assets/screenshots/apple-glass-dark.png">
+
+  <!-- Open Graph / Social Sharing -->
+  <meta property="og:type" content="website">
+  <meta property="og:site_name" content="AnyVert">
+  <meta property="og:locale" content="en_US">
+  <meta property="og:url" content="https://trinankur002.github.io/AnyVert/">
+  <meta property="og:title" content="AnyVert — Offline File Converter for Windows 11 (96+ Formats)">
+  <meta property="og:description" content="Convert, inspect, optimize, split, and verify 96+ formats 100% offline in native Rust &amp; GPUI. Zero FFmpeg, 7-Zip, LibreOffice, cloud uploads, or telemetry.">
+  <meta property="og:image" content="https://trinankur002.github.io/AnyVert/assets/screenshots/apple-glass-dark.png">
+  <meta property="og:image:width" content="1280">
+  <meta property="og:image:height" content="760">
+  <meta property="og:image:alt" content="AnyVert desktop file converter on Windows 11 in Apple Glass Dark theme">
+
+  <!-- Twitter / X Card -->
+  <meta name="twitter:card" content="summary_large_image">
+  <meta name="twitter:title" content="AnyVert — Offline File Converter for Windows 11 (96+ Formats)">
+  <meta name="twitter:description" content="Pure-Rust Windows 11 desktop &amp; CLI utility for 96+ file formats. 100% offline, zero external wrappers, zero telemetry.">
+  <meta name="twitter:image" content="https://trinankur002.github.io/AnyVert/assets/screenshots/apple-glass-dark.png">
+  <meta name="twitter:image:alt" content="AnyVert desktop file converter on Windows 11 in Apple Glass Dark theme">
+
+  <!-- Structured Data (JSON-LD) -->
+  <script type="application/ld+json">
+  {
+    "@context": "https://schema.org",
+    "@graph": [
+      {
+        "@type": "SoftwareApplication",
+        "name": "AnyVert",
+        "url": "https://trinankur002.github.io/AnyVert/",
+        "downloadUrl": "https://github.com/Trinankur002/AnyVert/releases/latest",
+        "codeRepository": "https://github.com/Trinankur002/AnyVert",
+        "applicationCategory": "UtilitiesApplication",
+        "applicationSubCategory": "File Converter",
+        "operatingSystem": "Windows 11 x64",
+        "softwareVersion": "1.1.0",
+        "license": "https://polyformproject.org/licenses/noncommercial/1.0.0/",
+        "description": "Self-contained, 100% offline pure-Rust file conversion, inspection, and utility suite for Windows 11 supporting 96+ formats and 657 directed conversion paths across 10 built-in engines.",
+        "screenshot": "https://trinankur002.github.io/AnyVert/assets/screenshots/apple-glass-dark.png",
+        "image": "https://trinankur002.github.io/AnyVert/assets/screenshots/apple-glass-dark.png",
+        "author": {
+          "@type": "Person",
+          "name": "Trinankur002",
+          "url": "https://github.com/Trinankur002"
+        },
+        "offers": {
+          "@type": "Offer",
+          "price": "0",
+          "priceCurrency": "USD"
+        },
+        "featureList": [
+          "100% offline local file processing with zero cloud uploads or telemetry",
+          "96 supported file formats and 657 directed conversion paths",
+          "10 built-in pure-Rust engines with zero external CLI wrappers",
+          "Native GPU-accelerated desktop UI built with GPUI and matching CLI",
+          "31 built-in toolbox utilities for inspection, cropping, splitting, merging, and archive verification",
+          "5 customizable design themes with Light and Dark modes",
+          "SHA-256 verified Windows Setup, Portable, and standalone CLI releases"
+        ]
+      },
+      {
+        "@type": "FAQPage",
+        "mainEntity": [
+          {
+            "@type": "Question",
+            "name": "Does AnyVert upload my files or collect telemetry?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. AnyVert processes 100% of files locally on your Windows PC using pure-Rust engines. It requires no internet connection at runtime and collects zero telemetry."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Does AnyVert require FFmpeg, 7-Zip, or LibreOffice?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "No. All 10 conversion and inspection engines are compiled directly into the AnyVert executable in Rust with zero external CLI wrappers."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How many file formats does AnyVert support?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "AnyVert supports 96 file formats and 657 directed conversion paths covering images, vectors, audio, video containers, PDFs, eBooks, archives, data/markup files, 3D meshes, GIS data, and fonts."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "Should I download the Portable Edition or Windows Setup?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Choose Portable Edition if you want zero installation or registry changes (unzip and run anyvert-ui.exe). Choose Windows Setup for a per-user install with Start Menu shortcuts, optional context menu integration, and optional CLI setup."
+            }
+          },
+          {
+            "@type": "Question",
+            "name": "How can I verify that my AnyVert download is authentic?",
+            "acceptedAnswer": {
+              "@type": "Answer",
+              "text": "Every GitHub release includes a SHA256SUMS.txt file. Run PowerShell Get-FileHash on the downloaded archive or executable and compare the hash against SHA256SUMS.txt."
+            }
+          }
+        ]
+      }
+    ]
+  }
+  </script>
   <link rel="stylesheet" href="./styles.css">
 </head>
 <body>
@@ -26,6 +142,7 @@
         <a href="#benchmarks">Performance</a>
         <a href="#formats">96 Formats</a>
         <a href="#themes">5 Themes</a>
+        <a href="#faq">FAQ</a>
       </nav>
 
       <div class="theme-bar" aria-label="Repository and Theme Controls">
@@ -104,8 +221,8 @@
 
         <div class="card hero-frame">
           <div class="carousel-viewport">
-            <img id="hero-screenshot" class="carousel-img is-active" src="./assets/screenshots/apple-glass-dark.png" alt="AnyVert Queue & Audio Waveform Inspector" width="1280" height="760">
-            <img id="hero-screenshot-buffer" class="carousel-img" src="./assets/screenshots/apple-glass-dark.png" alt="" aria-hidden="true" width="1280" height="760">
+            <img id="hero-screenshot" class="carousel-img is-active" src="./assets/screenshots/apple-glass-dark.png" alt="AnyVert Queue & Audio Waveform Inspector on Windows 11" width="1280" height="760" fetchpriority="high" decoding="async">
+            <img id="hero-screenshot-buffer" class="carousel-img" src="./assets/screenshots/apple-glass-dark.png" alt="" aria-hidden="true" width="1280" height="760" decoding="async">
             <button id="carousel-prev" class="carousel-nav prev" type="button" aria-label="Previous screenshot">‹</button>
             <button id="carousel-next" class="carousel-nav next" type="button" aria-label="Next screenshot">›</button>
           </div>
@@ -241,6 +358,11 @@
       </div>
 
       <div class="formats-grid" id="formats-grid"></div>
+      <noscript>
+        <div class="card noscript-formats">
+          <p><strong>Supported format categories:</strong> Raster &amp; Vector Images (PNG, JPEG, WebP, GIF, BMP, TIFF, AVIF, JXL, SVG, ICO, EXR, HDR), Audio (WAV, FLAC, MP3, OGG, Opus, AAC, M4A, AIFF), Video Containers (MP4, MKV, WebM, AVI, MOV), Documents &amp; eBooks (PDF, EPUB, TXT, Markdown, HTML), Archives (ZIP, TAR, 7Z, RAR, GZ, XZ, ZSTD), Data &amp; Markup (CSV, TSV, JSON, JSONL, YAML, TOML, XML), 3D Meshes (OBJ, STL, GLB, GLTF, PLY), GIS (GeoJSON, KML, GPX, Shapefile), and Fonts (TTF, OTF, WOFF, WOFF2, TTC).</p>
+        </div>
+      </noscript>
       <div class="formats-footer" id="formats-footer" hidden>
         <span id="formats-showing" class="fmt-cat"></span>
         <button id="formats-toggle-btn" class="btn-secondary btn-compact" type="button">Show all 96 formats</button>
@@ -285,12 +407,44 @@
           </div>
         </div>
         <div class="card theme-gallery-card" data-pick-theme="minimalist" data-pick-mode="light" tabindex="0">
-          <img src="./assets/screenshots/minimalist-light.png" alt="Minimalist Light" loading="lazy">
+          <img src="./assets/screenshots/minimalist-light.png" alt="Minimalist Light" loading="lazy" decoding="async">
           <div>
             <strong>Minimalist (Light &amp; Dark)</strong>
             <div class="fmt-cat">High-contrast paper, crisp ink hairlines &amp; zero visual noise</div>
           </div>
         </div>
+      </div>
+    </section>
+
+    <section id="faq" class="container" aria-labelledby="faq-heading">
+      <div class="section-header">
+        <div>
+          <h2 id="faq-heading">Frequently Asked Questions</h2>
+          <p class="section-desc">Quick answers about offline privacy, compatibility, installation, and verification.</p>
+        </div>
+      </div>
+
+      <div class="faq-list">
+        <details class="card faq-item" open>
+          <summary>Does AnyVert upload my files or collect telemetry?</summary>
+          <p>No. AnyVert processes 100% of files locally on your Windows PC using pure-Rust engines. It requires no internet connection at runtime and collects zero telemetry.</p>
+        </details>
+        <details class="card faq-item">
+          <summary>Does AnyVert require FFmpeg, 7-Zip, or LibreOffice?</summary>
+          <p>No. All 10 conversion and inspection engines are compiled directly into the AnyVert executable in Rust with zero external CLI wrappers.</p>
+        </details>
+        <details class="card faq-item">
+          <summary>How many file formats does AnyVert support?</summary>
+          <p>AnyVert supports 96 file formats and 657 directed conversion paths covering images, vectors, audio, video containers, PDFs, eBooks, archives, data/markup files, 3D meshes, GIS data, and fonts.</p>
+        </details>
+        <details class="card faq-item">
+          <summary>Should I download the Portable Edition or Windows Setup?</summary>
+          <p>Choose <strong>Portable Edition</strong> if you want zero installation or registry changes (unzip and run <code>anyvert-ui.exe</code>). Choose <strong>Windows Setup</strong> for a per-user install with Start Menu shortcuts, optional context menu integration, and optional CLI setup.</p>
+        </details>
+        <details class="card faq-item">
+          <summary>How can I verify that my AnyVert download is authentic?</summary>
+          <p>Every GitHub release includes a <code>SHA256SUMS.txt</code> file. Run PowerShell <code>Get-FileHash</code> on the downloaded archive or executable and compare the hash against <code>SHA256SUMS.txt</code>.</p>
+        </details>
       </div>
     </section>
   </main>

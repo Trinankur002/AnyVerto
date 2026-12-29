@@ -1,0 +1,4 @@
+User-agent: *
+Allow: /
+
+Sitemap: https://trinankur002.github.io/AnyVert/sitemap.xml
