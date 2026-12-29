@@ -5,11 +5,11 @@
 
 ## Summary
 
-- **Registered formats:** 78
-- **Active `Convert` input formats:** 73
-- **Active `Convert` output formats:** 54
-- **Directed `Convert` edges:** 488
-- **Built-in engines (9):** rust-image, rust-vector-pdf, rust-data-markup, rust-archive, rust-audio, rust-office-writer, rust-ebook-doc, rust-mesh3d, rust-gis
+- **Registered formats:** 96
+- **Active `Convert` input formats:** 94
+- **Active `Convert` output formats:** 67
+- **Directed `Convert` edges:** 657
+- **Built-in engines (10):** rust-image, rust-vector-pdf, rust-data-markup, rust-archive, rust-audio, rust-office-writer, rust-ebook-doc, rust-mesh3d, rust-gis, rust-font
 
 ## Format Catalog
 
@@ -29,8 +29,10 @@
 | **EXR** | `.exr` | Raster Image | Yes | Yes | No | Yes | No | BMP, EXR, Farbfeld, GIF, HDR, ICO, JPEG, PNG, PNM, QOI, TGA, TIFF, WebP |
 | **DDS** | `.dds` | Raster Image | Yes | No | No | Yes | No | BMP, EXR, Farbfeld, GIF, HDR, ICO, JPEG, PNG, PNM, QOI, TGA, TIFF, WebP |
 | **Farbfeld** | `.ff` | Raster Image | Yes | Yes | No | Yes | No | BMP, EXR, Farbfeld, GIF, HDR, ICO, JPEG, PNG, PNM, QOI, TGA, TIFF, WebP |
+| **JXL** | `.jxl` | Raster Image | Yes | No | No | Yes | No | BMP, EXR, Farbfeld, GIF, HDR, ICO, JPEG, PNG, PNM, QOI, TGA, TIFF, WebP |
 | **SVG** | `.svg` | Vector Graphics | Yes | No | Yes | Yes | No | BMP, EXR, Farbfeld, GIF, HDR, ICO, JPEG, PDF, PNG, PNM, QOI, TGA, TIFF, WebP |
 | **SVGZ** | `.svgz` | Vector Graphics | Yes | No | Yes | Yes | No | BMP, EXR, Farbfeld, GIF, HDR, ICO, JPEG, PDF, PNG, PNM, QOI, TGA, TIFF, WebP |
+| **DXF** | `.dxf` | 2D CAD | Yes | No | Yes | Yes | No | PDF, SVG |
 | **PDF** | `.pdf` | Document | Yes | Yes | Yes | No | No | — |
 | **DOCX** | `.docx` | Document | Yes | Yes | Yes | No | No | TXT |
 | **PPTX** | `.pptx` | Document | Yes | No | Yes | No | No | TXT |
@@ -48,11 +50,14 @@
 | **TAR** | `.tar` | Archive & Compression | Yes | Yes | Yes | No | No | 7Z, TAR, TAR.GZ, TAR.XZ, ZIP |
 | **TAR.GZ** | `.tar.gz` | Archive & Compression | Yes | Yes | Yes | No | No | 7Z, TAR, TAR.GZ, TAR.XZ, ZIP |
 | **TAR.XZ** | `.tar.xz` | Archive & Compression | Yes | Yes | Yes | No | No | 7Z, TAR, TAR.GZ, TAR.XZ, ZIP |
-| **GZIP** | `.gz` | Archive & Compression | Yes | Yes | No | No | No | Brotli, GZIP, LZMA, XZ |
-| **XZ** | `.xz` | Archive & Compression | Yes | Yes | No | No | No | Brotli, GZIP, LZMA, XZ |
-| **LZMA** | `.lzma` | Archive & Compression | Yes | Yes | No | No | No | Brotli, GZIP, LZMA, XZ |
-| **Brotli** | `.br` | Archive & Compression | Yes | Yes | No | No | No | Brotli, GZIP, LZMA, XZ |
-| **ZSTD** | `.zst` | Archive & Compression | No | No | No | No | No | — |
+| **TAR.BZ2** | `.tar.bz2` | Archive & Compression | Yes | No | Yes | No | No | 7Z, TAR, TAR.GZ, TAR.XZ, ZIP |
+| **GZIP** | `.gz` | Archive & Compression | Yes | Yes | No | No | No | Brotli, GZIP, LZ4, LZMA, XZ |
+| **XZ** | `.xz` | Archive & Compression | Yes | Yes | No | No | No | Brotli, GZIP, LZ4, LZMA, XZ |
+| **BZ2** | `.bz2` | Archive & Compression | Yes | No | No | No | No | Brotli, GZIP, LZ4, LZMA, XZ |
+| **LZMA** | `.lzma` | Archive & Compression | Yes | Yes | No | No | No | Brotli, GZIP, LZ4, LZMA, XZ |
+| **LZ4** | `.lz4` | Archive & Compression | Yes | Yes | No | No | No | Brotli, GZIP, LZ4, LZMA, XZ |
+| **Brotli** | `.br` | Archive & Compression | Yes | Yes | No | No | No | Brotli, GZIP, LZ4, LZMA, XZ |
+| **ZSTD** | `.zst` | Archive & Compression | Yes | No | No | No | No | Brotli, GZIP, LZ4, LZMA, XZ |
 | **7Z** | `.7z` | Archive & Compression | Yes | Yes | Yes | No | No | 7Z, TAR, TAR.GZ, TAR.XZ, ZIP |
 | **RAR** | `.rar` | Archive & Compression | Yes | No | Yes | No | No | 7Z, TAR, TAR.GZ, TAR.XZ, ZIP |
 | **MP3** | `.mp3` | Audio | Yes | No | Yes | No | No | FLAC, WAV |
@@ -61,42 +66,55 @@
 | **OGG** | `.ogg` | Audio | Yes | No | Yes | No | No | FLAC, WAV |
 | **M4A** | `.m4a` | Audio | Yes | No | Yes | No | No | FLAC, WAV |
 | **AIFF** | `.aiff` | Audio | Yes | No | Yes | No | No | FLAC, WAV |
+| **CAF** | `.caf` | Audio | Yes | No | Yes | No | No | FLAC, WAV |
 | **MP4** | `.mp4` | Video Container | Yes | No | Yes | No | No | FLAC, WAV |
+| **M4V** | `.m4v` | Video Container | Yes | No | Yes | No | No | FLAC, WAV |
+| **MOV** | `.mov` | Video Container | Yes | No | Yes | No | No | FLAC, WAV |
 | **MKV** | `.mkv` | Video Container | Yes | No | Yes | No | No | FLAC, WAV |
 | **WebM** | `.webm` | Video Container | Yes | No | Yes | No | No | FLAC, WAV |
-| **SRT** | `.srt` | Subtitle | Yes | Yes | Yes | No | No | ASS, LRC, SBV, SRT, SSA, TXT, VTT |
-| **VTT** | `.vtt` | Subtitle | Yes | Yes | Yes | No | No | ASS, LRC, SBV, SRT, SSA, TXT, VTT |
-| **SBV** | `.sbv` | Subtitle | Yes | Yes | Yes | No | No | ASS, LRC, SBV, SRT, SSA, TXT, VTT |
-| **LRC** | `.lrc` | Subtitle | Yes | Yes | Yes | No | No | ASS, LRC, SBV, SRT, SSA, TXT, VTT |
-| **ASS** | `.ass` | Subtitle | Yes | Yes | Yes | No | No | ASS, LRC, SBV, SRT, SSA, TXT, VTT |
-| **SSA** | `.ssa` | Subtitle | Yes | Yes | Yes | No | No | ASS, LRC, SBV, SRT, SSA, TXT, VTT |
-| **CSV** | `.csv` | Data & Markup | Yes | Yes | Yes | No | No | Base64, Brotli, CSV, GZIP, INI, JSON, JSON5, JSONL, LZMA, TOML, TSV, XLSX, XML, XZ, YAML |
-| **TSV** | `.tsv` | Data & Markup | Yes | Yes | Yes | No | No | Base64, CSV, INI, JSON, JSON5, JSONL, TOML, TSV, XLSX, XML, YAML |
-| **JSON** | `.json` | Data & Markup | Yes | Yes | Yes | No | No | Base64, Brotli, CSV, GZIP, INI, JSON, JSON5, JSONL, LZMA, TOML, TSV, XLSX, XML, XZ, YAML |
-| **JSONL** | `.jsonl` | Data & Markup | Yes | Yes | Yes | No | No | Base64, CSV, INI, JSON, JSON5, JSONL, TOML, TSV, XML, YAML |
-| **JSON5** | `.json5` | Data & Markup | Yes | Yes | Yes | No | No | Base64, CSV, INI, JSON, JSON5, JSONL, TOML, TSV, XML, YAML |
-| **TOML** | `.toml` | Data & Markup | Yes | Yes | Yes | No | No | Base64, CSV, INI, JSON, JSON5, JSONL, TOML, TSV, XML, YAML |
-| **YAML** | `.yaml` | Data & Markup | Yes | Yes | Yes | No | No | Base64, CSV, INI, JSON, JSON5, JSONL, TOML, TSV, XML, YAML |
-| **XML** | `.xml` | Data & Markup | Yes | Yes | Yes | No | No | Base64, Brotli, CSV, GZIP, INI, JSON, JSON5, JSONL, LZMA, TOML, TSV, XML, XZ, YAML |
-| **INI** | `.ini` | Data & Markup | Yes | Yes | Yes | No | No | Base64, CSV, INI, JSON, JSON5, JSONL, TOML, TSV, XML, YAML |
-| **TXT** | `.txt` | Data & Markup | Yes | Yes | Yes | No | No | Base64, Brotli, DOCX, EPUB, GZIP, LZMA, PDF, TXT, XZ |
+| **SRT** | `.srt` | Subtitle | Yes | Yes | Yes | No | No | ASS, LRC, SBV, SRT, SSA, SUB, TTML, TXT, VTT |
+| **VTT** | `.vtt` | Subtitle | Yes | Yes | Yes | No | No | ASS, LRC, SBV, SRT, SSA, SUB, TTML, TXT, VTT |
+| **SBV** | `.sbv` | Subtitle | Yes | Yes | Yes | No | No | ASS, LRC, SBV, SRT, SSA, SUB, TTML, TXT, VTT |
+| **LRC** | `.lrc` | Subtitle | Yes | Yes | Yes | No | No | ASS, LRC, SBV, SRT, SSA, SUB, TTML, TXT, VTT |
+| **ASS** | `.ass` | Subtitle | Yes | Yes | Yes | No | No | ASS, LRC, SBV, SRT, SSA, SUB, TTML, TXT, VTT |
+| **SSA** | `.ssa` | Subtitle | Yes | Yes | Yes | No | No | ASS, LRC, SBV, SRT, SSA, SUB, TTML, TXT, VTT |
+| **TTML** | `.ttml` | Subtitle | Yes | Yes | Yes | No | No | ASS, LRC, SBV, SRT, SSA, SUB, TTML, TXT, VTT |
+| **SUB** | `.sub` | Subtitle | Yes | Yes | Yes | No | No | ASS, LRC, SBV, SRT, SSA, SUB, TTML, TXT, VTT |
+| **CSV** | `.csv` | Data & Markup | Yes | Yes | Yes | No | No | Base64, Brotli, CBOR, CSV, GZIP, INI, JSON, JSON5, JSONL, LZ4, LZMA, MessagePack, TOML, TSV, XLSX, XML, XZ, YAML |
+| **TSV** | `.tsv` | Data & Markup | Yes | Yes | Yes | No | No | Base64, CBOR, CSV, INI, JSON, JSON5, JSONL, MessagePack, TOML, TSV, XLSX, XML, YAML |
+| **JSON** | `.json` | Data & Markup | Yes | Yes | Yes | No | No | Base64, Brotli, CBOR, CSV, GZIP, INI, JSON, JSON5, JSONL, LZ4, LZMA, MessagePack, TOML, TSV, XLSX, XML, XZ, YAML |
+| **JSONL** | `.jsonl` | Data & Markup | Yes | Yes | Yes | No | No | Base64, CBOR, CSV, INI, JSON, JSON5, JSONL, MessagePack, TOML, TSV, XML, YAML |
+| **JSON5** | `.json5` | Data & Markup | Yes | Yes | Yes | No | No | Base64, CBOR, CSV, INI, JSON, JSON5, JSONL, MessagePack, TOML, TSV, XML, YAML |
+| **TOML** | `.toml` | Data & Markup | Yes | Yes | Yes | No | No | Base64, CBOR, CSV, INI, JSON, JSON5, JSONL, MessagePack, TOML, TSV, XML, YAML |
+| **YAML** | `.yaml` | Data & Markup | Yes | Yes | Yes | No | No | Base64, CBOR, CSV, INI, JSON, JSON5, JSONL, MessagePack, TOML, TSV, XML, YAML |
+| **XML** | `.xml` | Data & Markup | Yes | Yes | Yes | No | No | Base64, Brotli, CBOR, CSV, GZIP, INI, JSON, JSON5, JSONL, LZ4, LZMA, MessagePack, TOML, TSV, XML, XZ, YAML |
+| **INI** | `.ini` | Data & Markup | Yes | Yes | Yes | No | No | Base64, CBOR, CSV, INI, JSON, JSON5, JSONL, MessagePack, TOML, TSV, XML, YAML |
+| **MessagePack** | `.msgpack` | Data & Markup | Yes | Yes | Yes | No | No | Base64, CBOR, CSV, INI, JSON, JSON5, JSONL, MessagePack, TOML, TSV, XML, YAML |
+| **CBOR** | `.cbor` | Data & Markup | Yes | Yes | Yes | No | No | Base64, CBOR, CSV, INI, JSON, JSON5, JSONL, MessagePack, TOML, TSV, XML, YAML |
+| **TXT** | `.txt` | Data & Markup | Yes | Yes | Yes | No | No | Base64, Brotli, DOCX, EPUB, GZIP, LZ4, LZMA, PDF, TXT, XZ |
 | **Markdown** | `.md` | Data & Markup | Yes | Yes | Yes | No | No | Base64, DOCX, EPUB, HTML, PDF, TXT |
 | **HTML** | `.html` | Data & Markup | Yes | Yes | Yes | No | No | Base64, EPUB, Markdown, TXT |
 | **Base64** | `.b64` | Data & Markup | Yes | Yes | Yes | No | No | Base64, TXT |
-| **STL** | `.stl` | 3D Mesh | Yes | Yes | Yes | No | No | OBJ, OFF, STL |
-| **OBJ** | `.obj` | 3D Mesh | Yes | Yes | Yes | No | No | OBJ, OFF, STL |
-| **OFF** | `.off` | 3D Mesh | Yes | Yes | Yes | No | No | OBJ, OFF, STL |
+| **STL** | `.stl` | 3D Mesh | Yes | Yes | Yes | No | No | 3MF, GLB, GLTF, OBJ, OFF, PLY, STL |
+| **OBJ** | `.obj` | 3D Mesh | Yes | Yes | Yes | No | No | 3MF, GLB, GLTF, OBJ, OFF, PLY, STL |
+| **OFF** | `.off` | 3D Mesh | Yes | Yes | Yes | No | No | 3MF, GLB, GLTF, OBJ, OFF, PLY, STL |
+| **PLY** | `.ply` | 3D Mesh | Yes | Yes | Yes | No | No | 3MF, GLB, GLTF, OBJ, OFF, PLY, STL |
+| **GLTF** | `.gltf` | 3D Mesh | Yes | Yes | Yes | No | No | 3MF, GLB, GLTF, OBJ, OFF, PLY, STL |
+| **GLB** | `.glb` | 3D Mesh | Yes | Yes | Yes | No | No | 3MF, GLB, GLTF, OBJ, OFF, PLY, STL |
+| **3MF** | `.3mf` | 3D Mesh | Yes | Yes | Yes | No | No | 3MF, GLB, GLTF, OBJ, OFF, PLY, STL |
 | **GeoJSON** | `.geojson` | GIS & Geospatial | Yes | Yes | Yes | No | No | GPX, GeoJSON, KML, KMZ |
 | **GPX** | `.gpx` | GIS & Geospatial | Yes | Yes | Yes | No | No | GPX, GeoJSON, KML, KMZ |
 | **KML** | `.kml` | GIS & Geospatial | Yes | Yes | Yes | No | No | GPX, GeoJSON, KML, KMZ |
 | **KMZ** | `.kmz` | GIS & Geospatial | Yes | Yes | Yes | No | No | GPX, GeoJSON, KML, KMZ |
-| **TTF** | `.ttf` | Font | Yes | No | Yes | No | No | — |
-| **OTF** | `.otf` | Font | Yes | No | Yes | No | No | — |
+| **SHP** | `.shp` | GIS & Geospatial | Yes | No | Yes | No | No | GPX, GeoJSON, KML, KMZ |
+| **TTF** | `.ttf` | Font | Yes | Yes | Yes | No | No | WOFF |
+| **OTF** | `.otf` | Font | Yes | Yes | Yes | No | No | WOFF |
 | **TTC** | `.ttc` | Font | Yes | No | Yes | No | No | — |
+| **WOFF** | `.woff` | Font | Yes | Yes | Yes | No | No | OTF, TTF |
 
 ## Conversion Graph by Engine & Semantic
 
-### `rust-archive` (69 edges)
+### `rust-archive` (97 edges)
 
 | Source | Target | Operation | Semantic | Fidelity | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -125,6 +143,11 @@
 | TAR.XZ | TAR | Convert | Archive repack | With limitations | Extracts to temp staging and re-archives (Zip-Slip guarded) |
 | TAR.XZ | TAR.GZ | Convert | Archive repack | With limitations | Extracts to temp staging and re-archives (Zip-Slip guarded) |
 | TAR.XZ | TAR.XZ | Convert | Archive repack | With limitations | Repacks archive safely |
+| TAR.BZ2 | ZIP | Convert | Archive repack | With limitations | Read-only TAR.BZ2 extract via pure-Rust bzip2-rs, repacked safely |
+| TAR.BZ2 | 7Z | Convert | Archive repack | With limitations | Read-only TAR.BZ2 extract via pure-Rust bzip2-rs, repacked safely |
+| TAR.BZ2 | TAR | Convert | Archive repack | With limitations | Read-only TAR.BZ2 extract via pure-Rust bzip2-rs, repacked safely |
+| TAR.BZ2 | TAR.GZ | Convert | Archive repack | With limitations | Read-only TAR.BZ2 extract via pure-Rust bzip2-rs, repacked safely |
+| TAR.BZ2 | TAR.XZ | Convert | Archive repack | With limitations | Read-only TAR.BZ2 extract via pure-Rust bzip2-rs, repacked safely |
 | RAR | ZIP | Convert | Archive repack | With limitations | Read-only RAR4/RAR5 extract via UnRAR, repacked safely |
 | RAR | 7Z | Convert | Archive repack | With limitations | Read-only RAR4/RAR5 extract via UnRAR, repacked safely |
 | RAR | TAR | Convert | Archive repack | With limitations | Read-only RAR4/RAR5 extract via UnRAR, repacked safely |
@@ -140,37 +163,60 @@
 | GZIP | GZIP | Convert | Compression | Lossless | Recompresses single-file stream losslessly |
 | GZIP | XZ | Convert | Archive repack | Lossless | Recompresses single-file stream losslessly |
 | GZIP | LZMA | Convert | Archive repack | Lossless | Recompresses single-file stream losslessly |
+| GZIP | LZ4 | Convert | Archive repack | Lossless | Recompresses single-file stream losslessly |
 | GZIP | Brotli | Convert | Archive repack | Lossless | Recompresses single-file stream losslessly |
 | XZ | GZIP | Convert | Archive repack | Lossless | Recompresses single-file stream losslessly |
 | XZ | XZ | Convert | Compression | Lossless | Recompresses single-file stream losslessly |
 | XZ | LZMA | Convert | Archive repack | Lossless | Recompresses single-file stream losslessly |
+| XZ | LZ4 | Convert | Archive repack | Lossless | Recompresses single-file stream losslessly |
 | XZ | Brotli | Convert | Archive repack | Lossless | Recompresses single-file stream losslessly |
 | LZMA | GZIP | Convert | Archive repack | Lossless | Recompresses single-file stream losslessly |
 | LZMA | XZ | Convert | Archive repack | Lossless | Recompresses single-file stream losslessly |
 | LZMA | LZMA | Convert | Compression | Lossless | Recompresses single-file stream losslessly |
+| LZMA | LZ4 | Convert | Archive repack | Lossless | Recompresses single-file stream losslessly |
 | LZMA | Brotli | Convert | Archive repack | Lossless | Recompresses single-file stream losslessly |
+| LZ4 | GZIP | Convert | Archive repack | Lossless | Recompresses single-file stream losslessly |
+| LZ4 | XZ | Convert | Archive repack | Lossless | Recompresses single-file stream losslessly |
+| LZ4 | LZMA | Convert | Archive repack | Lossless | Recompresses single-file stream losslessly |
+| LZ4 | LZ4 | Convert | Compression | Lossless | Recompresses single-file stream losslessly |
+| LZ4 | Brotli | Convert | Archive repack | Lossless | Recompresses single-file stream losslessly |
 | Brotli | GZIP | Convert | Archive repack | Lossless | Recompresses single-file stream losslessly |
 | Brotli | XZ | Convert | Archive repack | Lossless | Recompresses single-file stream losslessly |
 | Brotli | LZMA | Convert | Archive repack | Lossless | Recompresses single-file stream losslessly |
+| Brotli | LZ4 | Convert | Archive repack | Lossless | Recompresses single-file stream losslessly |
 | Brotli | Brotli | Convert | Compression | Lossless | Recompresses single-file stream losslessly |
+| ZSTD | GZIP | Convert | Archive repack | Lossless | Pure-Rust decompress and recompress losslessly |
+| ZSTD | XZ | Convert | Archive repack | Lossless | Pure-Rust decompress and recompress losslessly |
+| ZSTD | LZMA | Convert | Archive repack | Lossless | Pure-Rust decompress and recompress losslessly |
+| ZSTD | LZ4 | Convert | Archive repack | Lossless | Pure-Rust decompress and recompress losslessly |
+| ZSTD | Brotli | Convert | Archive repack | Lossless | Pure-Rust decompress and recompress losslessly |
+| BZ2 | GZIP | Convert | Archive repack | Lossless | Pure-Rust decompress and recompress losslessly |
+| BZ2 | XZ | Convert | Archive repack | Lossless | Pure-Rust decompress and recompress losslessly |
+| BZ2 | LZMA | Convert | Archive repack | Lossless | Pure-Rust decompress and recompress losslessly |
+| BZ2 | LZ4 | Convert | Archive repack | Lossless | Pure-Rust decompress and recompress losslessly |
+| BZ2 | Brotli | Convert | Archive repack | Lossless | Pure-Rust decompress and recompress losslessly |
 | TXT | GZIP | Convert | Compression | Lossless | Single-stream lossless compression |
 | TXT | XZ | Convert | Compression | Lossless | Single-stream lossless compression |
 | TXT | LZMA | Convert | Compression | Lossless | Single-stream lossless compression |
+| TXT | LZ4 | Convert | Compression | Lossless | Single-stream lossless compression |
 | TXT | Brotli | Convert | Compression | Lossless | Single-stream lossless compression |
 | JSON | GZIP | Convert | Compression | Lossless | Single-stream lossless compression |
 | JSON | XZ | Convert | Compression | Lossless | Single-stream lossless compression |
 | JSON | LZMA | Convert | Compression | Lossless | Single-stream lossless compression |
+| JSON | LZ4 | Convert | Compression | Lossless | Single-stream lossless compression |
 | JSON | Brotli | Convert | Compression | Lossless | Single-stream lossless compression |
 | CSV | GZIP | Convert | Compression | Lossless | Single-stream lossless compression |
 | CSV | XZ | Convert | Compression | Lossless | Single-stream lossless compression |
 | CSV | LZMA | Convert | Compression | Lossless | Single-stream lossless compression |
+| CSV | LZ4 | Convert | Compression | Lossless | Single-stream lossless compression |
 | CSV | Brotli | Convert | Compression | Lossless | Single-stream lossless compression |
 | XML | GZIP | Convert | Compression | Lossless | Single-stream lossless compression |
 | XML | XZ | Convert | Compression | Lossless | Single-stream lossless compression |
 | XML | LZMA | Convert | Compression | Lossless | Single-stream lossless compression |
+| XML | LZ4 | Convert | Compression | Lossless | Single-stream lossless compression |
 | XML | Brotli | Convert | Compression | Lossless | Single-stream lossless compression |
 
-### `rust-audio` (18 edges)
+### `rust-audio` (24 edges)
 
 | Source | Target | Operation | Semantic | Fidelity | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -186,14 +232,20 @@
 | M4A | FLAC | Convert | Codec transcode | With limitations | Exports lossless 16-bit FLAC |
 | AIFF | WAV | Convert | Codec transcode | Lossless | Exports 16-bit or 24-bit PCM WAV |
 | AIFF | FLAC | Convert | Codec transcode | Lossless | Exports lossless 16-bit FLAC |
+| CAF | WAV | Convert | Codec transcode | Lossless | Exports 16-bit or 24-bit PCM WAV |
+| CAF | FLAC | Convert | Codec transcode | Lossless | Exports lossless 16-bit FLAC |
 | MP4 | WAV | Convert | Codec transcode | With limitations | Extracts and decodes primary audio stream |
 | MP4 | FLAC | Convert | Codec transcode | With limitations | Extracts and decodes primary audio stream |
+| M4V | WAV | Convert | Codec transcode | With limitations | Extracts and decodes primary audio stream |
+| M4V | FLAC | Convert | Codec transcode | With limitations | Extracts and decodes primary audio stream |
+| MOV | WAV | Convert | Codec transcode | With limitations | Extracts and decodes primary audio stream |
+| MOV | FLAC | Convert | Codec transcode | With limitations | Extracts and decodes primary audio stream |
 | MKV | WAV | Convert | Codec transcode | With limitations | Extracts and decodes primary audio stream |
 | MKV | FLAC | Convert | Codec transcode | With limitations | Extracts and decodes primary audio stream |
 | WebM | WAV | Convert | Codec transcode | With limitations | Extracts and decodes primary audio stream |
 | WebM | FLAC | Convert | Codec transcode | With limitations | Extracts and decodes primary audio stream |
 
-### `rust-data-markup` (151 edges)
+### `rust-data-markup` (223 edges)
 
 | Source | Target | Operation | Semantic | Fidelity | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -206,6 +258,8 @@
 | JSON | INI | Convert | Data serialization | With limitations | Flattens 1-2 level mappings |
 | JSON | CSV | Convert | Data serialization | With limitations | Tabular array of flat objects |
 | JSON | TSV | Convert | Data serialization | With limitations | Tabular array of flat objects |
+| JSON | MessagePack | Convert | Data serialization | Lossless | — |
+| JSON | CBOR | Convert | Data serialization | Lossless | — |
 | JSON | Base64 | Convert | Data serialization | Lossless | Base64-encodes file bytes |
 | JSONL | JSON | Convert | Data serialization | Lossless | — |
 | JSONL | JSONL | Convert | Data serialization | Lossless | — |
@@ -216,6 +270,8 @@
 | JSONL | INI | Convert | Data serialization | With limitations | Flattens 1-2 level mappings |
 | JSONL | CSV | Convert | Data serialization | With limitations | Tabular array of flat objects |
 | JSONL | TSV | Convert | Data serialization | With limitations | Tabular array of flat objects |
+| JSONL | MessagePack | Convert | Data serialization | Lossless | — |
+| JSONL | CBOR | Convert | Data serialization | Lossless | — |
 | JSONL | Base64 | Convert | Data serialization | Lossless | Base64-encodes file bytes |
 | JSON5 | JSON | Convert | Data serialization | With limitations | Comments stripped on export |
 | JSON5 | JSONL | Convert | Data serialization | With limitations | Comments stripped on export |
@@ -226,6 +282,8 @@
 | JSON5 | INI | Convert | Data serialization | With limitations | Comments stripped on export |
 | JSON5 | CSV | Convert | Data serialization | With limitations | Comments stripped on export |
 | JSON5 | TSV | Convert | Data serialization | With limitations | Comments stripped on export |
+| JSON5 | MessagePack | Convert | Data serialization | With limitations | Comments stripped on export |
+| JSON5 | CBOR | Convert | Data serialization | With limitations | Comments stripped on export |
 | JSON5 | Base64 | Convert | Data serialization | Lossless | Base64-encodes file bytes |
 | TOML | JSON | Convert | Data serialization | Lossless | — |
 | TOML | JSONL | Convert | Data serialization | Lossless | — |
@@ -236,6 +294,8 @@
 | TOML | INI | Convert | Data serialization | With limitations | Flattens 1-2 level mappings |
 | TOML | CSV | Convert | Data serialization | With limitations | Tabular array of flat objects |
 | TOML | TSV | Convert | Data serialization | With limitations | Tabular array of flat objects |
+| TOML | MessagePack | Convert | Data serialization | Lossless | — |
+| TOML | CBOR | Convert | Data serialization | Lossless | — |
 | TOML | Base64 | Convert | Data serialization | Lossless | Base64-encodes file bytes |
 | YAML | JSON | Convert | Data serialization | With limitations | — |
 | YAML | JSONL | Convert | Data serialization | With limitations | — |
@@ -246,6 +306,8 @@
 | YAML | INI | Convert | Data serialization | With limitations | Flattens 1-2 level mappings |
 | YAML | CSV | Convert | Data serialization | With limitations | Tabular array of flat objects |
 | YAML | TSV | Convert | Data serialization | With limitations | Tabular array of flat objects |
+| YAML | MessagePack | Convert | Data serialization | With limitations | — |
+| YAML | CBOR | Convert | Data serialization | With limitations | — |
 | YAML | Base64 | Convert | Data serialization | Lossless | Base64-encodes file bytes |
 | XML | JSON | Convert | Data serialization | With limitations | Maps XML elements/@attrs/#text cleanly |
 | XML | JSONL | Convert | Data serialization | With limitations | Maps XML elements/@attrs/#text cleanly |
@@ -256,6 +318,8 @@
 | XML | INI | Convert | Data serialization | With limitations | Flattens 1-2 level mappings |
 | XML | CSV | Convert | Data serialization | With limitations | Tabular array of flat objects |
 | XML | TSV | Convert | Data serialization | With limitations | Tabular array of flat objects |
+| XML | MessagePack | Convert | Data serialization | With limitations | Maps XML elements/@attrs/#text cleanly |
+| XML | CBOR | Convert | Data serialization | With limitations | Maps XML elements/@attrs/#text cleanly |
 | XML | Base64 | Convert | Data serialization | Lossless | Base64-encodes file bytes |
 | INI | JSON | Convert | Data serialization | Lossless | — |
 | INI | JSONL | Convert | Data serialization | Lossless | — |
@@ -266,6 +330,8 @@
 | INI | INI | Convert | Data serialization | Lossless | Flattens 1-2 level mappings |
 | INI | CSV | Convert | Data serialization | With limitations | Tabular array of flat objects |
 | INI | TSV | Convert | Data serialization | With limitations | Tabular array of flat objects |
+| INI | MessagePack | Convert | Data serialization | Lossless | — |
+| INI | CBOR | Convert | Data serialization | Lossless | — |
 | INI | Base64 | Convert | Data serialization | Lossless | Base64-encodes file bytes |
 | CSV | JSON | Convert | Data serialization | Lossless | — |
 | CSV | JSONL | Convert | Data serialization | Lossless | — |
@@ -276,6 +342,8 @@
 | CSV | INI | Convert | Data serialization | With limitations | Flattens 1-2 level mappings |
 | CSV | CSV | Convert | Data serialization | Lossless | Tabular array of flat objects |
 | CSV | TSV | Convert | Data serialization | With limitations | Tabular array of flat objects |
+| CSV | MessagePack | Convert | Data serialization | Lossless | — |
+| CSV | CBOR | Convert | Data serialization | Lossless | — |
 | CSV | Base64 | Convert | Data serialization | Lossless | Base64-encodes file bytes |
 | TSV | JSON | Convert | Data serialization | Lossless | — |
 | TSV | JSONL | Convert | Data serialization | Lossless | — |
@@ -286,7 +354,33 @@
 | TSV | INI | Convert | Data serialization | With limitations | Flattens 1-2 level mappings |
 | TSV | CSV | Convert | Data serialization | With limitations | Tabular array of flat objects |
 | TSV | TSV | Convert | Data serialization | Lossless | Tabular array of flat objects |
+| TSV | MessagePack | Convert | Data serialization | Lossless | — |
+| TSV | CBOR | Convert | Data serialization | Lossless | — |
 | TSV | Base64 | Convert | Data serialization | Lossless | Base64-encodes file bytes |
+| MessagePack | JSON | Convert | Data serialization | Lossless | — |
+| MessagePack | JSONL | Convert | Data serialization | Lossless | — |
+| MessagePack | JSON5 | Convert | Data serialization | Lossless | — |
+| MessagePack | TOML | Convert | Data serialization | Lossless | — |
+| MessagePack | YAML | Convert | Data serialization | Lossless | — |
+| MessagePack | XML | Convert | Data serialization | With limitations | Maps XML elements/@attrs/#text cleanly |
+| MessagePack | INI | Convert | Data serialization | With limitations | Flattens 1-2 level mappings |
+| MessagePack | CSV | Convert | Data serialization | With limitations | Tabular array of flat objects |
+| MessagePack | TSV | Convert | Data serialization | With limitations | Tabular array of flat objects |
+| MessagePack | MessagePack | Convert | Data serialization | Lossless | — |
+| MessagePack | CBOR | Convert | Data serialization | Lossless | — |
+| MessagePack | Base64 | Convert | Data serialization | Lossless | Base64-encodes file bytes |
+| CBOR | JSON | Convert | Data serialization | Lossless | — |
+| CBOR | JSONL | Convert | Data serialization | Lossless | — |
+| CBOR | JSON5 | Convert | Data serialization | Lossless | — |
+| CBOR | TOML | Convert | Data serialization | Lossless | — |
+| CBOR | YAML | Convert | Data serialization | Lossless | — |
+| CBOR | XML | Convert | Data serialization | With limitations | Maps XML elements/@attrs/#text cleanly |
+| CBOR | INI | Convert | Data serialization | With limitations | Flattens 1-2 level mappings |
+| CBOR | CSV | Convert | Data serialization | With limitations | Tabular array of flat objects |
+| CBOR | TSV | Convert | Data serialization | With limitations | Tabular array of flat objects |
+| CBOR | MessagePack | Convert | Data serialization | Lossless | — |
+| CBOR | CBOR | Convert | Data serialization | Lossless | — |
+| CBOR | Base64 | Convert | Data serialization | Lossless | Base64-encodes file bytes |
 | XLSX | CSV | Convert | Structural conversion | With limitations | Exports selected worksheet (default sheet 0) |
 | XLSX | TSV | Convert | Structural conversion | With limitations | Exports selected worksheet (default sheet 0) |
 | XLSX | JSON | Convert | Structural conversion | With limitations | Exports selected worksheet (default sheet 0) |
@@ -308,6 +402,8 @@
 | SRT | LRC | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
 | SRT | ASS | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
 | SRT | SSA | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
+| SRT | TTML | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
+| SRT | SUB | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
 | SRT | TXT | Convert | Text extraction | Extract only | Extracts cue dialogue text |
 | VTT | SRT | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
 | VTT | VTT | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
@@ -315,6 +411,8 @@
 | VTT | LRC | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
 | VTT | ASS | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
 | VTT | SSA | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
+| VTT | TTML | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
+| VTT | SUB | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
 | VTT | TXT | Convert | Text extraction | Extract only | Extracts cue dialogue text |
 | SBV | SRT | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
 | SBV | VTT | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
@@ -322,6 +420,8 @@
 | SBV | LRC | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
 | SBV | ASS | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
 | SBV | SSA | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
+| SBV | TTML | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
+| SBV | SUB | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
 | SBV | TXT | Convert | Text extraction | Extract only | Extracts cue dialogue text |
 | LRC | SRT | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
 | LRC | VTT | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
@@ -329,6 +429,8 @@
 | LRC | LRC | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
 | LRC | ASS | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
 | LRC | SSA | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
+| LRC | TTML | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
+| LRC | SUB | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
 | LRC | TXT | Convert | Text extraction | Extract only | Extracts cue dialogue text |
 | ASS | SRT | Convert | Structural conversion | With limitations | Supports optional timestamp shift & FPS scaling |
 | ASS | VTT | Convert | Structural conversion | With limitations | Supports optional timestamp shift & FPS scaling |
@@ -336,6 +438,8 @@
 | ASS | LRC | Convert | Structural conversion | With limitations | Supports optional timestamp shift & FPS scaling |
 | ASS | ASS | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
 | ASS | SSA | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
+| ASS | TTML | Convert | Structural conversion | With limitations | Supports optional timestamp shift & FPS scaling |
+| ASS | SUB | Convert | Structural conversion | With limitations | Supports optional timestamp shift & FPS scaling |
 | ASS | TXT | Convert | Text extraction | Extract only | Extracts cue dialogue text |
 | SSA | SRT | Convert | Structural conversion | With limitations | Supports optional timestamp shift & FPS scaling |
 | SSA | VTT | Convert | Structural conversion | With limitations | Supports optional timestamp shift & FPS scaling |
@@ -343,7 +447,27 @@
 | SSA | LRC | Convert | Structural conversion | With limitations | Supports optional timestamp shift & FPS scaling |
 | SSA | ASS | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
 | SSA | SSA | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
+| SSA | TTML | Convert | Structural conversion | With limitations | Supports optional timestamp shift & FPS scaling |
+| SSA | SUB | Convert | Structural conversion | With limitations | Supports optional timestamp shift & FPS scaling |
 | SSA | TXT | Convert | Text extraction | Extract only | Extracts cue dialogue text |
+| TTML | SRT | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
+| TTML | VTT | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
+| TTML | SBV | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
+| TTML | LRC | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
+| TTML | ASS | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
+| TTML | SSA | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
+| TTML | TTML | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
+| TTML | SUB | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
+| TTML | TXT | Convert | Text extraction | Extract only | Extracts cue dialogue text |
+| SUB | SRT | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
+| SUB | VTT | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
+| SUB | SBV | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
+| SUB | LRC | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
+| SUB | ASS | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
+| SUB | SSA | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
+| SUB | TTML | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
+| SUB | SUB | Convert | Structural conversion | Lossless | Supports optional timestamp shift & FPS scaling |
+| SUB | TXT | Convert | Text extraction | Extract only | Extracts cue dialogue text |
 | TXT | TXT | Convert | Data serialization | Lossless | Normalizes line endings to LF |
 | TXT | Base64 | Convert | Data serialization | Lossless | Encodes bytes to Base64 |
 | Base64 | TXT | Convert | Data serialization | Lossless | Decodes Base64 payload |
@@ -362,7 +486,16 @@
 | HTML | EPUB | Convert | Structural conversion | Structural | — |
 | RTF | TXT | Convert | Text extraction | Extract only | Best-effort RTF control-word/hex/Unicode text extraction |
 
-### `rust-gis` (16 edges)
+### `rust-font` (4 edges)
+
+| Source | Target | Operation | Semantic | Fidelity | Notes |
+| :--- | :--- | :--- | :--- | :--- | :--- |
+| TTF | WOFF | Convert | Compression | Lossless | Wraps SFNT tables in WOFF 1.0 with zlib compression |
+| OTF | WOFF | Convert | Compression | Lossless | Wraps OpenType/CFF tables in WOFF 1.0 with zlib compression |
+| WOFF | TTF | Convert | Decompression | Lossless | Unwraps WOFF 1.0 SFNT tables to TTF |
+| WOFF | OTF | Convert | Decompression | Lossless | Unwraps WOFF 1.0 SFNT tables to OTF |
+
+### `rust-gis` (20 edges)
 
 | Source | Target | Operation | Semantic | Fidelity | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -382,8 +515,12 @@
 | KMZ | GPX | Convert | Geospatial conversion | With limitations | WGS84 (EPSG:4326) points & linestrings/tracks |
 | KMZ | KML | Convert | Geospatial conversion | With limitations | WGS84 (EPSG:4326) points & linestrings/tracks |
 | KMZ | KMZ | Convert | Geospatial conversion | With limitations | WGS84 (EPSG:4326) points & linestrings/tracks |
+| SHP | GeoJSON | Convert | Geospatial conversion | With limitations | Read-only ESRI Shapefile geometry; checks sibling .prj sidecar |
+| SHP | GPX | Convert | Geospatial conversion | With limitations | Read-only ESRI Shapefile geometry; checks sibling .prj sidecar |
+| SHP | KML | Convert | Geospatial conversion | With limitations | Read-only ESRI Shapefile geometry; checks sibling .prj sidecar |
+| SHP | KMZ | Convert | Geospatial conversion | With limitations | Read-only ESRI Shapefile geometry; checks sibling .prj sidecar |
 
-### `rust-image` (208 edges)
+### `rust-image` (221 edges)
 
 | Source | Target | Operation | Semantic | Fidelity | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
@@ -569,6 +706,19 @@
 | Farbfeld | HDR | Convert | Format conversion | With limitations | Alpha flattened onto background color |
 | Farbfeld | EXR | Convert | Format conversion | Lossless | — |
 | Farbfeld | Farbfeld | Convert | Format conversion | Lossless | — |
+| JXL | PNG | Convert | Format conversion | Lossless | — |
+| JXL | JPEG | Convert | Format conversion | Lossy | Alpha flattened onto background color |
+| JXL | WebP | Convert | Format conversion | Lossless | Lossless WebP output |
+| JXL | GIF | Convert | Format conversion | Lossy | — |
+| JXL | BMP | Convert | Format conversion | With limitations | Alpha flattened onto background color |
+| JXL | TIFF | Convert | Format conversion | Lossless | — |
+| JXL | ICO | Convert | Format conversion | With limitations | Capped at 256x256 px |
+| JXL | QOI | Convert | Format conversion | Lossless | — |
+| JXL | TGA | Convert | Format conversion | Lossless | — |
+| JXL | PNM | Convert | Format conversion | With limitations | Alpha flattened onto background color |
+| JXL | HDR | Convert | Format conversion | With limitations | Alpha flattened onto background color |
+| JXL | EXR | Convert | Format conversion | Lossless | — |
+| JXL | Farbfeld | Convert | Format conversion | Lossless | — |
 | SVG | PNG | Convert | Rasterization | Lossy | Rasterized via pure-Rust resvg |
 | SVG | JPEG | Convert | Rasterization | Lossy | Rasterized via pure-Rust resvg |
 | SVG | WebP | Convert | Rasterization | Lossy | Rasterized via pure-Rust resvg |
@@ -596,19 +746,59 @@
 | SVGZ | EXR | Convert | Rasterization | Lossy | Rasterized via pure-Rust resvg |
 | SVGZ | Farbfeld | Convert | Rasterization | Lossy | Rasterized via pure-Rust resvg |
 
-### `rust-mesh3d` (9 edges)
+### `rust-mesh3d` (49 edges)
 
 | Source | Target | Operation | Semantic | Fidelity | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | STL | STL | Convert | 3D geometry conversion | Lossless | Exports binary STL triangle mesh (no materials/UVs) |
 | STL | OBJ | Convert | 3D geometry conversion | Lossless | Pure-Rust triangle mesh conversion |
 | STL | OFF | Convert | 3D geometry conversion | Lossless | Pure-Rust triangle mesh conversion |
+| STL | PLY | Convert | 3D geometry conversion | Lossless | Pure-Rust triangle mesh conversion |
+| STL | GLTF | Convert | 3D geometry conversion | Lossless | Exports embedded glTF 2.0 JSON triangle mesh |
+| STL | GLB | Convert | 3D geometry conversion | Lossless | Exports binary glTF 2.0 triangle mesh |
+| STL | 3MF | Convert | 3D geometry conversion | Lossless | Exports 3MF (ZIP + XML) triangle mesh |
 | OBJ | STL | Convert | 3D geometry conversion | With limitations | Exports binary STL triangle mesh (no materials/UVs) |
 | OBJ | OBJ | Convert | 3D geometry conversion | Lossless | Pure-Rust triangle mesh conversion |
 | OBJ | OFF | Convert | 3D geometry conversion | With limitations | Pure-Rust triangle mesh conversion |
+| OBJ | PLY | Convert | 3D geometry conversion | With limitations | Pure-Rust triangle mesh conversion |
+| OBJ | GLTF | Convert | 3D geometry conversion | With limitations | Exports embedded glTF 2.0 JSON triangle mesh |
+| OBJ | GLB | Convert | 3D geometry conversion | With limitations | Exports binary glTF 2.0 triangle mesh |
+| OBJ | 3MF | Convert | 3D geometry conversion | With limitations | Exports 3MF (ZIP + XML) triangle mesh |
 | OFF | STL | Convert | 3D geometry conversion | Lossless | Exports binary STL triangle mesh (no materials/UVs) |
 | OFF | OBJ | Convert | 3D geometry conversion | Lossless | Pure-Rust triangle mesh conversion |
 | OFF | OFF | Convert | 3D geometry conversion | Lossless | Pure-Rust triangle mesh conversion |
+| OFF | PLY | Convert | 3D geometry conversion | Lossless | Pure-Rust triangle mesh conversion |
+| OFF | GLTF | Convert | 3D geometry conversion | Lossless | Exports embedded glTF 2.0 JSON triangle mesh |
+| OFF | GLB | Convert | 3D geometry conversion | Lossless | Exports binary glTF 2.0 triangle mesh |
+| OFF | 3MF | Convert | 3D geometry conversion | Lossless | Exports 3MF (ZIP + XML) triangle mesh |
+| PLY | STL | Convert | 3D geometry conversion | Lossless | Exports binary STL triangle mesh (no materials/UVs) |
+| PLY | OBJ | Convert | 3D geometry conversion | Lossless | Pure-Rust triangle mesh conversion |
+| PLY | OFF | Convert | 3D geometry conversion | Lossless | Pure-Rust triangle mesh conversion |
+| PLY | PLY | Convert | 3D geometry conversion | Lossless | Pure-Rust triangle mesh conversion |
+| PLY | GLTF | Convert | 3D geometry conversion | Lossless | Exports embedded glTF 2.0 JSON triangle mesh |
+| PLY | GLB | Convert | 3D geometry conversion | Lossless | Exports binary glTF 2.0 triangle mesh |
+| PLY | 3MF | Convert | 3D geometry conversion | Lossless | Exports 3MF (ZIP + XML) triangle mesh |
+| GLTF | STL | Convert | 3D geometry conversion | With limitations | Exports binary STL triangle mesh (no materials/UVs) |
+| GLTF | OBJ | Convert | 3D geometry conversion | With limitations | Pure-Rust triangle mesh conversion |
+| GLTF | OFF | Convert | 3D geometry conversion | With limitations | Pure-Rust triangle mesh conversion |
+| GLTF | PLY | Convert | 3D geometry conversion | With limitations | Pure-Rust triangle mesh conversion |
+| GLTF | GLTF | Convert | 3D geometry conversion | Lossless | Exports embedded glTF 2.0 JSON triangle mesh |
+| GLTF | GLB | Convert | 3D geometry conversion | With limitations | Exports binary glTF 2.0 triangle mesh |
+| GLTF | 3MF | Convert | 3D geometry conversion | With limitations | Exports 3MF (ZIP + XML) triangle mesh |
+| GLB | STL | Convert | 3D geometry conversion | With limitations | Exports binary STL triangle mesh (no materials/UVs) |
+| GLB | OBJ | Convert | 3D geometry conversion | With limitations | Pure-Rust triangle mesh conversion |
+| GLB | OFF | Convert | 3D geometry conversion | With limitations | Pure-Rust triangle mesh conversion |
+| GLB | PLY | Convert | 3D geometry conversion | With limitations | Pure-Rust triangle mesh conversion |
+| GLB | GLTF | Convert | 3D geometry conversion | With limitations | Exports embedded glTF 2.0 JSON triangle mesh |
+| GLB | GLB | Convert | 3D geometry conversion | Lossless | Exports binary glTF 2.0 triangle mesh |
+| GLB | 3MF | Convert | 3D geometry conversion | With limitations | Exports 3MF (ZIP + XML) triangle mesh |
+| 3MF | STL | Convert | 3D geometry conversion | With limitations | Exports binary STL triangle mesh (no materials/UVs) |
+| 3MF | OBJ | Convert | 3D geometry conversion | With limitations | Pure-Rust triangle mesh conversion |
+| 3MF | OFF | Convert | 3D geometry conversion | With limitations | Pure-Rust triangle mesh conversion |
+| 3MF | PLY | Convert | 3D geometry conversion | With limitations | Pure-Rust triangle mesh conversion |
+| 3MF | GLTF | Convert | 3D geometry conversion | With limitations | Exports embedded glTF 2.0 JSON triangle mesh |
+| 3MF | GLB | Convert | 3D geometry conversion | With limitations | Exports binary glTF 2.0 triangle mesh |
+| 3MF | 3MF | Convert | 3D geometry conversion | Lossless | Exports 3MF (ZIP + XML) triangle mesh |
 
 ### `rust-office-writer` (7 edges)
 
@@ -622,10 +812,12 @@
 | Markdown | PDF | Convert | Document rendering | Structural | Structural PDF 1.4 with Helvetica pagination |
 | TXT | PDF | Convert | Document rendering | Structural | Paginated plain-text PDF 1.4 |
 
-### `rust-vector-pdf` (2 edges)
+### `rust-vector-pdf` (4 edges)
 
 | Source | Target | Operation | Semantic | Fidelity | Notes |
 | :--- | :--- | :--- | :--- | :--- | :--- |
 | SVG | PDF | Convert | Vector conversion | Structural | Preserves vector paths, solid fills, and strokes in PDF 1.4 |
 | SVGZ | PDF | Convert | Vector conversion | Structural | Decompresses SVGZ and writes native vector paths to PDF 1.4 |
+| DXF | SVG | Convert | Vector conversion | With limitations | Converts 2D DXF subset (LINE/LWPOLYLINE/CIRCLE/ARC) to SVG |
+| DXF | PDF | Convert | Vector conversion | With limitations | Converts 2D DXF subset to SVG then native PDF 1.4 vector paths |
 

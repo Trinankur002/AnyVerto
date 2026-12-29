@@ -31,4 +31,29 @@
   - [x] Fixed 10 phantom registry pairs, `Base64 → Base64`, `.m4a`/`.xls` detection, magic-byte metadata stripping, XML entity decoding, media collision safety, and CLI parity.
   - [x] **9 native self-contained engines**: added `SVG/SVGZ → PDF` (vector), `DDS`/`Farbfeld`/`GIF` anim/transforms, `TAR.XZ`/`GZIP`/`XZ`/`LZMA`/`Brotli` + archive list/verify, `M4A`/`AIFF`/`MKV`/`WebM` audio + 24-bit WAV + audio inspect, `YAML`/`XML`/`JSON5`/`INI`/`HTML→MD`/`SBV`/`LRC`/`ASS`/`SSA`/RFC 4180 CSV/`encoding_rs`, `MD→PDF` + PDF rotate/text extract, `FB2`/`EPUB 3`/`RTF`, `STL↔OBJ↔OFF`, `GeoJSON↔GPX↔KML↔KMZ`, `TTF/OTF/TTC` inspect.
   - [x] Generated `docs/FORMAT_COMPATIBILITY.md`, `docs/format_matrix.json`, and `docs/CONVERSION_ARCHITECTURE.md`.
-- [ ] **Phase 7 — Hardening, Video/CAD R&D & Release** — Pure-Rust lossy audio (`MP3`/`Opus`), `AVIF`/`JXL`/`HEIC`, video container remuxing, Toolbox UI + `Ctrl+K` command palette + theme modes, SQLite store, fuzz/property tests, release installer, code signing.
+- [ ] **Phase 4A & 4B — Advanced Processing & Specialized Subsystems (v0.5.0)**
+  - [ ] **4A — High-ROI Formats & Codecs**
+    - [ ] Modern Images: `JXL` decode (`jxl-oxide`), `TIFF` multi-page split/extract/create, contact sheet & crop, ICC/EXIF preservation check; feasibility audit for `AVIF`, `HEIC`, and Camera `RAW` (`rawler` LGPL-2.1).
+    - [ ] Audio: `CAF`/`ALAC` decode (`symphonia`), sample-rate/channel conversion, trim/split/merge, audio tag inspect/preserve (`lofty`), waveform peak extraction; feasibility audit for pure-Rust `MP3`/`Opus` encoding.
+    - [ ] Archives & Streams: `ZSTD` (`ruzstd`), `TAR.BZ2`/`BZ2`, `LZ4` (`lz4_flex`), `CAB` extract, archive password support, batch extract-to-subfolders.
+    - [ ] Data, Docs, Subtitles & Fonts: `MessagePack` (`rmp-serde`), `CBOR` (`ciborium`), `TTML`/`DFXP` & MicroDVD/SAMI subtitles, `TTF/OTF ↔ WOFF` + `TTC/OTC` unpacking, `PDF` page reordering & `hayro` pure-Rust rasterization audit.
+  - [ ] **4B — Specialized Subsystems**
+    - [ ] **CAD & 3D (`rust-mesh3d`):** `PLY` (ASCII/binary), `GLTF ↔ GLB`, `OBJ/STL/PLY ↔ GLB`, `3MF` (ZIP+XML), and `DXF → SVG/PDF/PNG` subset (`dxf`). Parametric B-rep (`STEP`/`IGES`/`DWG`) remains separate R&D.
+    - [ ] **GIS (`rust-gis`):** `SHP`/`SHX`/`DBF` inspect & convert with explicit `.prj` CRS sidecar warnings.
+    - [ ] **Video (`rust-video`):** Container metadata/stream inspection (`MP4`, `MKV`, `WebM`, `MOV`, `M4V`) and audio-track extraction; R&D report for pure-Rust remuxing and `AV1` (`rav1d`/`rav1e`). *(Zero FFmpeg wrappers.)*
+    - [ ] **Scientific / Columnar (feature-gated):** `Parquet`/`Arrow`/`Feather` → `CSV`/`JSON` behind an optional Cargo feature or lazy engine to keep binary size tight.
+- [ ] **Phase 5 — Complete Toolbox Experience & Packaging (v0.6.0)**
+  - [ ] **Distribution & Lifecycle:** Ship **both** a **portable** build (`.exe` / `.zip`) and an **installable** Windows setup (`.msi` or installer `.exe`), with a version-aware **Remove / Uninstall** button in Settings (uninstalls installed builds; cleans app data / removes portable binaries safely for portable builds).
+  - [ ] **First-Run Context Menu Setup:** On first launch, prompt the user whether to add the Windows right-click **`Convert to...`** context menu entry; if accepted, run the registration script with **Administrator elevation** (UAC). Supports selecting **one or many files** and imports all of them into AnyVert via single-instance named-pipe IPC.
+  - [ ] **Output Destination Modes (Settings):** Add **`Ask every time`**, **`Default output folder`**, and **`Same folder as source`** options for converted files.
+  - [ ] **Navigation Cleanup & About Page:** Remove the dedicated **`Engines`** sidebar page and the **`100% Offline`** sidebar card; move built-in engine inventory, offline architecture info, version, license, and credits into a dedicated **`About`** page.
+  - [ ] **Searchable Toolbox & Deep Inspectors:** Expand navigation into `Home`, `Toolbox`, `Conversion`, `Queue`, `History`, `Automation`, `Settings`, and `About`; wire all deep inspectors (PDF, EXIF, audio tags, archive entries, EPUB DRM, 3D mesh, GIS, font tables) into the GPUI UI; add favorites, recent tools, and `Ctrl+K` command palette.
+  - [ ] **Presets, Recipes, Previews & Storage:** Named conversion presets, multi-step recipes, before/after previews with labeled size estimates, opt-in watch folders, and SQLite persistence (`rusqlite`).
+- [ ] **Phase 6 — Multi-Theme Design System & Release Hardening**
+  - [ ] **Selectable Visual Themes / Design Languages:**
+    - **Native Windows** (Fluent / WinUI-inspired)
+    - **Android Jetpack Material 3 You** (tonal surfaces & dynamic accent palettes)
+    - **Apple Glassmorphism** (translucent layered frosted surfaces)
+    - **Minimalist** (clean flat typography-first layout)
+    - Plus Dark / Light / System appearance polarity where supported.
+  - [ ] **Hardening & Release:** Compiled `IExplorerCommand` COM DLL (`anyvert_shell_ext.dll`) for native Win11 top-level menu, property/fuzz tests for parsers/archives, binary size & startup benchmarks, and code-signed release builds.

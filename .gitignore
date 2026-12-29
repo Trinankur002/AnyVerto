@@ -7,6 +7,7 @@
 *.tmp
 *.anyvert.tmp
 /test_samples/
+/dist/
 .env
 .env.*
 

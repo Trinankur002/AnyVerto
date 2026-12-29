@@ -32,23 +32,97 @@ pub struct SessionQueueItem {
     pub options: Option<ConversionOptions>,
 }
 
+/// Controls where converted output files are saved.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum OutputMode {
+    /// Save next to each input file (default).
+    #[default]
+    SameAsSource,
+    /// Save all outputs into the configured default folder.
+    DefaultFolder,
+    /// Prompt the user to choose a destination folder on every batch conversion.
+    AskEveryTime,
+}
+
+impl OutputMode {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::SameAsSource => "Same folder as source",
+            Self::DefaultFolder => "Default output folder",
+            Self::AskEveryTime => "Ask every time",
+        }
+    }
+}
+
+/// Selectable visual theme / design language.
+#[derive(Debug, Clone, Copy, PartialEq, Eq, Default, Serialize, Deserialize)]
+#[serde(rename_all = "snake_case")]
+pub enum ThemePreset {
+    #[default]
+    Obsidian,
+    NativeWindows,
+    Material3You,
+    AppleGlass,
+    Minimalist,
+}
+
+impl ThemePreset {
+    pub const ALL: &'static [Self] = &[
+        Self::Obsidian,
+        Self::NativeWindows,
+        Self::Material3You,
+        Self::AppleGlass,
+        Self::Minimalist,
+    ];
+
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Obsidian => "Obsidian Dark",
+            Self::NativeWindows => "Native Windows",
+            Self::Material3You => "Material 3 You",
+            Self::AppleGlass => "Apple Glass",
+            Self::Minimalist => "Minimalist",
+        }
+    }
+
+    pub const fn subtitle(self) -> &'static str {
+        match self {
+            Self::Obsidian => "Signature dark slate & indigo",
+            Self::NativeWindows => "Win11 Fluent / WinUI style",
+            Self::Material3You => "Android Jetpack tonal palette",
+            Self::AppleGlass => "Frosted translucent layers",
+            Self::Minimalist => "Clean light paper & ink",
+        }
+    }
+}
+
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct PersistedSettings {
     pub output_dir: Option<PathBuf>,
+    #[serde(default)]
+    pub output_mode: OutputMode,
     pub collision: CollisionPolicy,
     pub quality: u8,
     pub max_width: Option<u32>,
     pub concurrency: usize,
+    #[serde(default)]
+    pub theme_preset: ThemePreset,
+    #[serde(default)]
+    pub first_run_context_menu_prompted: bool,
 }
 
 impl Default for PersistedSettings {
     fn default() -> Self {
         Self {
             output_dir: None,
+            output_mode: OutputMode::SameAsSource,
             collision: CollisionPolicy::AutoRename,
             quality: 85,
             max_width: None,
             concurrency: default_concurrency(),
+            theme_preset: ThemePreset::Obsidian,
+            first_run_context_menu_prompted: false,
         }
     }
 }

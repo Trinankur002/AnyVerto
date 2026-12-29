@@ -10,8 +10,8 @@ use std::sync::atomic::{AtomicBool, AtomicUsize, Ordering};
 use std::sync::{Arc, Mutex};
 
 use crate::{
-    DataMarkupEngine, EbookDocumentEngine, GisVectorEngine, Mesh3dEngine, NativeAudioEngine,
-    NativeOfficeWriter, PureArchiveEngine, RasterImageEngine, VectorPdfEngine,
+    DataMarkupEngine, EbookDocumentEngine, FontConvertEngine, GisVectorEngine, Mesh3dEngine,
+    NativeAudioEngine, NativeOfficeWriter, PureArchiveEngine, RasterImageEngine, VectorPdfEngine,
 };
 
 #[derive(Debug, Clone, Default)]
@@ -39,6 +39,7 @@ fn register_builtin_engines(registry: &mut EngineRegistry) {
     registry.register(Arc::new(EbookDocumentEngine::new()));
     registry.register(Arc::new(Mesh3dEngine::new()));
     registry.register(Arc::new(GisVectorEngine::new()));
+    registry.register(Arc::new(FontConvertEngine::new()));
 }
 
 impl Default for AnyvertService {
@@ -665,8 +666,8 @@ mod tests {
         let svc = AnyvertService::new();
         let reg = svc.registry();
         let matrix = reg.compatibility_matrix();
-        assert!(matrix.total_convert_edges > 300);
-        assert_eq!(matrix.engines.len(), 9);
+        assert!(matrix.total_convert_edges > 600);
+        assert_eq!(matrix.engines.len(), 10);
         for edge in &matrix.edges {
             assert!(
                 reg.resolve_engine(Operation::Convert, edge.source, edge.target)
@@ -676,15 +677,21 @@ mod tests {
                 edge.target
             );
         }
-        // Verify SVG -> PDF vector edge and STL -> OBJ edge exist and resolve to the right engines.
-        let svg_pdf = reg
-            .edge_info(Operation::Convert, FileFormat::Svg, FileFormat::Pdf)
-            .expect("SVG -> PDF edge missing");
-        assert_eq!(svg_pdf.engine_id, "rust-vector-pdf");
-        let stl_obj = reg
-            .edge_info(Operation::Convert, FileFormat::Stl, FileFormat::Obj)
-            .expect("STL -> OBJ edge missing");
-        assert_eq!(stl_obj.engine_id, "rust-mesh3d");
+        // Verify Phase 4A/4B edges resolve to the right engines.
+        for (src, dst, expected) in [
+            (FileFormat::Svg, FileFormat::Pdf, "rust-vector-pdf"),
+            (FileFormat::Dxf, FileFormat::Svg, "rust-vector-pdf"),
+            (FileFormat::Jxl, FileFormat::Png, "rust-image"),
+            (FileFormat::Stl, FileFormat::Obj, "rust-mesh3d"),
+            (FileFormat::Glb, FileFormat::Stl, "rust-mesh3d"),
+            (FileFormat::Shp, FileFormat::GeoJson, "rust-gis"),
+            (FileFormat::Ttf, FileFormat::Woff, "rust-font"),
+        ] {
+            let info = reg
+                .edge_info(Operation::Convert, src, dst)
+                .unwrap_or_else(|| panic!("{src} -> {dst} edge missing"));
+            assert_eq!(info.engine_id, expected);
+        }
         // Verify TOML -> CSV and self-repack ZIP -> ZIP now actually execute!
         let dir = tempfile::tempdir().unwrap();
         let toml_path = dir.path().join("cfg.toml");

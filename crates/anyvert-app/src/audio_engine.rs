@@ -28,8 +28,9 @@ pub struct AudioInfo {
 }
 
 /// Pure-Rust native audio engine:
-/// Decodes MP3, WAV, FLAC, OGG, M4A, AIFF, and MP4/MKV/WebM audio tracks via `symphonia 0.6.1`,
-/// encodes 16/24-bit WAV via `hound` and lossless FLAC via `flacenc`.
+/// Decodes MP3, WAV, FLAC, OGG, M4A, AIFF, CAF (incl. ALAC), and MP4/M4V/MOV/MKV/WebM audio
+/// tracks via `symphonia 0.6.1`, inspects tags via `lofty`, and encodes 16/24-bit WAV (`hound`)
+/// or lossless FLAC (`flacenc`) with optional sample-rate conversion and channel mixdown.
 pub struct NativeAudioEngine;
 
 impl NativeAudioEngine {
@@ -53,17 +54,29 @@ impl ConversionEngine for NativeAudioEngine {
             FileFormat::Ogg,
             FileFormat::M4a,
             FileFormat::Aiff,
+            FileFormat::Caf,
             FileFormat::Mp4,
+            FileFormat::M4v,
+            FileFormat::Mov,
             FileFormat::Mkv,
             FileFormat::Webm,
         ];
         let outputs = vec![FileFormat::Wav, FileFormat::Flac];
         let mut edges = Vec::new();
         for &src in &inputs {
-            let is_video = matches!(src, FileFormat::Mp4 | FileFormat::Mkv | FileFormat::Webm);
+            let is_video = matches!(
+                src,
+                FileFormat::Mp4
+                    | FileFormat::M4v
+                    | FileFormat::Mov
+                    | FileFormat::Mkv
+                    | FileFormat::Webm
+            );
             for &dst in &outputs {
-                let lossless_in =
-                    matches!(src, FileFormat::Wav | FileFormat::Flac | FileFormat::Aiff);
+                let lossless_in = matches!(
+                    src,
+                    FileFormat::Wav | FileFormat::Flac | FileFormat::Aiff | FileFormat::Caf
+                );
                 edges.push(ConversionEdgeDescriptor {
                     source: src,
                     target: dst,
@@ -83,7 +96,13 @@ impl ConversionEngine for NativeAudioEngine {
                 });
             }
         }
-        let extract_inputs = vec![FileFormat::Mp4, FileFormat::Mkv, FileFormat::Webm];
+        let extract_inputs = vec![
+            FileFormat::Mp4,
+            FileFormat::M4v,
+            FileFormat::Mov,
+            FileFormat::Mkv,
+            FileFormat::Webm,
+        ];
         let extract_edges = extract_inputs
             .iter()
             .flat_map(|&src| {
@@ -145,7 +164,7 @@ impl ConversionEngine for NativeAudioEngine {
         staging_path: &Path,
     ) -> Result<Vec<ConversionWarning>> {
         let bit_depth = job.options.audio_bit_depth.unwrap_or(16);
-        let (samples, channels, sample_rate) = decode_audio_to_i16(&job.source_path)?;
+        let (mut samples, mut channels, mut sample_rate) = decode_audio_to_i16(&job.source_path)?;
         if samples.is_empty() {
             return Err(AnyvertError::EmptyOutput {
                 path: staging_path.to_path_buf(),
@@ -153,6 +172,28 @@ impl ConversionEngine for NativeAudioEngine {
         }
 
         let mut warnings = Vec::new();
+        if let Some(target_ch) = job.options.audio_channels
+            && matches!(target_ch, 1 | 2)
+            && target_ch as usize != channels
+        {
+            samples = mix_channels(&samples, channels, target_ch as usize);
+            channels = target_ch as usize;
+            warnings.push(ConversionWarning::info(
+                "audio_channels_changed",
+                format!("Converted audio channels to {channels}ch."),
+            ));
+        }
+        if let Some(target_sr) = job.options.audio_sample_rate
+            && (8_000..=192_000).contains(&target_sr)
+            && target_sr != sample_rate
+        {
+            samples = resample_audio_linear(&samples, channels, sample_rate, target_sr);
+            sample_rate = target_sr;
+            warnings.push(ConversionWarning::info(
+                "audio_resampled",
+                format!("Resampled audio to {sample_rate} Hz (linear interpolation)."),
+            ));
+        }
         match job.target_format {
             FileFormat::Wav => {
                 if bit_depth == 24 {
@@ -209,6 +250,17 @@ pub fn inspect_audio(path: &Path) -> Result<AudioInfo> {
     if let Some(meta) = format.metadata().current() {
         for tag in &meta.media.tags {
             tags.push((tag.raw.key.clone(), format!("{}", tag.raw.value)));
+        }
+    }
+    // Enrich with `lofty` (ID3v1/v2, Vorbis comments, MP4 atoms, RIFF INFO, AIFF).
+    if tags.is_empty()
+        && let Ok(tagged) = lofty::read_from_path(&ext_path)
+        && let Some(primary) = lofty::file::TaggedFileExt::primary_tag(&tagged)
+    {
+        for item in primary.items() {
+            if let Some(val) = item.value().text() {
+                tags.push((format!("{:?}", item.key()), val.to_string()));
+            }
         }
     }
 
@@ -483,6 +535,85 @@ fn write_flac(samples: &[i16], channels: usize, sample_rate: u32, path: &Path) -
     Ok(())
 }
 
+/// Converts interleaved `i16` PCM between mono and stereo.
+pub fn mix_channels(samples: &[i16], src_ch: usize, dst_ch: usize) -> Vec<i16> {
+    if src_ch == 0 || src_ch == dst_ch {
+        return samples.to_vec();
+    }
+    let frames = samples.len() / src_ch;
+    let mut out = Vec::with_capacity(frames * dst_ch);
+    for f in 0..frames {
+        let base = f * src_ch;
+        if dst_ch == 1 {
+            let sum: i32 = (0..src_ch).map(|c| samples[base + c] as i32).sum();
+            out.push((sum / src_ch as i32).clamp(i16::MIN as i32, i16::MAX as i32) as i16);
+        } else {
+            let l = samples[base];
+            let r = if src_ch >= 2 { samples[base + 1] } else { l };
+            out.push(l);
+            out.push(r);
+        }
+    }
+    out
+}
+
+/// Resamples interleaved `i16` PCM audio using linear interpolation.
+pub fn resample_audio_linear(
+    samples: &[i16],
+    channels: usize,
+    src_sr: u32,
+    dst_sr: u32,
+) -> Vec<i16> {
+    if channels == 0 || src_sr == 0 || dst_sr == 0 || src_sr == dst_sr {
+        return samples.to_vec();
+    }
+    let src_frames = samples.len() / channels;
+    if src_frames < 2 {
+        return samples.to_vec();
+    }
+    let ratio = src_sr as f64 / dst_sr as f64;
+    let dst_frames = ((src_frames as f64) / ratio).round().max(1.0) as usize;
+    let mut out = Vec::with_capacity(dst_frames * channels);
+    for i in 0..dst_frames {
+        let pos = (i as f64 * ratio).min((src_frames - 1) as f64);
+        let idx0 = pos.floor() as usize;
+        let idx1 = (idx0 + 1).min(src_frames - 1);
+        let frac = pos - idx0 as f64;
+        for ch in 0..channels {
+            let s0 = samples[idx0 * channels + ch] as f64;
+            let s1 = samples[idx1 * channels + ch] as f64;
+            let v = s0 + (s1 - s0) * frac;
+            out.push(v.round().clamp(i16::MIN as f64, i16::MAX as f64) as i16);
+        }
+    }
+    out
+}
+
+/// Extracts normalized peak amplitude buckets (`0.0..=1.0`) suitable for UI waveform rendering.
+pub fn extract_audio_waveform(path: &Path, buckets: usize) -> Result<Vec<f32>> {
+    let (samples, channels, _) = decode_audio_to_i16(path)?;
+    if samples.is_empty() || buckets == 0 {
+        return Ok(Vec::new());
+    }
+    let frames = samples.len() / channels.max(1);
+    let step = (frames as f64 / buckets as f64).max(1.0);
+    let mut peaks = Vec::with_capacity(buckets);
+    for b in 0..buckets {
+        let start = (b as f64 * step).floor() as usize;
+        let end = (((b + 1) as f64 * step).ceil() as usize).min(frames);
+        let mut max_abs: i32 = 0;
+        for f in start..end {
+            for ch in 0..channels.max(1) {
+                if let Some(&s) = samples.get(f * channels.max(1) + ch) {
+                    max_abs = max_abs.max((s as i32).abs());
+                }
+            }
+        }
+        peaks.push((max_abs as f32 / i16::MAX as f32).clamp(0.0, 1.0));
+    }
+    Ok(peaks)
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -519,5 +650,16 @@ mod tests {
         assert_eq!(ch2, 1);
         assert_eq!(rate2, 44_100);
         assert_eq!(dec2, samples);
+
+        // Verify channel mixdown + linear resampling + waveform peak buckets.
+        let stereo = mix_channels(&samples, 1, 2);
+        assert_eq!(stereo.len(), samples.len() * 2);
+        let mono = mix_channels(&stereo, 2, 1);
+        assert_eq!(mono, samples);
+        let half = resample_audio_linear(&samples, 1, 44_100, 22_050);
+        assert!((half.len() as isize - (samples.len() / 2) as isize).abs() <= 1);
+        let peaks = extract_audio_waveform(&wav, 16).unwrap();
+        assert_eq!(peaks.len(), 16);
+        assert!(peaks.iter().all(|&p| (0.0..=1.0).contains(&p)));
     }
 }

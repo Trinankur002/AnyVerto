@@ -3,10 +3,11 @@ use anyvert_app::{
     create_cbz, create_tar, create_zip, extract_7z_safe, extract_container_media,
     extract_pdf_images, extract_pdf_text, extract_rar_safe, extract_tar_safe, extract_zip_safe,
     find_duplicates, inspect_audio, inspect_epub, inspect_font, inspect_gis,
-    inspect_image_metadata, inspect_mesh, inspect_pdf, list_archive_entries,
-    list_spreadsheet_sheets, merge_csv_files, merge_pdfs, merge_text_files, optimize_png_lossless,
-    plan_sequential_rename, rejoin_file_chunks, rotate_pdf_pages, split_file_chunks,
-    split_pdf_pages, strip_image_metadata, strip_pdf_metadata, verify_archive_integrity,
+    inspect_image_metadata, inspect_mesh, inspect_pdf, inspect_video_container,
+    list_archive_entries, list_spreadsheet_sheets, merge_csv_files, merge_pdfs, merge_text_files,
+    optimize_png_lossless, plan_sequential_rename, rejoin_file_chunks, rotate_pdf_pages,
+    split_file_chunks, split_pdf_pages, strip_image_metadata, strip_pdf_metadata,
+    verify_archive_integrity,
 };
 use anyvert_core::{
     CollisionPolicy, ConversionOptions, FileFormat, JobStatus, OutputPolicy, ProgressEvent,
@@ -248,10 +249,15 @@ fn cmd_inspect_deep(args: &[String]) -> ExitCode {
             | FileFormat::Ogg
             | FileFormat::M4a
             | FileFormat::Aiff
-            | FileFormat::Mp4
+            | FileFormat::Caf => {
+                inspect_audio(&path).map(|v| serde_json::to_string_pretty(&v).unwrap())
+            }
+            FileFormat::Mp4
+            | FileFormat::M4v
+            | FileFormat::Mov
             | FileFormat::Mkv
             | FileFormat::Webm => {
-                inspect_audio(&path).map(|v| serde_json::to_string_pretty(&v).unwrap())
+                inspect_video_container(&path).map(|v| serde_json::to_string_pretty(&v).unwrap())
             }
             FileFormat::Epub => {
                 inspect_epub(&path).map(|v| serde_json::to_string_pretty(&v).unwrap())
@@ -267,17 +273,24 @@ fn cmd_inspect_deep(args: &[String]) -> ExitCode {
             | FileFormat::Rar
             | FileFormat::Tar
             | FileFormat::TarGz
-            | FileFormat::TarXz => list_archive_entries(&path, entry.detected_format)
+            | FileFormat::TarXz
+            | FileFormat::TarBz2 => list_archive_entries(&path, entry.detected_format)
                 .map(|v| serde_json::to_string_pretty(&v).unwrap()),
-            FileFormat::Stl | FileFormat::Obj | FileFormat::Off => {
-                inspect_mesh(&path, entry.detected_format)
-                    .map(|v| serde_json::to_string_pretty(&v).unwrap())
-            }
-            FileFormat::GeoJson | FileFormat::Gpx | FileFormat::Kml | FileFormat::Kmz => {
-                inspect_gis(&path, entry.detected_format)
-                    .map(|v| serde_json::to_string_pretty(&v).unwrap())
-            }
-            FileFormat::Ttf | FileFormat::Otf | FileFormat::Ttc => {
+            FileFormat::Stl
+            | FileFormat::Obj
+            | FileFormat::Off
+            | FileFormat::Ply
+            | FileFormat::Gltf
+            | FileFormat::Glb
+            | FileFormat::ThreeMf => inspect_mesh(&path, entry.detected_format)
+                .map(|v| serde_json::to_string_pretty(&v).unwrap()),
+            FileFormat::GeoJson
+            | FileFormat::Gpx
+            | FileFormat::Kml
+            | FileFormat::Kmz
+            | FileFormat::Shp => inspect_gis(&path, entry.detected_format)
+                .map(|v| serde_json::to_string_pretty(&v).unwrap()),
+            FileFormat::Ttf | FileFormat::Otf | FileFormat::Ttc | FileFormat::Woff => {
                 inspect_font(&path).map(|v| serde_json::to_string_pretty(&v).unwrap())
             }
             other => {

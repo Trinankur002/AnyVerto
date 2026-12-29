@@ -2,6 +2,27 @@
 
 All notable changes to Anyvert will be documented in this file.
 
+## [0.5.0] - 2026-12-29 (Phase 4A/4B Expansions, Themes, About Page, Optional CLI & Dual Distribution)
+
+### Added
+- **10 Built-in Engines, 96 Formats, 657 Directed Conversion Edges** (up from 9 / 78 / 488) — zero external executables:
+  - **Images & 2D CAD (`rust-image` + `rust-vector-pdf`):** `JXL` read-only decode (`jxl-oxide 0.12.6`), pixel `crop`, `create_contact_sheet`, `split_tiff_pages` helper, and ASCII 2D `DXF` (`LINE`/`LWPOLYLINE`/`CIRCLE`/`ARC`) → `SVG` / vector `PDF`.
+  - **Archives & Streams (`rust-archive`):** `TAR.BZ2` (read/list/verify/repack), `BZ2` (read via `bzip2-rs 0.1.2`), `ZSTD` (read via `ruzstd 0.9.1`), and `LZ4` (R/W via `lz4_flex 1.0.1`).
+  - **Audio & Video Containers (`rust-audio` + `video_engine.rs`):** `CAF` (incl. `ALAC`), `M4V`, `MOV` audio decode; `lofty 0.26.0` tag inspection; linear sample-rate conversion (`audio_sample_rate`), mono/stereo mixdown (`audio_channels`), waveform peak extraction, and `inspect_video_container` (`MP4`/`M4V`/`MOV` ISO BMFF + `MKV`/`WebM` EBML).
+  - **Data & Subtitles (`rust-data-markup`):** `MessagePack` (`rmp-serde 1.3.1`), `CBOR` (`ciborium 0.2.2`), `TTML`/`DFXP` subtitles, and MicroDVD text `.sub` (with 25 fps assumption warning).
+  - **3D Meshes, GIS & Fonts (`rust-mesh3d`, `rust-gis`, `rust-font`):** `PLY` (ASCII + binary LE), `GLTF`, `GLB`, `3MF` (all ↔ `STL`/`OBJ`/`OFF`); read-only ESRI `SHP` (with `.prj` CRS sidecar warning); `TTF`/`OTF ↔ WOFF 1.0` + `unpack_ttc_faces`.
+- **About Page & Cleaner Sidebar:** Removed standalone `Engines` page and the bottom `100% Offline` sidebar card; consolidated engine inventory, offline architecture summary, version (`0.5.0`), install edition badge, and `PolyForm-Noncommercial-1.0.0` license info into **`About`**.
+- **5 Live-Switching Visual Themes (`Settings → Appearance & Theme`):** `Obsidian Dark`, `Native Windows` (Win11 Fluent), `Material 3 You` (Android Jetpack tonal), `Apple Glass` (translucent glassmorphism), and `Minimalist` (light paper & ink).
+- **Output Destination Modes (`Settings → Output & Safety`):** Added `Same folder as source`, `Default output folder`, and `Ask every time` (prompts folder picker before each batch).
+- **First-Run `"Convert to..."` Context Menu Prompt:** On first launch, asks whether to register the Explorer right-click `"Convert to..."` entry (`MultiSelectModel=Player`, multi-file import via named-pipe IPC) using Administrator elevation (UAC). Also configurable in Settings.
+- **Dual Distribution & Version-Aware Uninstall:** Added `scripts/build-portable.ps1` (GUI-only portable zip by default, `-IncludeCli` optional) and `scripts/build-installer.ps1` (interactive optional CLI & user `PATH` setup, Start Menu shortcut, HKCU Uninstall entry). Settings detects `Portable` vs `Installed` and provides a two-step confirmed **`Remove / Uninstall AnyVert`** button.
+- **Optional CLI & User `PATH` Control:** `anyvert-cli.exe` is optional in both portable and installer distributions, with optional `Add to PATH` / `Remove from PATH` controls inside Settings.
+- **Feasibility & R&D Report:** Added `docs/PHASE4_FEASIBILITY.md`.
+
+### Changed
+- Updated `.github/workflows/ci-release.yml` to package and upload both portable (GUI-only) and installer (optional CLI/PATH) zips alongside standalone `anyvert-ui.exe`, `anyvert-cli.exe`, and `SHA256SUMS.txt`.
+- Updated `anyvert-ui` Windows `VERSIONINFO` to `0.5.0.0`.
+
 ## [0.4.0] - 2026-12-29 (Phases 1–3, RAR Read, Icon, License & Per-File Settings)
 
 ### Added

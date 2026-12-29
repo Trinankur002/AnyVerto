@@ -57,13 +57,20 @@ jobs:
       - name: Build release binaries
         run: cargo build --release --workspace
 
+      - name: Package portable (GUI-only) & installer (optional CLI/PATH) zips
+        shell: pwsh
+        run: |
+          $tag = "${{ github.ref_name }}".TrimStart('v')
+          .\scripts\build-portable.ps1 -Version $tag
+          .\scripts\build-installer.ps1 -Version $tag
+
       - name: Generate SHA-256 checksums
         shell: pwsh
         run: |
           $files = @(
             "target/release/anyvert-ui.exe",
             "target/release/anyvert-cli.exe"
-          )
+          ) + (Get-ChildItem -Path "dist/*.zip" | ForEach-Object { $_.FullName })
           $lines = foreach ($f in $files) {
             $h = Get-FileHash -Path $f -Algorithm SHA256
             $name = Split-Path -Path $f -Leaf
@@ -71,11 +78,12 @@ jobs:
           }
           $lines | Set-Content -Path "SHA256SUMS.txt" -Encoding utf8
 
-      - name: Upload binaries to GitHub Release
+      - name: Upload binaries & packages to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
             target/release/anyvert-ui.exe
             target/release/anyvert-cli.exe
+            dist/*.zip
             SHA256SUMS.txt
           generate_release_notes: false

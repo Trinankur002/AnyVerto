@@ -43,6 +43,8 @@ pub fn inspect_file(id: u64, path: &Path) -> Result<FileEntry> {
         "tar.gz".to_string()
     } else if lower_name.ends_with(".tar.xz") {
         "tar.xz".to_string()
+    } else if lower_name.ends_with(".tar.bz2") {
+        "tar.bz2".to_string()
     } else {
         path.extension()
             .map(|s| s.to_string_lossy().to_ascii_lowercase())
@@ -136,8 +138,11 @@ pub fn detect_bytes(header: &[u8], extension: &str) -> DetectionReport {
             | FileFormat::Lrc
             | FileFormat::Ass
             | FileFormat::Ssa
+            | FileFormat::Ttml
+            | FileFormat::Sub
             | FileFormat::Base64
             | FileFormat::Svg
+            | FileFormat::Dxf
             | FileFormat::Fb2
             | FileFormat::Rtf
             | FileFormat::Tar
@@ -146,14 +151,24 @@ pub fn detect_bytes(header: &[u8], extension: &str) -> DetectionReport {
             | FileFormat::Stl
             | FileFormat::Obj
             | FileFormat::Off
+            | FileFormat::Ply
+            | FileFormat::Gltf
             | FileFormat::GeoJson
             | FileFormat::Gpx
             | FileFormat::Kml
             | FileFormat::Lzma
             | FileFormat::Brotli
+            | FileFormat::MsgPack
+            | FileFormat::Cbor
     ) && (matches!(
         extension_format,
-        FileFormat::Tga | FileFormat::Stl | FileFormat::Lzma | FileFormat::Brotli
+        FileFormat::Tga
+            | FileFormat::Stl
+            | FileFormat::Ply
+            | FileFormat::Lzma
+            | FileFormat::Brotli
+            | FileFormat::MsgPack
+            | FileFormat::Cbor
     ) || is_likely_text(header))
     {
         extension_format
@@ -171,6 +186,7 @@ pub fn detect_bytes(header: &[u8], extension: &str) -> DetectionReport {
             | FileFormat::Epub
             | FileFormat::Cbz
             | FileFormat::Kmz
+            | FileFormat::ThreeMf
     );
 
     let extension_matches = match (extension_format, detected) {
@@ -179,11 +195,12 @@ pub fn detect_bytes(header: &[u8], extension: &str) -> DetectionReport {
         (_, FileFormat::Zip) if zip_family => true,
         (FileFormat::TarGz | FileFormat::Svgz, FileFormat::Gzip) => true,
         (FileFormat::TarXz, FileFormat::Xz) => true,
+        (FileFormat::TarBz2, FileFormat::Bz2) => true,
         (FileFormat::Cbt, FileFormat::Tar) => true,
         (FileFormat::Cbr, FileFormat::Rar) => true,
-        (FileFormat::GeoJson, FileFormat::Json) => true,
-        (FileFormat::M4a, FileFormat::Mp4) => true,
-        (FileFormat::Mp4, FileFormat::M4a) => true,
+        (FileFormat::GeoJson | FileFormat::Gltf, FileFormat::Json) => true,
+        (FileFormat::M4a | FileFormat::M4v | FileFormat::Mov, FileFormat::Mp4) => true,
+        (FileFormat::Mp4 | FileFormat::M4v | FileFormat::Mov, FileFormat::M4a) => true,
         (ext_fmt, det_fmt) => ext_fmt == det_fmt,
     };
 
@@ -233,6 +250,13 @@ fn sniff_magic(b: &[u8], ext_hint: FileFormat) -> FileFormat {
     if b.starts_with(b"farbfeld") {
         return FileFormat::Farbfeld;
     }
+    if b.starts_with(&[0xFF, 0x0A])
+        || b.starts_with(&[
+            0x00, 0x00, 0x00, 0x0C, b'J', b'X', b'L', b' ', 0x0D, 0x0A, 0x87, 0x0A,
+        ])
+    {
+        return FileFormat::Jxl;
+    }
     if b.len() >= 3 && b[0] == b'P' && matches!(b[1], b'1'..=b'7') && b[2].is_ascii_whitespace() {
         return FileFormat::Pnm;
     }
@@ -265,7 +289,8 @@ fn sniff_magic(b: &[u8], ext_hint: FileFormat) -> FileFormat {
             | FileFormat::Ods
             | FileFormat::Epub
             | FileFormat::Cbz
-            | FileFormat::Kmz => ext_hint,
+            | FileFormat::Kmz
+            | FileFormat::ThreeMf => ext_hint,
             _ => FileFormat::Zip,
         };
     }
@@ -285,6 +310,16 @@ fn sniff_magic(b: &[u8], ext_hint: FileFormat) -> FileFormat {
     }
     if b.starts_with(&[0x28, 0xB5, 0x2F, 0xFD]) {
         return FileFormat::Zstd;
+    }
+    if b.starts_with(&[0x04, 0x22, 0x4D, 0x18]) {
+        return FileFormat::Lz4;
+    }
+    if b.len() >= 4 && b.starts_with(b"BZh") && matches!(b[3], b'1'..=b'9') {
+        return if ext_hint == FileFormat::TarBz2 {
+            FileFormat::TarBz2
+        } else {
+            FileFormat::Bz2
+        };
     }
     if b.starts_with(&[0x37, 0x7A, 0xBC, 0xAF, 0x27, 0x1C]) {
         return FileFormat::SevenZip;
@@ -311,6 +346,9 @@ fn sniff_magic(b: &[u8], ext_hint: FileFormat) -> FileFormat {
     if b.starts_with(b"ttcf") {
         return FileFormat::Ttc;
     }
+    if b.starts_with(b"wOFF") {
+        return FileFormat::Woff;
+    }
     if b.starts_with(&[0x00, 0x01, 0x00, 0x00]) || b.starts_with(b"true") {
         return if matches!(ext_hint, FileFormat::Ttf | FileFormat::Otf) {
             ext_hint
@@ -319,12 +357,23 @@ fn sniff_magic(b: &[u8], ext_hint: FileFormat) -> FileFormat {
         };
     }
 
+    // 3D GLB & ESRI Shapefile
+    if b.starts_with(b"glTF") {
+        return FileFormat::Glb;
+    }
+    if b.len() >= 32 && b[0..4] == [0x00, 0x00, 0x27, 0x0A] && ext_hint == FileFormat::Shp {
+        return FileFormat::Shp;
+    }
+
     // Audio / Video
     if b.len() >= 12 && &b[0..4] == b"RIFF" && &b[8..12] == b"WAVE" {
         return FileFormat::Wav;
     }
     if b.len() >= 12 && &b[0..4] == b"FORM" && (&b[8..12] == b"AIFF" || &b[8..12] == b"AIFC") {
         return FileFormat::Aiff;
+    }
+    if b.starts_with(b"caff") {
+        return FileFormat::Caf;
     }
     if b.starts_with(b"fLaC") {
         return FileFormat::Flac;
@@ -340,6 +389,12 @@ fn sniff_magic(b: &[u8], ext_hint: FileFormat) -> FileFormat {
         if brand == b"M4A " || brand == b"M4B " || brand == b"m4a " || ext_hint == FileFormat::M4a {
             return FileFormat::M4a;
         }
+        if brand == b"qt  " || ext_hint == FileFormat::Mov {
+            return FileFormat::Mov;
+        }
+        if brand == b"M4V " || ext_hint == FileFormat::M4v {
+            return FileFormat::M4v;
+        }
         return FileFormat::Mp4;
     }
     if b.starts_with(&[0x1A, 0x45, 0xDF, 0xA3]) {
@@ -350,7 +405,7 @@ fn sniff_magic(b: &[u8], ext_hint: FileFormat) -> FileFormat {
         };
     }
 
-    // 3D OFF signature
+    // 3D OFF & PLY signatures
     let trimmed = trim_leading_ascii_ws(b);
     if (trimmed.starts_with(b"OFF\n")
         || trimmed.starts_with(b"OFF\r\n")
@@ -358,6 +413,9 @@ fn sniff_magic(b: &[u8], ext_hint: FileFormat) -> FileFormat {
         && ext_hint == FileFormat::Off
     {
         return FileFormat::Off;
+    }
+    if trimmed.starts_with(b"ply\n") || trimmed.starts_with(b"ply\r\n") {
+        return FileFormat::Ply;
     }
 
     // Text-based structured signatures
@@ -392,6 +450,9 @@ fn sniff_magic(b: &[u8], ext_hint: FileFormat) -> FileFormat {
         if trimmed.windows(4).any(|w| w.eq_ignore_ascii_case(b"<kml")) {
             return FileFormat::Kml;
         }
+        if trimmed.windows(3).any(|w| w.eq_ignore_ascii_case(b"<tt")) {
+            return FileFormat::Ttml;
+        }
         if starts_with_ignore_ascii_case(trimmed, b"<!doctype html")
             || starts_with_ignore_ascii_case(trimmed, b"<html")
         {
@@ -403,6 +464,7 @@ fn sniff_magic(b: &[u8], ext_hint: FileFormat) -> FileFormat {
                 FileFormat::Fb2 => FileFormat::Fb2,
                 FileFormat::Gpx => FileFormat::Gpx,
                 FileFormat::Kml => FileFormat::Kml,
+                FileFormat::Ttml => FileFormat::Ttml,
                 FileFormat::Svg => FileFormat::Svg,
                 _ => FileFormat::Xml,
             };

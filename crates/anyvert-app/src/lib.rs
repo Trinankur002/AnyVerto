@@ -15,6 +15,7 @@ pub mod service;
 pub mod smart_actions;
 pub mod text_engine;
 pub mod vector_engine;
+pub mod video_engine;
 
 pub use archive_engine::{
     ArchiveEntryInfo, ArchiveIntegrityReport, PureArchiveEngine, TarCompression,
@@ -23,20 +24,23 @@ pub use archive_engine::{
     extract_rar_safe, extract_tar_safe, extract_zip_safe, list_archive_entries, rejoin_file_chunks,
     split_file_chunks, verify_archive_integrity,
 };
-pub use audio_engine::{AudioInfo, NativeAudioEngine, decode_audio_to_i16, inspect_audio};
+pub use audio_engine::{
+    AudioInfo, NativeAudioEngine, decode_audio_to_i16, extract_audio_waveform, inspect_audio,
+    mix_channels, resample_audio_linear,
+};
 pub use data_markup_engine::{
     DataMarkupEngine, list_spreadsheet_sheets, parse_csv_rfc4180, transcode_text_encoding,
 };
 pub use dedup::{DuplicateGroup, Sha256, find_duplicates, sha256_file};
 pub use ebook_engine::{EbookDocumentEngine, EpubInfo, inspect_epub, rtf_to_text};
 pub use history::{
-    HistoryRecord, LocalStore, PersistedSettings, SessionQueueItem, default_concurrency,
-    now_timestamp_display,
+    HistoryRecord, LocalStore, OutputMode, PersistedSettings, SessionQueueItem, ThemePreset,
+    default_concurrency, now_timestamp_display,
 };
-pub use image_engine::RasterImageEngine;
+pub use image_engine::{RasterImageEngine, create_contact_sheet, decode_jxl, split_tiff_pages};
 pub use mesh_gis_font_engine::{
-    FontInfo, GisInfo, GisVectorEngine, Mesh3dEngine, MeshInfo, inspect_font, inspect_gis,
-    inspect_mesh,
+    FontConvertEngine, FontInfo, GisInfo, GisVectorEngine, Mesh3dEngine, MeshInfo, inspect_font,
+    inspect_gis, inspect_mesh, sfnt_to_woff, unpack_ttc_faces, woff_to_sfnt,
 };
 pub use office_writer::{NativeOfficeWriter, write_markdown_pdf, write_text_pdf};
 pub use optimize_engine::{
@@ -51,4 +55,5 @@ pub use rename::{RenameItem, apply_rename_plan, plan_sequential_rename, undo_ren
 pub use service::{AnyvertService, BatchSummary};
 pub use smart_actions::{SmartAction, evaluate_smart_actions};
 pub use text_engine::{merge_csv_files, merge_text_files};
-pub use vector_engine::{VectorPdfEngine, convert_svg_bytes_to_pdf};
+pub use vector_engine::{VectorPdfEngine, convert_svg_bytes_to_pdf, dxf_to_svg};
+pub use video_engine::{VideoContainerInfo, inspect_video_container};

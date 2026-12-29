@@ -54,6 +54,7 @@ fn input_formats() -> Vec<FileFormat> {
         FileFormat::Exr,
         FileFormat::Dds,
         FileFormat::Farbfeld,
+        FileFormat::Jxl,
         FileFormat::Svg,
         FileFormat::Svgz,
     ]
@@ -147,7 +148,7 @@ impl ConversionEngine for RasterImageEngine {
                         "JPEG/BMP/PNM/HDR do not preserve transparency; alpha is flattened onto background color (default white) with a warning.".to_string(),
                         "Pure-Rust WebP encoder writes lossless WebP (quality slider applies to JPEG).".to_string(),
                         "ICO output is automatically capped at 256x256 px with a notice.".to_string(),
-                        "DDS is read-only; Farbfeld supports full read/write.".to_string(),
+                        "DDS and JPEG XL (JXL) are read-only; Farbfeld supports full read/write.".to_string(),
                         "SVG/SVGZ inputs are rasterized crisply via pure-Rust resvg.".to_string(),
                     ],
                 },
@@ -217,6 +218,7 @@ impl ConversionEngine for RasterImageEngine {
 
         let has_transform = job.options.width.is_some()
             || job.options.height.is_some()
+            || job.options.crop.is_some()
             || job.options.rotate_deg.is_some()
             || job.options.flip_horizontal
             || job.options.flip_vertical;
@@ -255,6 +257,19 @@ impl ConversionEngine for RasterImageEngine {
                     job.options.width,
                     job.options.height,
                 )?
+            }
+            FileFormat::Jxl => {
+                let loaded = decode_jxl(&job.source_path)?;
+                if job.options.width.is_some() || job.options.height.is_some() {
+                    resize_image(
+                        loaded,
+                        job.options.width,
+                        job.options.height,
+                        job.options.preserve_aspect,
+                    )?
+                } else {
+                    loaded
+                }
             }
             _ => {
                 let src_path = to_extended_length_path(&job.source_path);
@@ -516,6 +531,21 @@ fn apply_transforms(
     mut img: DynamicImage,
     options: &anyvert_core::ConversionOptions,
 ) -> Result<DynamicImage> {
+    if let Some([x, y, w, h]) = options.crop {
+        if w == 0 || h == 0 || x >= img.width() || y >= img.height() {
+            return Err(AnyvertError::InvalidOption {
+                name: "crop".to_string(),
+                reason: format!(
+                    "crop rectangle ({x},{y},{w},{h}) is out of bounds for {}x{} image",
+                    img.width(),
+                    img.height()
+                ),
+            });
+        }
+        let cw = w.min(img.width() - x);
+        let ch = h.min(img.height() - y);
+        img = img.crop_imm(x, y, cw, ch);
+    }
     if let Some(deg) = options.rotate_deg {
         img = match deg % 360 {
             0 => img,
@@ -662,4 +692,186 @@ pub(crate) fn flatten_alpha_to_rgb(rgba: &RgbaImage, bg: [u8; 3]) -> image::RgbI
             (b as f32 * alpha + bg[2] as f32 * inv).round() as u8,
         ])
     })
+}
+
+/// Decodes a JPEG XL (`.jxl`) still image via pure-Rust `jxl-oxide`.
+pub fn decode_jxl(path: &Path) -> Result<DynamicImage> {
+    let ext = to_extended_length_path(path);
+    let image =
+        jxl_oxide::JxlImage::open_with_defaults(&ext).map_err(|e| AnyvertError::ImageError {
+            path: path.to_path_buf(),
+            message: format!("failed to decode JXL: {e}"),
+        })?;
+    let render = image
+        .render_frame(0)
+        .map_err(|e| AnyvertError::ImageError {
+            path: path.to_path_buf(),
+            message: format!("failed to render JXL frame 0: {e}"),
+        })?;
+    let fb = render.image_all_channels();
+    let w = fb.width() as u32;
+    let h = fb.height() as u32;
+    let ch = fb.channels();
+    let samples = fb.buf();
+    let to_u8 = |v: f32| (v.clamp(0.0, 1.0) * 255.0).round() as u8;
+
+    let mut rgba = Vec::with_capacity((w as usize) * (h as usize) * 4);
+    for y in 0..h as usize {
+        for x in 0..w as usize {
+            let idx = (y * w as usize + x) * ch;
+            match ch {
+                1 => {
+                    let g = to_u8(samples[idx]);
+                    rgba.extend_from_slice(&[g, g, g, 255]);
+                }
+                2 => {
+                    let g = to_u8(samples[idx]);
+                    let a = to_u8(samples[idx + 1]);
+                    rgba.extend_from_slice(&[g, g, g, a]);
+                }
+                3 => {
+                    rgba.extend_from_slice(&[
+                        to_u8(samples[idx]),
+                        to_u8(samples[idx + 1]),
+                        to_u8(samples[idx + 2]),
+                        255,
+                    ]);
+                }
+                _ => {
+                    rgba.extend_from_slice(&[
+                        to_u8(samples[idx]),
+                        to_u8(samples[idx + 1]),
+                        to_u8(samples[idx + 2]),
+                        to_u8(samples[idx + 3]),
+                    ]);
+                }
+            }
+        }
+    }
+    let buf = RgbaImage::from_raw(w, h, rgba).ok_or_else(|| AnyvertError::ImageError {
+        path: path.to_path_buf(),
+        message: "failed to construct RGBA image from JXL buffer".to_string(),
+    })?;
+    Ok(DynamicImage::ImageRgba8(buf))
+}
+
+/// Splits a multi-page TIFF file into individual PNG page files inside `output_dir`.
+pub fn split_tiff_pages(tiff_path: &Path, output_dir: &Path) -> Result<Vec<std::path::PathBuf>> {
+    let ext = to_extended_length_path(tiff_path);
+    let file = File::open(&ext).map_err(|e| AnyvertError::io(tiff_path, e))?;
+    let decoder = image::codecs::tiff::TiffDecoder::new(BufReader::new(file)).map_err(|e| {
+        AnyvertError::ImageError {
+            path: tiff_path.to_path_buf(),
+            message: format!("failed to open TIFF: {e}"),
+        }
+    })?;
+    fs::create_dir_all(output_dir).map_err(|e| AnyvertError::io(output_dir, e))?;
+    let stem = tiff_path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "page".to_string());
+
+    let mut outputs = Vec::new();
+    let (w, h) = image::ImageDecoder::dimensions(&decoder);
+    let color = image::ImageDecoder::color_type(&decoder);
+    let mut raw = vec![0u8; image::ImageDecoder::total_bytes(&decoder) as usize];
+    let out_path = output_dir.join(format!("{stem}_page_001.png"));
+    let img = match color {
+        ColorType::Rgb8 => {
+            image::ImageDecoder::read_image(decoder, &mut raw).map_err(|e| {
+                AnyvertError::ImageError {
+                    path: tiff_path.to_path_buf(),
+                    message: format!("failed to decode TIFF page: {e}"),
+                }
+            })?;
+            image::RgbImage::from_raw(w, h, raw).map(DynamicImage::ImageRgb8)
+        }
+        ColorType::Rgba8 => {
+            image::ImageDecoder::read_image(decoder, &mut raw).map_err(|e| {
+                AnyvertError::ImageError {
+                    path: tiff_path.to_path_buf(),
+                    message: format!("failed to decode TIFF page: {e}"),
+                }
+            })?;
+            RgbaImage::from_raw(w, h, raw).map(DynamicImage::ImageRgba8)
+        }
+        ColorType::L8 => {
+            image::ImageDecoder::read_image(decoder, &mut raw).map_err(|e| {
+                AnyvertError::ImageError {
+                    path: tiff_path.to_path_buf(),
+                    message: format!("failed to decode TIFF page: {e}"),
+                }
+            })?;
+            image::GrayImage::from_raw(w, h, raw).map(DynamicImage::ImageLuma8)
+        }
+        ColorType::La8 => {
+            image::ImageDecoder::read_image(decoder, &mut raw).map_err(|e| {
+                AnyvertError::ImageError {
+                    path: tiff_path.to_path_buf(),
+                    message: format!("failed to decode TIFF page: {e}"),
+                }
+            })?;
+            image::GrayAlphaImage::from_raw(w, h, raw).map(DynamicImage::ImageLumaA8)
+        }
+        other => {
+            return Err(AnyvertError::ImageError {
+                path: tiff_path.to_path_buf(),
+                message: format!("unsupported TIFF page color type: {other:?}"),
+            });
+        }
+    };
+    if let Some(decoded) = img {
+        decoded
+            .save(&out_path)
+            .map_err(|e| AnyvertError::ImageError {
+                path: out_path.clone(),
+                message: format!("failed to write TIFF page PNG: {e}"),
+            })?;
+        outputs.push(out_path);
+    }
+    Ok(outputs)
+}
+
+/// Generates a grid contact sheet PNG from multiple image files.
+pub fn create_contact_sheet(
+    inputs: &[std::path::PathBuf],
+    output_path: &Path,
+    columns: u32,
+    cell_size: u32,
+) -> Result<(u32, u32)> {
+    if inputs.is_empty() {
+        return Err(AnyvertError::InvalidOption {
+            name: "inputs".to_string(),
+            reason: "at least one image is required for a contact sheet".to_string(),
+        });
+    }
+    let cols = columns.max(1).min(inputs.len() as u32);
+    let rows = (inputs.len() as u32).div_ceil(cols);
+    let cell = cell_size.max(32);
+    let pad = 8u32;
+    let sheet_w = cols * cell + (cols + 1) * pad;
+    let sheet_h = rows * cell + (rows + 1) * pad;
+    let mut canvas = RgbaImage::from_pixel(sheet_w, sheet_h, image::Rgba([24, 24, 28, 255]));
+
+    for (i, p) in inputs.iter().enumerate() {
+        let img =
+            image::open(to_extended_length_path(p)).map_err(|e| AnyvertError::ImageError {
+                path: p.clone(),
+                message: format!("failed to load image for contact sheet: {e}"),
+            })?;
+        let thumb = resize_image(img, Some(cell), Some(cell), true)?.to_rgba8();
+        let col = (i as u32) % cols;
+        let row = (i as u32) / cols;
+        let ox = pad + col * (cell + pad) + (cell - thumb.width()) / 2;
+        let oy = pad + row * (cell + pad) + (cell - thumb.height()) / 2;
+        image::imageops::overlay(&mut canvas, &thumb, ox as i64, oy as i64);
+    }
+
+    canvas
+        .save(output_path)
+        .map_err(|e| AnyvertError::ImageError {
+            path: output_path.to_path_buf(),
+            message: format!("failed to save contact sheet: {e}"),
+        })?;
+    Ok((sheet_w, sheet_h))
 }

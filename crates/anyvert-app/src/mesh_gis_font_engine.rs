@@ -4,17 +4,22 @@ use anyvert_core::{
     OperationSemantic, Result, to_extended_length_path,
 };
 use anyvert_registry::ConversionEngine;
+use base64::Engine as _;
+use base64::engine::general_purpose::STANDARD as BASE64_STD;
+use flate2::Compression;
+use flate2::read::ZlibDecoder;
+use flate2::write::ZlibEncoder;
 use roxmltree::Document as XmlDoc;
 use serde::{Deserialize, Serialize};
 use serde_json::{Value, json};
 use std::fs::{self, File};
 use std::io::{Read, Write};
-use std::path::Path;
+use std::path::{Path, PathBuf};
 use zip::write::SimpleFileOptions;
 use zip::{CompressionMethod, ZipArchive, ZipWriter};
 
 // =========================================================================
-// 1. 3D Triangle Mesh Engine (STL ASCII/Binary <-> OBJ <-> OFF)
+// 1. 3D Triangle Mesh Engine (STL / OBJ / OFF / PLY / GLTF / GLB / 3MF)
 // =========================================================================
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
@@ -47,7 +52,15 @@ impl Default for Mesh3dEngine {
 
 impl ConversionEngine for Mesh3dEngine {
     fn descriptor(&self) -> EngineDescriptor {
-        let fmts = [FileFormat::Stl, FileFormat::Obj, FileFormat::Off];
+        let fmts = [
+            FileFormat::Stl,
+            FileFormat::Obj,
+            FileFormat::Off,
+            FileFormat::Ply,
+            FileFormat::Gltf,
+            FileFormat::Glb,
+            FileFormat::ThreeMf,
+        ];
         let mut edges = Vec::new();
         for &src in &fmts {
             for &dst in &fmts {
@@ -55,13 +68,23 @@ impl ConversionEngine for Mesh3dEngine {
                     source: src,
                     target: dst,
                     semantic: OperationSemantic::GeometryConvert,
-                    fidelity: if src == FileFormat::Obj && dst != FileFormat::Obj {
+                    fidelity: if matches!(
+                        src,
+                        FileFormat::Obj | FileFormat::Gltf | FileFormat::Glb | FileFormat::ThreeMf
+                    ) && dst != src
+                    {
                         ConversionFidelity::WithLimitations
                     } else {
                         ConversionFidelity::Lossless
                     },
                     notes: Some(if dst == FileFormat::Stl {
                         "Exports binary STL triangle mesh (no materials/UVs)".to_string()
+                    } else if dst == FileFormat::Glb {
+                        "Exports binary glTF 2.0 triangle mesh".to_string()
+                    } else if dst == FileFormat::Gltf {
+                        "Exports embedded glTF 2.0 JSON triangle mesh".to_string()
+                    } else if dst == FileFormat::ThreeMf {
+                        "Exports 3MF (ZIP + XML) triangle mesh".to_string()
                     } else {
                         "Pure-Rust triangle mesh conversion".to_string()
                     }),
@@ -70,8 +93,8 @@ impl ConversionEngine for Mesh3dEngine {
         }
         EngineDescriptor {
             id: "rust-mesh3d".to_string(),
-            name: "Pure-Rust 3D Mesh Engine (STL / OBJ / OFF)".to_string(),
-            version: "0.1.0".to_string(),
+            name: "Pure-Rust 3D Mesh Engine (STL / OBJ / OFF / PLY / GLTF / GLB / 3MF)".to_string(),
+            version: "0.2.0".to_string(),
             license: "MIT OR Apache-2.0".to_string(),
             external_dependencies: Vec::new(),
             supports_batch: true,
@@ -87,7 +110,7 @@ impl ConversionEngine for Mesh3dEngine {
                 supports_resize: false,
                 supports_quality: false,
                 limitations: vec![
-                    "Preserves geometry/triangles; OBJ materials (.mtl), UVs, and textures are not preserved."
+                    "Preserves triangle geometry/positions; materials, textures, UVs, and animations are not preserved."
                         .to_string(),
                 ],
             }],
@@ -102,24 +125,17 @@ impl ConversionEngine for Mesh3dEngine {
     ) -> Result<Vec<ConversionWarning>> {
         let raw = fs::read(to_extended_length_path(&job.source_path))
             .map_err(|e| AnyvertError::io(&job.source_path, e))?;
-        let mesh = match job.source_format {
-            FileFormat::Stl => parse_stl(&job.source_path, &raw)?,
-            FileFormat::Obj => parse_obj(&String::from_utf8_lossy(&raw)),
-            FileFormat::Off => parse_off(&job.source_path, &String::from_utf8_lossy(&raw))?,
-            other => {
-                return Err(AnyvertError::UnsupportedConversion {
-                    from: other.display_name().to_string(),
-                    to: job.target_format.display_name().to_string(),
-                    reason: "unsupported 3D input".to_string(),
-                });
-            }
-        };
+        let mesh = parse_mesh_bytes(&job.source_path, job.source_format, &raw)?;
 
         let mut warnings = Vec::new();
-        if job.source_format == FileFormat::Obj && job.target_format != FileFormat::Obj {
+        if matches!(
+            job.source_format,
+            FileFormat::Obj | FileFormat::Gltf | FileFormat::Glb | FileFormat::ThreeMf
+        ) && job.target_format != job.source_format
+        {
             warnings.push(ConversionWarning::info(
                 "mesh_geometry_only",
-                "Only triangle geometry is exported; OBJ materials, normals, and UVs are dropped.",
+                "Only triangle geometry is exported; materials, normals, UVs, textures, and animations are dropped.",
             ));
         }
 
@@ -136,6 +152,21 @@ impl ConversionEngine for Mesh3dEngine {
                 fs::write(staging_path, write_off(&mesh))
                     .map_err(|e| AnyvertError::io(staging_path, e))?;
             }
+            FileFormat::Ply => {
+                fs::write(staging_path, write_ply_ascii(&mesh))
+                    .map_err(|e| AnyvertError::io(staging_path, e))?;
+            }
+            FileFormat::Gltf => {
+                fs::write(staging_path, write_gltf_embedded(&mesh))
+                    .map_err(|e| AnyvertError::io(staging_path, e))?;
+            }
+            FileFormat::Glb => {
+                fs::write(staging_path, write_glb(&mesh))
+                    .map_err(|e| AnyvertError::io(staging_path, e))?;
+            }
+            FileFormat::ThreeMf => {
+                write_3mf(&mesh, staging_path)?;
+            }
             other => {
                 return Err(AnyvertError::UnsupportedConversion {
                     from: job.source_format.display_name().to_string(),
@@ -148,19 +179,26 @@ impl ConversionEngine for Mesh3dEngine {
     }
 }
 
+fn parse_mesh_bytes(path: &Path, fmt: FileFormat, raw: &[u8]) -> Result<TriangleMesh> {
+    match fmt {
+        FileFormat::Stl => parse_stl(path, raw),
+        FileFormat::Obj => Ok(parse_obj(&String::from_utf8_lossy(raw))),
+        FileFormat::Off => parse_off(path, &String::from_utf8_lossy(raw)),
+        FileFormat::Ply => parse_ply(path, raw),
+        FileFormat::Gltf => parse_gltf_json(path, &String::from_utf8_lossy(raw)),
+        FileFormat::Glb => parse_glb(path, raw),
+        FileFormat::ThreeMf => parse_3mf(path),
+        other => Err(AnyvertError::UnsupportedConversion {
+            from: other.display_name().to_string(),
+            to: "mesh".to_string(),
+            reason: "unsupported 3D input".to_string(),
+        }),
+    }
+}
+
 pub fn inspect_mesh(path: &Path, fmt: FileFormat) -> Result<MeshInfo> {
     let raw = fs::read(to_extended_length_path(path)).map_err(|e| AnyvertError::io(path, e))?;
-    let mesh = match fmt {
-        FileFormat::Stl => parse_stl(path, &raw)?,
-        FileFormat::Obj => parse_obj(&String::from_utf8_lossy(&raw)),
-        FileFormat::Off => parse_off(path, &String::from_utf8_lossy(&raw))?,
-        other => {
-            return Err(AnyvertError::InvalidOption {
-                name: "format".to_string(),
-                reason: format!("mesh inspect unsupported for {}", other.display_name()),
-            });
-        }
-    };
+    let mesh = parse_mesh_bytes(path, fmt, &raw)?;
     let mut min_b = [f32::INFINITY; 3];
     let mut max_b = [f32::NEG_INFINITY; 3];
     for v in &mesh.vertices {
@@ -403,6 +441,483 @@ fn write_off(mesh: &TriangleMesh) -> String {
     out
 }
 
+fn parse_ply(path: &Path, raw: &[u8]) -> Result<TriangleMesh> {
+    let text = String::from_utf8_lossy(raw);
+    let mut lines = text.lines();
+    let mut nv = 0usize;
+    let mut nf = 0usize;
+    let mut is_ascii = true;
+    let mut header_end = 0usize;
+    let mut in_vertex = false;
+    let mut vertex_props = 0usize;
+
+    for line in &mut lines {
+        header_end += line.len() + 1;
+        let t = line.trim();
+        if t == "end_header" {
+            break;
+        }
+        if t.starts_with("format binary") {
+            is_ascii = false;
+        } else if let Some(rest) = t.strip_prefix("element vertex ") {
+            nv = rest.trim().parse().unwrap_or(0);
+            in_vertex = true;
+        } else if let Some(rest) = t.strip_prefix("element face ") {
+            nf = rest.trim().parse().unwrap_or(0);
+            in_vertex = false;
+        } else if t.starts_with("element ") {
+            in_vertex = false;
+        } else if in_vertex && t.starts_with("property ") {
+            vertex_props += 1;
+        }
+    }
+
+    if is_ascii {
+        let mut vertices = Vec::with_capacity(nv);
+        for _ in 0..nv {
+            let Some(line) = lines.next() else {
+                break;
+            };
+            let p: Vec<f32> = line
+                .split_whitespace()
+                .filter_map(|s| s.parse().ok())
+                .collect();
+            if p.len() >= 3 {
+                vertices.push([p[0], p[1], p[2]]);
+            }
+        }
+        let mut triangles = Vec::new();
+        for _ in 0..nf {
+            let Some(line) = lines.next() else {
+                break;
+            };
+            let nums: Vec<usize> = line
+                .split_whitespace()
+                .filter_map(|s| s.parse().ok())
+                .collect();
+            if nums.len() >= 4 && nums[0] >= 3 {
+                let poly = &nums[1..=nums[0].min(nums.len() - 1)];
+                for w in poly.windows(2).skip(1) {
+                    triangles.push([poly[0], w[0], w[1]]);
+                }
+            }
+        }
+        Ok(TriangleMesh {
+            vertices,
+            triangles,
+        })
+    } else {
+        // Binary little-endian fast path for float32 xyz vertices + uchar-count uint32 faces.
+        let marker = b"end_header\n";
+        let start = raw
+            .windows(marker.len())
+            .position(|w| w == marker)
+            .map(|p| p + marker.len())
+            .or_else(|| {
+                let crlf = b"end_header\r\n";
+                raw.windows(crlf.len())
+                    .position(|w| w == crlf)
+                    .map(|p| p + crlf.len())
+            })
+            .unwrap_or(header_end.min(raw.len()));
+        let mut cur = start;
+        let stride = vertex_props.max(3) * 4;
+        let mut vertices = Vec::with_capacity(nv);
+        for _ in 0..nv {
+            if cur + 12 > raw.len() {
+                break;
+            }
+            let x = f32::from_le_bytes(raw[cur..cur + 4].try_into().unwrap());
+            let y = f32::from_le_bytes(raw[cur + 4..cur + 8].try_into().unwrap());
+            let z = f32::from_le_bytes(raw[cur + 8..cur + 12].try_into().unwrap());
+            vertices.push([x, y, z]);
+            cur += stride;
+        }
+        let mut triangles = Vec::new();
+        for _ in 0..nf {
+            if cur >= raw.len() {
+                break;
+            }
+            let count = raw[cur] as usize;
+            cur += 1;
+            if cur + count * 4 > raw.len() {
+                break;
+            }
+            let mut poly = Vec::with_capacity(count);
+            for _ in 0..count {
+                poly.push(u32::from_le_bytes(raw[cur..cur + 4].try_into().unwrap()) as usize);
+                cur += 4;
+            }
+            for w in poly.windows(2).skip(1) {
+                triangles.push([poly[0], w[0], w[1]]);
+            }
+        }
+        if vertices.is_empty() {
+            return Err(AnyvertError::ImageError {
+                path: path.to_path_buf(),
+                message: "invalid or unsupported binary PLY layout".to_string(),
+            });
+        }
+        Ok(TriangleMesh {
+            vertices,
+            triangles,
+        })
+    }
+}
+
+fn write_ply_ascii(mesh: &TriangleMesh) -> String {
+    let mut out = format!(
+        "ply\nformat ascii 1.0\ncomment Exported by AnyVert\nelement vertex {}\nproperty float x\nproperty float y\nproperty float z\nelement face {}\nproperty list uchar int vertex_indices\nend_header\n",
+        mesh.vertices.len(),
+        mesh.triangles.len()
+    );
+    for [x, y, z] in &mesh.vertices {
+        out.push_str(&format!("{x} {y} {z}\n"));
+    }
+    for [a, b, c] in &mesh.triangles {
+        out.push_str(&format!("3 {a} {b} {c}\n"));
+    }
+    out
+}
+
+fn build_gltf_payload(mesh: &TriangleMesh) -> (Value, Vec<u8>) {
+    let mut bin = Vec::with_capacity(mesh.vertices.len() * 12 + mesh.triangles.len() * 12);
+    let mut min_b = [f32::INFINITY; 3];
+    let mut max_b = [f32::NEG_INFINITY; 3];
+    for v in &mesh.vertices {
+        for axis in 0..3 {
+            min_b[axis] = min_b[axis].min(v[axis]);
+            max_b[axis] = max_b[axis].max(v[axis]);
+            bin.extend_from_slice(&v[axis].to_le_bytes());
+        }
+    }
+    if mesh.vertices.is_empty() {
+        min_b = [0.0; 3];
+        max_b = [0.0; 3];
+    }
+    let v_byte_len = bin.len();
+    for tri in &mesh.triangles {
+        for &idx in tri {
+            bin.extend_from_slice(&(idx as u32).to_le_bytes());
+        }
+    }
+    let i_byte_len = bin.len() - v_byte_len;
+    while !bin.len().is_multiple_of(4) {
+        bin.push(0);
+    }
+
+    let doc = json!({
+        "asset": { "version": "2.0", "generator": "AnyVert" },
+        "scene": 0,
+        "scenes": [{ "nodes": [0] }],
+        "nodes": [{ "mesh": 0 }],
+        "meshes": [{
+            "primitives": [{
+                "attributes": { "POSITION": 0 },
+                "indices": 1,
+                "mode": 4
+            }]
+        }],
+        "accessors": [
+            {
+                "bufferView": 0,
+                "componentType": 5126,
+                "count": mesh.vertices.len(),
+                "type": "VEC3",
+                "min": min_b,
+                "max": max_b
+            },
+            {
+                "bufferView": 1,
+                "componentType": 5125,
+                "count": mesh.triangles.len() * 3,
+                "type": "SCALAR"
+            }
+        ],
+        "bufferViews": [
+            { "buffer": 0, "byteOffset": 0, "byteLength": v_byte_len },
+            { "buffer": 0, "byteOffset": v_byte_len, "byteLength": i_byte_len }
+        ],
+        "buffers": [{ "byteLength": bin.len() }]
+    });
+    (doc, bin)
+}
+
+fn write_gltf_embedded(mesh: &TriangleMesh) -> String {
+    let (mut doc, bin) = build_gltf_payload(mesh);
+    let uri = format!(
+        "data:application/octet-stream;base64,{}",
+        BASE64_STD.encode(&bin)
+    );
+    if let Some(buf) = doc["buffers"].get_mut(0) {
+        buf["uri"] = Value::String(uri);
+    }
+    serde_json::to_string_pretty(&doc).unwrap_or_default()
+}
+
+fn write_glb(mesh: &TriangleMesh) -> Vec<u8> {
+    let (doc, bin) = build_gltf_payload(mesh);
+    let mut json_bytes = serde_json::to_vec(&doc).unwrap_or_default();
+    while !json_bytes.len().is_multiple_of(4) {
+        json_bytes.push(b' ');
+    }
+    let total_len = 12 + 8 + json_bytes.len() + 8 + bin.len();
+    let mut out = Vec::with_capacity(total_len);
+    out.extend_from_slice(b"glTF");
+    out.extend_from_slice(&2u32.to_le_bytes());
+    out.extend_from_slice(&(total_len as u32).to_le_bytes());
+    out.extend_from_slice(&(json_bytes.len() as u32).to_le_bytes());
+    out.extend_from_slice(&0x4E4F534Au32.to_le_bytes()); // "JSON"
+    out.extend_from_slice(&json_bytes);
+    out.extend_from_slice(&(bin.len() as u32).to_le_bytes());
+    out.extend_from_slice(&0x004E4942u32.to_le_bytes()); // "BIN\0"
+    out.extend_from_slice(&bin);
+    out
+}
+
+fn parse_glb(path: &Path, raw: &[u8]) -> Result<TriangleMesh> {
+    if raw.len() < 20 || &raw[0..4] != b"glTF" {
+        return Err(AnyvertError::ImageError {
+            path: path.to_path_buf(),
+            message: "invalid GLB header".to_string(),
+        });
+    }
+    let mut pos = 12usize;
+    let mut json_slice: Option<&[u8]> = None;
+    let mut bin_slice: Option<&[u8]> = None;
+    while pos + 8 <= raw.len() {
+        let len = u32::from_le_bytes(raw[pos..pos + 4].try_into().unwrap()) as usize;
+        let kind = u32::from_le_bytes(raw[pos + 4..pos + 8].try_into().unwrap());
+        pos += 8;
+        if pos + len > raw.len() {
+            break;
+        }
+        match kind {
+            0x4E4F534A => json_slice = Some(&raw[pos..pos + len]),
+            0x004E4942 => bin_slice = Some(&raw[pos..pos + len]),
+            _ => {}
+        }
+        pos += len;
+    }
+    let json_bytes = json_slice.ok_or_else(|| AnyvertError::ImageError {
+        path: path.to_path_buf(),
+        message: "GLB missing JSON chunk".to_string(),
+    })?;
+    let val: Value = serde_json::from_slice(json_bytes).map_err(|e| AnyvertError::ImageError {
+        path: path.to_path_buf(),
+        message: format!("invalid GLB JSON: {e}"),
+    })?;
+    extract_gltf_mesh(path, &val, bin_slice.unwrap_or(&[]))
+}
+
+fn parse_gltf_json(path: &Path, txt: &str) -> Result<TriangleMesh> {
+    let txt = txt.strip_prefix('\u{feff}').unwrap_or(txt);
+    let val: Value = serde_json::from_str(txt).map_err(|e| AnyvertError::ImageError {
+        path: path.to_path_buf(),
+        message: format!("invalid glTF JSON: {e}"),
+    })?;
+    let mut embedded_bin = Vec::new();
+    if let Some(uri) = val
+        .get("buffers")
+        .and_then(Value::as_array)
+        .and_then(|a| a.first())
+        .and_then(|b| b.get("uri"))
+        .and_then(Value::as_str)
+        && let Some((_, b64)) = uri.split_once("base64,")
+    {
+        embedded_bin = BASE64_STD
+            .decode(b64)
+            .map_err(|e| AnyvertError::ImageError {
+                path: path.to_path_buf(),
+                message: format!("invalid embedded glTF buffer: {e}"),
+            })?;
+    }
+    extract_gltf_mesh(path, &val, &embedded_bin)
+}
+
+fn extract_gltf_mesh(path: &Path, val: &Value, bin: &[u8]) -> Result<TriangleMesh> {
+    let prim = val
+        .pointer("/meshes/0/primitives/0")
+        .ok_or_else(|| AnyvertError::ImageError {
+            path: path.to_path_buf(),
+            message: "glTF contains no mesh primitive".to_string(),
+        })?;
+    let pos_acc_idx = prim
+        .pointer("/attributes/POSITION")
+        .and_then(Value::as_u64)
+        .ok_or_else(|| AnyvertError::ImageError {
+            path: path.to_path_buf(),
+            message: "glTF primitive missing POSITION attribute".to_string(),
+        })? as usize;
+    let accessors = val
+        .get("accessors")
+        .and_then(Value::as_array)
+        .ok_or_else(|| AnyvertError::ImageError {
+            path: path.to_path_buf(),
+            message: "glTF missing accessors".to_string(),
+        })?;
+    let views = val
+        .get("bufferViews")
+        .and_then(Value::as_array)
+        .ok_or_else(|| AnyvertError::ImageError {
+            path: path.to_path_buf(),
+            message: "glTF missing bufferViews".to_string(),
+        })?;
+    let pos_acc = &accessors[pos_acc_idx];
+    let pos_view_idx = pos_acc["bufferView"].as_u64().unwrap_or(0) as usize;
+    let pos_count = pos_acc["count"].as_u64().unwrap_or(0) as usize;
+    let pos_off = views[pos_view_idx]["byteOffset"].as_u64().unwrap_or(0) as usize
+        + pos_acc["byteOffset"].as_u64().unwrap_or(0) as usize;
+
+    let mut vertices = Vec::with_capacity(pos_count);
+    for i in 0..pos_count {
+        let o = pos_off + i * 12;
+        if o + 12 > bin.len() {
+            break;
+        }
+        vertices.push([
+            f32::from_le_bytes(bin[o..o + 4].try_into().unwrap()),
+            f32::from_le_bytes(bin[o + 4..o + 8].try_into().unwrap()),
+            f32::from_le_bytes(bin[o + 8..o + 12].try_into().unwrap()),
+        ]);
+    }
+
+    let mut triangles = Vec::new();
+    if let Some(idx_acc_idx) = prim.get("indices").and_then(Value::as_u64) {
+        let idx_acc = &accessors[idx_acc_idx as usize];
+        let idx_view_idx = idx_acc["bufferView"].as_u64().unwrap_or(0) as usize;
+        let idx_count = idx_acc["count"].as_u64().unwrap_or(0) as usize;
+        let comp = idx_acc["componentType"].as_u64().unwrap_or(5125);
+        let idx_off = views[idx_view_idx]["byteOffset"].as_u64().unwrap_or(0) as usize
+            + idx_acc["byteOffset"].as_u64().unwrap_or(0) as usize;
+        let mut indices = Vec::with_capacity(idx_count);
+        match comp {
+            5123 => {
+                for i in 0..idx_count {
+                    let o = idx_off + i * 2;
+                    if o + 2 <= bin.len() {
+                        indices.push(u16::from_le_bytes([bin[o], bin[o + 1]]) as usize);
+                    }
+                }
+            }
+            _ => {
+                for i in 0..idx_count {
+                    let o = idx_off + i * 4;
+                    if o + 4 <= bin.len() {
+                        indices
+                            .push(u32::from_le_bytes(bin[o..o + 4].try_into().unwrap()) as usize);
+                    }
+                }
+            }
+        }
+        for c in indices.as_chunks::<3>().0 {
+            triangles.push([c[0], c[1], c[2]]);
+        }
+    } else {
+        for i in (0..vertices.len()).step_by(3) {
+            if i + 2 < vertices.len() {
+                triangles.push([i, i + 1, i + 2]);
+            }
+        }
+    }
+    Ok(TriangleMesh {
+        vertices,
+        triangles,
+    })
+}
+
+fn parse_3mf(path: &Path) -> Result<TriangleMesh> {
+    let file = File::open(to_extended_length_path(path)).map_err(|e| AnyvertError::io(path, e))?;
+    let mut zip = ZipArchive::new(file).map_err(|e| AnyvertError::ImageError {
+        path: path.to_path_buf(),
+        message: format!("invalid 3MF archive: {e}"),
+    })?;
+    let mut xml = String::new();
+    for i in 0..zip.len() {
+        if let Ok(mut entry) = zip.by_index(i)
+            && entry
+                .name()
+                .is_ok_and(|n| n.to_ascii_lowercase().ends_with(".model"))
+        {
+            entry
+                .read_to_string(&mut xml)
+                .map_err(|e| AnyvertError::io(path, e))?;
+            break;
+        }
+    }
+    if xml.is_empty() {
+        return Err(AnyvertError::ImageError {
+            path: path.to_path_buf(),
+            message: "3MF archive contains no .model XML".to_string(),
+        });
+    }
+    let doc = XmlDoc::parse(&xml).map_err(|e| AnyvertError::ImageError {
+        path: path.to_path_buf(),
+        message: format!("invalid 3MF model XML: {e}"),
+    })?;
+    let mut vertices = Vec::new();
+    let mut triangles = Vec::new();
+    for n in doc.descendants() {
+        if n.has_tag_name("vertex") {
+            let x = n.attribute("x").and_then(|s| s.parse().ok()).unwrap_or(0.0);
+            let y = n.attribute("y").and_then(|s| s.parse().ok()).unwrap_or(0.0);
+            let z = n.attribute("z").and_then(|s| s.parse().ok()).unwrap_or(0.0);
+            vertices.push([x, y, z]);
+        } else if n.has_tag_name("triangle") {
+            let v1 = n.attribute("v1").and_then(|s| s.parse().ok()).unwrap_or(0);
+            let v2 = n.attribute("v2").and_then(|s| s.parse().ok()).unwrap_or(0);
+            let v3 = n.attribute("v3").and_then(|s| s.parse().ok()).unwrap_or(0);
+            triangles.push([v1, v2, v3]);
+        }
+    }
+    Ok(TriangleMesh {
+        vertices,
+        triangles,
+    })
+}
+
+fn write_3mf(mesh: &TriangleMesh, dst: &Path) -> Result<()> {
+    let mut model = String::from(
+        "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<model unit=\"millimeter\" xml:lang=\"en-US\" xmlns=\"http://schemas.microsoft.com/3dmanufacturing/core/2015/02\">\n  <resources><object id=\"1\" type=\"model\"><mesh><vertices>\n",
+    );
+    for [x, y, z] in &mesh.vertices {
+        model.push_str(&format!("    <vertex x=\"{x}\" y=\"{y}\" z=\"{z}\"/>\n"));
+    }
+    model.push_str("  </vertices><triangles>\n");
+    for [a, b, c] in &mesh.triangles {
+        model.push_str(&format!(
+            "    <triangle v1=\"{a}\" v2=\"{b}\" v3=\"{c}\"/>\n"
+        ));
+    }
+    model.push_str(
+        "  </triangles></mesh></object></resources>\n  <build><item objectid=\"1\"/></build>\n</model>\n",
+    );
+    let content_types = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Types xmlns=\"http://schemas.openxmlformats.org/package/2006/content-types\"><Default Extension=\"rels\" ContentType=\"application/vnd.openxmlformats-package.relationships+xml\"/><Default Extension=\"model\" ContentType=\"application/vnd.ms-package.3dmanufacturing-3dmodel+xml\"/></Types>";
+    let rels = "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<Relationships xmlns=\"http://schemas.openxmlformats.org/package/2006/relationships\"><Relationship Target=\"/3D/3dmodel.model\" Id=\"rel0\" Type=\"http://schemas.microsoft.com/3dmanufacturing/2013/01/3dmodel\"/></Relationships>";
+
+    let file = File::create(dst).map_err(|e| AnyvertError::io(dst, e))?;
+    let mut zip = ZipWriter::new(file);
+    let opts = SimpleFileOptions::default().compression_method(CompressionMethod::Deflated);
+    for (name, body) in [
+        ("[Content_Types].xml", content_types),
+        ("_rels/.rels", rels),
+        ("3D/3dmodel.model", model.as_str()),
+    ] {
+        zip.start_file(name, opts)
+            .map_err(|e| AnyvertError::ImageError {
+                path: dst.to_path_buf(),
+                message: e.to_string(),
+            })?;
+        zip.write_all(body.as_bytes())
+            .map_err(|e| AnyvertError::io(dst, e))?;
+    }
+    zip.finish().map_err(|e| AnyvertError::ImageError {
+        path: dst.to_path_buf(),
+        message: e.to_string(),
+    })?;
+    Ok(())
+}
+
 // =========================================================================
 // 2. GIS / Geospatial Vector Engine (GeoJSON <-> GPX <-> KML <-> KMZ)
 // =========================================================================
@@ -441,28 +956,39 @@ impl Default for GisVectorEngine {
 
 impl ConversionEngine for GisVectorEngine {
     fn descriptor(&self) -> EngineDescriptor {
-        let fmts = [
+        let inputs = [
+            FileFormat::GeoJson,
+            FileFormat::Gpx,
+            FileFormat::Kml,
+            FileFormat::Kmz,
+            FileFormat::Shp,
+        ];
+        let outputs = [
             FileFormat::GeoJson,
             FileFormat::Gpx,
             FileFormat::Kml,
             FileFormat::Kmz,
         ];
         let mut edges = Vec::new();
-        for &src in &fmts {
-            for &dst in &fmts {
+        for &src in &inputs {
+            for &dst in &outputs {
                 edges.push(ConversionEdgeDescriptor {
                     source: src,
                     target: dst,
                     semantic: OperationSemantic::GeospatialConvert,
                     fidelity: ConversionFidelity::WithLimitations,
-                    notes: Some("WGS84 (EPSG:4326) points & linestrings/tracks".to_string()),
+                    notes: Some(if src == FileFormat::Shp {
+                        "Read-only ESRI Shapefile geometry; checks sibling .prj sidecar".to_string()
+                    } else {
+                        "WGS84 (EPSG:4326) points & linestrings/tracks".to_string()
+                    }),
                 });
             }
         }
         EngineDescriptor {
             id: "rust-gis".to_string(),
-            name: "Pure-Rust GIS Vector Engine (GeoJSON / GPX / KML / KMZ)".to_string(),
-            version: "0.1.0".to_string(),
+            name: "Pure-Rust GIS Vector Engine (GeoJSON / GPX / KML / KMZ / SHP)".to_string(),
+            version: "0.2.0".to_string(),
             license: "MIT OR Apache-2.0".to_string(),
             external_dependencies: Vec::new(),
             supports_batch: true,
@@ -471,14 +997,16 @@ impl ConversionEngine for GisVectorEngine {
             available: true,
             capabilities: vec![EngineCapability {
                 operation: Operation::Convert,
-                input_formats: fmts.to_vec(),
-                output_formats: fmts.to_vec(),
+                input_formats: inputs.to_vec(),
+                output_formats: outputs.to_vec(),
                 edges,
                 arity: CapabilityArity::Batch,
                 supports_resize: false,
                 supports_quality: false,
                 limitations: vec![
                     "Assumes WGS84 (EPSG:4326) lon/lat coordinates; polygons flatten to outer ring."
+                        .to_string(),
+                    "ESRI Shapefile (.shp) is read-only geometry (DBF attributes not imported yet)."
                         .to_string(),
                 ],
             }],
@@ -532,10 +1060,25 @@ impl ConversionEngine for GisVectorEngine {
                 });
             }
         }
-        Ok(vec![ConversionWarning::info(
+        let mut warnings = vec![ConversionWarning::info(
             "crs_wgs84",
             "Coordinates preserved in WGS84 (EPSG:4326).",
-        )])
+        )];
+        if job.source_format == FileFormat::Shp {
+            let prj = job.source_path.with_extension("prj");
+            if prj.exists() {
+                warnings.push(ConversionWarning::warning(
+                    "shp_prj_sidecar_present",
+                    "Detected sibling .prj CRS file; coordinates are copied verbatim without reprojection.",
+                ));
+            } else {
+                warnings.push(ConversionWarning::warning(
+                    "shp_missing_prj",
+                    "No sibling .prj CRS file found; assuming WGS84 (EPSG:4326).",
+                ));
+            }
+        }
+        Ok(warnings)
     }
 }
 
@@ -609,6 +1152,10 @@ fn read_gis_features(path: &Path, fmt: FileFormat) -> Result<Vec<GisFeature>> {
                 path: path.to_path_buf(),
                 message: "KMZ archive contains no .kml document".to_string(),
             })
+        }
+        FileFormat::Shp => {
+            let raw = fs::read(&ext).map_err(|e| AnyvertError::io(path, e))?;
+            parse_shapefile(path, &raw)
         }
         other => Err(AnyvertError::InvalidOption {
             name: "format".to_string(),
@@ -885,6 +1432,79 @@ fn write_kml(features: &[GisFeature]) -> String {
     out
 }
 
+fn parse_shapefile(path: &Path, raw: &[u8]) -> Result<Vec<GisFeature>> {
+    if raw.len() < 100 || u32::from_be_bytes([raw[0], raw[1], raw[2], raw[3]]) != 9994 {
+        return Err(AnyvertError::ImageError {
+            path: path.to_path_buf(),
+            message: "invalid ESRI Shapefile header".to_string(),
+        });
+    }
+    let mut features = Vec::new();
+    let mut pos = 100usize;
+    while pos + 8 <= raw.len() {
+        let content_words = u32::from_be_bytes(raw[pos + 4..pos + 8].try_into().unwrap()) as usize;
+        pos += 8;
+        let rec_len = content_words.saturating_mul(2);
+        if rec_len < 4 || pos + rec_len > raw.len() {
+            break;
+        }
+        let rec = &raw[pos..pos + rec_len];
+        pos += rec_len;
+        let shape_type = u32::from_le_bytes(rec[0..4].try_into().unwrap());
+        match shape_type {
+            1 | 11 | 21 if rec.len() >= 20 => {
+                // Point / PointZ / PointM
+                let x = f64::from_le_bytes(rec[4..12].try_into().unwrap());
+                let y = f64::from_le_bytes(rec[12..20].try_into().unwrap());
+                let z = if shape_type == 11 && rec.len() >= 28 {
+                    Some(f64::from_le_bytes(rec[20..28].try_into().unwrap()))
+                } else {
+                    None
+                };
+                features.push(GisFeature {
+                    name: None,
+                    coords: vec![(x, y, z)],
+                    is_line: false,
+                });
+            }
+            3 | 5 | 13 | 15 | 23 | 25 if rec.len() >= 44 => {
+                // PolyLine / Polygon variants
+                let num_parts = u32::from_le_bytes(rec[36..40].try_into().unwrap()) as usize;
+                let num_points = u32::from_le_bytes(rec[40..44].try_into().unwrap()) as usize;
+                let pts_start = 44 + num_parts * 4;
+                if pts_start + num_points * 16 > rec.len() {
+                    continue;
+                }
+                let mut part_starts = Vec::with_capacity(num_parts + 1);
+                for p in 0..num_parts {
+                    let o = 44 + p * 4;
+                    part_starts
+                        .push(u32::from_le_bytes(rec[o..o + 4].try_into().unwrap()) as usize);
+                }
+                part_starts.push(num_points);
+                for w in part_starts.windows(2) {
+                    let mut coords = Vec::new();
+                    for idx in w[0]..w[1].min(num_points) {
+                        let o = pts_start + idx * 16;
+                        let x = f64::from_le_bytes(rec[o..o + 8].try_into().unwrap());
+                        let y = f64::from_le_bytes(rec[o + 8..o + 16].try_into().unwrap());
+                        coords.push((x, y, None));
+                    }
+                    if !coords.is_empty() {
+                        features.push(GisFeature {
+                            name: None,
+                            coords,
+                            is_line: true,
+                        });
+                    }
+                }
+            }
+            _ => {}
+        }
+    }
+    Ok(features)
+}
+
 fn escape_xml(s: &str) -> String {
     s.replace('&', "&amp;")
         .replace('<', "&lt;")
@@ -893,8 +1513,344 @@ fn escape_xml(s: &str) -> String {
 }
 
 // =========================================================================
-// 3. Font Metadata Inspector (TTF / OTF / TTC via ttf-parser)
+// 3. Font Metadata Inspector & WOFF 1.0 Converter (ttf-parser + flate2)
 // =========================================================================
+
+pub struct FontConvertEngine;
+
+impl FontConvertEngine {
+    pub const fn new() -> Self {
+        Self
+    }
+}
+
+impl Default for FontConvertEngine {
+    fn default() -> Self {
+        Self::new()
+    }
+}
+
+impl ConversionEngine for FontConvertEngine {
+    fn descriptor(&self) -> EngineDescriptor {
+        let edges = vec![
+            ConversionEdgeDescriptor {
+                source: FileFormat::Ttf,
+                target: FileFormat::Woff,
+                semantic: OperationSemantic::Compress,
+                fidelity: ConversionFidelity::Lossless,
+                notes: Some("Wraps SFNT tables in WOFF 1.0 with zlib compression".to_string()),
+            },
+            ConversionEdgeDescriptor {
+                source: FileFormat::Otf,
+                target: FileFormat::Woff,
+                semantic: OperationSemantic::Compress,
+                fidelity: ConversionFidelity::Lossless,
+                notes: Some(
+                    "Wraps OpenType/CFF tables in WOFF 1.0 with zlib compression".to_string(),
+                ),
+            },
+            ConversionEdgeDescriptor {
+                source: FileFormat::Woff,
+                target: FileFormat::Ttf,
+                semantic: OperationSemantic::Decompress,
+                fidelity: ConversionFidelity::Lossless,
+                notes: Some("Unwraps WOFF 1.0 SFNT tables to TTF".to_string()),
+            },
+            ConversionEdgeDescriptor {
+                source: FileFormat::Woff,
+                target: FileFormat::Otf,
+                semantic: OperationSemantic::Decompress,
+                fidelity: ConversionFidelity::Lossless,
+                notes: Some("Unwraps WOFF 1.0 SFNT tables to OTF".to_string()),
+            },
+        ];
+        EngineDescriptor {
+            id: "rust-font".to_string(),
+            name: "Pure-Rust Font Engine (TTF / OTF <-> WOFF 1.0)".to_string(),
+            version: "0.1.0".to_string(),
+            license: "MIT OR Apache-2.0".to_string(),
+            external_dependencies: Vec::new(),
+            supports_batch: true,
+            supports_merge: false,
+            supports_split: false,
+            available: true,
+            capabilities: vec![EngineCapability {
+                operation: Operation::Convert,
+                input_formats: vec![FileFormat::Ttf, FileFormat::Otf, FileFormat::Woff],
+                output_formats: vec![FileFormat::Woff, FileFormat::Ttf, FileFormat::Otf],
+                edges,
+                arity: CapabilityArity::Batch,
+                supports_resize: false,
+                supports_quality: false,
+                limitations: vec![
+                    "Supports WOFF 1.0 only (WOFF2 Brotli glyph transforms not yet bundled). Respect font embedding licenses.".to_string(),
+                ],
+            }],
+            limitations: vec!["100% pure Rust — zero fonttools/woff2 executables required.".to_string()],
+        }
+    }
+
+    fn execute_to_stage(
+        &self,
+        job: &ConversionJob,
+        staging_path: &Path,
+    ) -> Result<Vec<ConversionWarning>> {
+        let raw = fs::read(to_extended_length_path(&job.source_path))
+            .map_err(|e| AnyvertError::io(&job.source_path, e))?;
+        let out = match (job.source_format, job.target_format) {
+            (FileFormat::Ttf | FileFormat::Otf, FileFormat::Woff) => {
+                sfnt_to_woff(&job.source_path, &raw)?
+            }
+            (FileFormat::Woff, FileFormat::Ttf | FileFormat::Otf) => {
+                woff_to_sfnt(&job.source_path, &raw)?
+            }
+            (from, to) => {
+                return Err(AnyvertError::UnsupportedConversion {
+                    from: from.display_name().to_string(),
+                    to: to.display_name().to_string(),
+                    reason: "unsupported font conversion pair".to_string(),
+                });
+            }
+        };
+        fs::write(staging_path, out).map_err(|e| AnyvertError::io(staging_path, e))?;
+        Ok(vec![ConversionWarning::info(
+            "font_license_notice",
+            "Ensure you have a license permitting webfont conversion/embedding.",
+        )])
+    }
+}
+
+/// Converts a TTF/OTF SFNT binary into a valid WOFF 1.0 webfont (zlib-compressed tables).
+pub fn sfnt_to_woff(path: &Path, sfnt: &[u8]) -> Result<Vec<u8>> {
+    if sfnt.len() < 12 {
+        return Err(AnyvertError::ImageError {
+            path: path.to_path_buf(),
+            message: "invalid SFNT font header".to_string(),
+        });
+    }
+    let flavor = &sfnt[0..4];
+    let num_tables = u16::from_be_bytes([sfnt[4], sfnt[5]]) as usize;
+    if sfnt.len() < 12 + num_tables * 16 {
+        return Err(AnyvertError::ImageError {
+            path: path.to_path_buf(),
+            message: "truncated SFNT table directory".to_string(),
+        });
+    }
+
+    struct WoffTbl {
+        tag: [u8; 4],
+        orig_len: u32,
+        checksum: u32,
+        data: Vec<u8>,
+    }
+    let mut tables = Vec::with_capacity(num_tables);
+    let mut total_sfnt_size = (12 + num_tables * 16) as u32;
+    for i in 0..num_tables {
+        let e = 12 + i * 16;
+        let tag: [u8; 4] = sfnt[e..e + 4].try_into().unwrap();
+        let checksum = u32::from_be_bytes(sfnt[e + 4..e + 8].try_into().unwrap());
+        let offset = u32::from_be_bytes(sfnt[e + 8..e + 12].try_into().unwrap()) as usize;
+        let length = u32::from_be_bytes(sfnt[e + 12..e + 16].try_into().unwrap()) as usize;
+        if offset + length > sfnt.len() {
+            return Err(AnyvertError::ImageError {
+                path: path.to_path_buf(),
+                message: "SFNT table out of bounds".to_string(),
+            });
+        }
+        let raw_tbl = &sfnt[offset..offset + length];
+        let mut enc = ZlibEncoder::new(Vec::new(), Compression::default());
+        enc.write_all(raw_tbl)
+            .map_err(|err| AnyvertError::io(path, err))?;
+        let compressed = enc.finish().map_err(|err| AnyvertError::io(path, err))?;
+        let data = if compressed.len() < raw_tbl.len() {
+            compressed
+        } else {
+            raw_tbl.to_vec()
+        };
+        total_sfnt_size = total_sfnt_size.saturating_add((length as u32).next_multiple_of(4));
+        tables.push(WoffTbl {
+            tag,
+            orig_len: length as u32,
+            checksum,
+            data,
+        });
+    }
+
+    let mut body = Vec::new();
+    let mut dir = Vec::with_capacity(num_tables * 20);
+    let data_start = 44 + num_tables * 20;
+    for t in &tables {
+        let offset = (data_start + body.len()) as u32;
+        dir.extend_from_slice(&t.tag);
+        dir.extend_from_slice(&offset.to_be_bytes());
+        dir.extend_from_slice(&(t.data.len() as u32).to_be_bytes());
+        dir.extend_from_slice(&t.orig_len.to_be_bytes());
+        dir.extend_from_slice(&t.checksum.to_be_bytes());
+        body.extend_from_slice(&t.data);
+        while !body.len().is_multiple_of(4) {
+            body.push(0);
+        }
+    }
+
+    let total_len = (data_start + body.len()) as u32;
+    let mut out = Vec::with_capacity(total_len as usize);
+    out.extend_from_slice(b"wOFF");
+    out.extend_from_slice(flavor);
+    out.extend_from_slice(&total_len.to_be_bytes());
+    out.extend_from_slice(&(num_tables as u16).to_be_bytes());
+    out.extend_from_slice(&0u16.to_be_bytes()); // reserved
+    out.extend_from_slice(&total_sfnt_size.to_be_bytes());
+    out.extend_from_slice(&1u16.to_be_bytes()); // majorVersion
+    out.extend_from_slice(&0u16.to_be_bytes()); // minorVersion
+    out.extend_from_slice(&[0u8; 20]); // metaOffset/Len/OrigLen, privOffset/Len
+    out.extend_from_slice(&dir);
+    out.extend_from_slice(&body);
+    Ok(out)
+}
+
+/// Converts a WOFF 1.0 webfont back into an SFNT (TTF/OTF) font binary.
+pub fn woff_to_sfnt(path: &Path, woff: &[u8]) -> Result<Vec<u8>> {
+    if woff.len() < 44 || &woff[0..4] != b"wOFF" {
+        return Err(AnyvertError::ImageError {
+            path: path.to_path_buf(),
+            message: "invalid WOFF 1.0 header".to_string(),
+        });
+    }
+    let flavor = &woff[4..8];
+    let num_tables = u16::from_be_bytes([woff[12], woff[13]]) as usize;
+    if woff.len() < 44 + num_tables * 20 {
+        return Err(AnyvertError::ImageError {
+            path: path.to_path_buf(),
+            message: "truncated WOFF table directory".to_string(),
+        });
+    }
+
+    let mut body = Vec::new();
+    let mut dir = Vec::with_capacity(num_tables * 16);
+    let data_start = 12 + num_tables * 16;
+    for i in 0..num_tables {
+        let e = 44 + i * 20;
+        let tag = &woff[e..e + 4];
+        let offset = u32::from_be_bytes(woff[e + 4..e + 8].try_into().unwrap()) as usize;
+        let comp_len = u32::from_be_bytes(woff[e + 8..e + 12].try_into().unwrap()) as usize;
+        let orig_len = u32::from_be_bytes(woff[e + 12..e + 16].try_into().unwrap()) as usize;
+        let checksum = &woff[e + 16..e + 20];
+        if offset + comp_len > woff.len() {
+            return Err(AnyvertError::ImageError {
+                path: path.to_path_buf(),
+                message: "WOFF table out of bounds".to_string(),
+            });
+        }
+        let slice = &woff[offset..offset + comp_len];
+        let decoded = if comp_len < orig_len {
+            let mut dec = ZlibDecoder::new(slice);
+            let mut buf = Vec::with_capacity(orig_len);
+            dec.read_to_end(&mut buf)
+                .map_err(|err| AnyvertError::ImageError {
+                    path: path.to_path_buf(),
+                    message: format!("WOFF zlib inflate failed: {err}"),
+                })?;
+            buf
+        } else {
+            slice.to_vec()
+        };
+        let out_off = (data_start + body.len()) as u32;
+        dir.extend_from_slice(tag);
+        dir.extend_from_slice(checksum);
+        dir.extend_from_slice(&out_off.to_be_bytes());
+        dir.extend_from_slice(&(decoded.len() as u32).to_be_bytes());
+        body.extend_from_slice(&decoded);
+        while !body.len().is_multiple_of(4) {
+            body.push(0);
+        }
+    }
+
+    let max_pow2 = (num_tables as u16).next_power_of_two() / 2;
+    let search_range = max_pow2 * 16;
+    let entry_selector = if max_pow2 > 0 {
+        max_pow2.trailing_zeros() as u16
+    } else {
+        0
+    };
+    let range_shift = (num_tables as u16)
+        .saturating_mul(16)
+        .saturating_sub(search_range);
+
+    let mut out = Vec::with_capacity(data_start + body.len());
+    out.extend_from_slice(flavor);
+    out.extend_from_slice(&(num_tables as u16).to_be_bytes());
+    out.extend_from_slice(&search_range.to_be_bytes());
+    out.extend_from_slice(&entry_selector.to_be_bytes());
+    out.extend_from_slice(&range_shift.to_be_bytes());
+    out.extend_from_slice(&dir);
+    out.extend_from_slice(&body);
+    Ok(out)
+}
+
+/// Unpacks individual font faces from a TrueType/OpenType Collection (`.ttc`/`.otc`).
+pub fn unpack_ttc_faces(ttc_path: &Path, output_dir: &Path) -> Result<Vec<PathBuf>> {
+    let data =
+        fs::read(to_extended_length_path(ttc_path)).map_err(|e| AnyvertError::io(ttc_path, e))?;
+    if data.len() < 12 || &data[0..4] != b"ttcf" {
+        return Err(AnyvertError::ImageError {
+            path: ttc_path.to_path_buf(),
+            message: "not a valid TTC/OTC collection".to_string(),
+        });
+    }
+    let count = u32::from_be_bytes(data[8..12].try_into().unwrap()) as usize;
+    fs::create_dir_all(output_dir).map_err(|e| AnyvertError::io(output_dir, e))?;
+    let stem = ttc_path
+        .file_stem()
+        .map(|s| s.to_string_lossy().into_owned())
+        .unwrap_or_else(|| "font".to_string());
+    let mut outputs = Vec::with_capacity(count);
+    for i in 0..count {
+        let off_pos = 12 + i * 4;
+        if off_pos + 4 > data.len() {
+            break;
+        }
+        let f_off = u32::from_be_bytes(data[off_pos..off_pos + 4].try_into().unwrap()) as usize;
+        if f_off + 12 > data.len() {
+            continue;
+        }
+        let is_otf = &data[f_off..f_off + 4] == b"OTTO";
+        let num_tables = u16::from_be_bytes([data[f_off + 4], data[f_off + 5]]) as usize;
+        if f_off + 12 + num_tables * 16 > data.len() {
+            continue;
+        }
+        let mut dir = Vec::with_capacity(num_tables * 16);
+        let mut body = Vec::new();
+        let data_start = 12 + num_tables * 16;
+        for t in 0..num_tables {
+            let e = f_off + 12 + t * 16;
+            let tag = &data[e..e + 4];
+            let checksum = &data[e + 4..e + 8];
+            let tbl_off = u32::from_be_bytes(data[e + 8..e + 12].try_into().unwrap()) as usize;
+            let tbl_len = u32::from_be_bytes(data[e + 12..e + 16].try_into().unwrap()) as usize;
+            if tbl_off + tbl_len > data.len() {
+                continue;
+            }
+            let new_off = (data_start + body.len()) as u32;
+            dir.extend_from_slice(tag);
+            dir.extend_from_slice(checksum);
+            dir.extend_from_slice(&new_off.to_be_bytes());
+            dir.extend_from_slice(&(tbl_len as u32).to_be_bytes());
+            body.extend_from_slice(&data[tbl_off..tbl_off + tbl_len]);
+            while !body.len().is_multiple_of(4) {
+                body.push(0);
+            }
+        }
+        let mut font = Vec::with_capacity(data_start + body.len());
+        font.extend_from_slice(&data[f_off..f_off + 12]);
+        font.extend_from_slice(&dir);
+        font.extend_from_slice(&body);
+        let ext = if is_otf { "otf" } else { "ttf" };
+        let out_path = output_dir.join(format!("{stem}_face_{i}.{ext}"));
+        fs::write(&out_path, &font).map_err(|e| AnyvertError::io(&out_path, e))?;
+        outputs.push(out_path);
+    }
+    Ok(outputs)
+}
 
 #[derive(Debug, Clone, Serialize, Deserialize)]
 pub struct FontInfo {
@@ -1010,5 +1966,66 @@ mod tests {
         let kml = write_kml(&f2);
         let f3 = parse_kml(Path::new("a.kml"), &kml).unwrap();
         assert_eq!(f3.len(), 2);
+    }
+
+    #[test]
+    fn round_trips_ply_gltf_glb_and_3mf_meshes() {
+        let dir = tempfile::tempdir().unwrap();
+        let mesh = TriangleMesh {
+            vertices: vec![[0.0, 0.0, 0.0], [1.0, 0.0, 0.0], [0.0, 1.0, 0.0]],
+            triangles: vec![[0, 1, 2]],
+        };
+
+        let ply = write_ply_ascii(&mesh);
+        let mp = parse_ply(Path::new("tri.ply"), ply.as_bytes()).unwrap();
+        assert_eq!(mp.triangles.len(), 1);
+
+        let gltf = write_gltf_embedded(&mesh);
+        let mg = parse_gltf_json(Path::new("tri.gltf"), &gltf).unwrap();
+        assert_eq!(mg.vertices.len(), 3);
+        assert_eq!(mg.triangles.len(), 1);
+
+        let glb = write_glb(&mesh);
+        let mb = parse_glb(Path::new("tri.glb"), &glb).unwrap();
+        assert_eq!(mb.vertices.len(), 3);
+        assert_eq!(mb.triangles.len(), 1);
+
+        let mf = dir.path().join("tri.3mf");
+        write_3mf(&mesh, &mf).unwrap();
+        let m3 = parse_3mf(&mf).unwrap();
+        assert_eq!(m3.triangles.len(), 1);
+    }
+
+    #[test]
+    fn parses_esri_shapefile_point_geometry() {
+        let mut shp = vec![0u8; 100];
+        shp[0..4].copy_from_slice(&9994u32.to_be_bytes());
+        // Record header (8 bytes) + Point content (20 bytes = 10 16-bit words)
+        shp.extend_from_slice(&1u32.to_be_bytes());
+        shp.extend_from_slice(&10u32.to_be_bytes());
+        shp.extend_from_slice(&1u32.to_le_bytes()); // Point
+        shp.extend_from_slice(&77.59f64.to_le_bytes());
+        shp.extend_from_slice(&12.97f64.to_le_bytes());
+        let feats = parse_shapefile(Path::new("pts.shp"), &shp).unwrap();
+        assert_eq!(feats.len(), 1);
+        assert!(!feats[0].is_line);
+        assert!((feats[0].coords[0].0 - 77.59).abs() < 1e-6);
+    }
+
+    #[test]
+    fn round_trips_minimal_sfnt_woff1() {
+        let mut sfnt = vec![0u8; 12 + 16];
+        sfnt[0..4].copy_from_slice(&[0x00, 0x01, 0x00, 0x00]);
+        sfnt[4..6].copy_from_slice(&1u16.to_be_bytes());
+        sfnt[12..16].copy_from_slice(b"test");
+        sfnt[20..24].copy_from_slice(&28u32.to_be_bytes());
+        sfnt[24..28].copy_from_slice(&16u32.to_be_bytes());
+        sfnt.extend_from_slice(&[0x42u8; 16]);
+
+        let woff = sfnt_to_woff(Path::new("a.ttf"), &sfnt).unwrap();
+        assert!(woff.starts_with(b"wOFF"));
+        let back = woff_to_sfnt(Path::new("a.woff"), &woff).unwrap();
+        assert_eq!(&back[0..4], &[0x00, 0x01, 0x00, 0x00]);
+        assert_eq!(&back[28..44], &[0x42u8; 16]);
     }
 }

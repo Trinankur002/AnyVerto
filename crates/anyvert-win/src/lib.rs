@@ -7,6 +7,219 @@
 use std::path::{Path, PathBuf};
 use std::sync::mpsc::Sender;
 
+/// Distinguishes portable vs installed copies of AnyVert so Settings shows accurate removal options.
+#[derive(Debug, Clone, Copy, PartialEq, Eq)]
+pub enum InstallKind {
+    Portable,
+    Installed,
+}
+
+impl InstallKind {
+    pub const fn label(self) -> &'static str {
+        match self {
+            Self::Portable => "Portable",
+            Self::Installed => "Installed",
+        }
+    }
+}
+
+/// Detects whether the current executable is running as an installed build or portable copy.
+pub fn detect_install_kind(exe_path: &Path) -> InstallKind {
+    if let Some(dir) = exe_path.parent() {
+        if dir.join("portable.flag").exists() {
+            return InstallKind::Portable;
+        }
+        if dir.join("uninstall.ps1").exists() || dir.join("unins000.exe").exists() {
+            return InstallKind::Installed;
+        }
+        let lower = dir.to_string_lossy().to_ascii_lowercase();
+        if lower.contains("\\program files\\anyvert")
+            || lower.contains("\\program files (x86)\\anyvert")
+            || lower.contains("\\programs\\anyvert")
+        {
+            return InstallKind::Installed;
+        }
+    }
+    InstallKind::Portable
+}
+
+/// Registers the right-click `"Convert to..."` context menu entry in Windows Explorer
+/// by launching PowerShell with Administrator elevation (UAC prompt).
+pub fn install_context_menu_elevated(exe_path: &Path) -> std::io::Result<()> {
+    #[cfg(windows)]
+    {
+        let exe_escaped = exe_path.to_string_lossy().replace('\'', "''");
+        let cmd = format!(
+            "New-Item -Path 'HKLM:\\Software\\Classes\\*\\shell\\AnyvertConvert\\command' -Force | Out-Null; \
+             Set-ItemProperty -Path 'HKLM:\\Software\\Classes\\*\\shell\\AnyvertConvert' -Name '(default)' -Value 'Convert to...'; \
+             Set-ItemProperty -Path 'HKLM:\\Software\\Classes\\*\\shell\\AnyvertConvert' -Name 'Icon' -Value '{exe_escaped}'; \
+             Set-ItemProperty -Path 'HKLM:\\Software\\Classes\\*\\shell\\AnyvertConvert' -Name 'MultiSelectModel' -Value 'Player'; \
+             Set-ItemProperty -Path 'HKLM:\\Software\\Classes\\*\\shell\\AnyvertConvert\\command' -Name '(default)' -Value '\"{exe_escaped}\" \"%1\"'"
+        );
+        std::process::Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-WindowStyle",
+                "Hidden",
+                "-Command",
+                &format!(
+                    "Start-Process powershell.exe -Verb RunAs -ArgumentList '-NoProfile','-WindowStyle','Hidden','-Command',\"{}\"",
+                    cmd.replace('"', "\\\"")
+                ),
+            ])
+            .spawn()?;
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = exe_path;
+        Ok(())
+    }
+}
+
+/// Removes Explorer context menu entries (elevated when removing HKLM entries).
+pub fn remove_context_menu_entries() -> std::io::Result<()> {
+    #[cfg(windows)]
+    {
+        let script = r#"
+$lnk = Join-Path $env:APPDATA 'Microsoft\Windows\SendTo\Anyvert.lnk'
+if (Test-Path $lnk) { Remove-Item -Force $lnk -ErrorAction SilentlyContinue }
+if (Test-Path 'HKCU:\Software\Classes\*\shell\AnyvertConvert') { Remove-Item -Recurse -Force 'HKCU:\Software\Classes\*\shell\AnyvertConvert' -ErrorAction SilentlyContinue }
+if (Test-Path 'HKLM:\Software\Classes\*\shell\AnyvertConvert') {
+  Start-Process powershell.exe -Verb RunAs -ArgumentList '-NoProfile','-WindowStyle','Hidden','-Command',"Remove-Item -Recurse -Force 'HKLM:\Software\Classes\*\shell\AnyvertConvert' -ErrorAction SilentlyContinue"
+}
+"#;
+        std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", script])
+            .spawn()?;
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        Ok(())
+    }
+}
+
+/// Triggers version-aware removal/uninstallation of AnyVert after the app exits.
+pub fn launch_uninstall(
+    kind: InstallKind,
+    exe_path: &Path,
+    data_dir: &Path,
+) -> std::io::Result<()> {
+    #[cfg(windows)]
+    {
+        let _ = remove_context_menu_entries();
+        match kind {
+            InstallKind::Installed => {
+                if let Some(dir) = exe_path.parent() {
+                    let inno = dir.join("unins000.exe");
+                    if inno.exists() {
+                        std::process::Command::new(inno).spawn()?;
+                        return Ok(());
+                    }
+                    let ps_uninst = dir.join("uninstall.ps1");
+                    if ps_uninst.exists() {
+                        std::process::Command::new("powershell.exe")
+                            .args([
+                                "-NoProfile",
+                                "-ExecutionPolicy",
+                                "Bypass",
+                                "-File",
+                                &ps_uninst.to_string_lossy(),
+                            ])
+                            .spawn()?;
+                        return Ok(());
+                    }
+                }
+            }
+            InstallKind::Portable => {}
+        }
+        // Portable cleanup (or fallback): remove local app data & schedule exe deletion on exit.
+        let data_esc = data_dir.to_string_lossy().replace('"', "");
+        let exe_esc = exe_path.to_string_lossy().replace('"', "");
+        let cmd = format!(
+            "timeout /t 2 /nobreak >nul & rmdir /s /q \"{data_esc}\" 2>nul & del /f /q \"{exe_esc}\" 2>nul"
+        );
+        std::process::Command::new("cmd.exe")
+            .args(["/C", &cmd])
+            .spawn()?;
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (kind, exe_path, data_dir);
+        Ok(())
+    }
+}
+
+/// Checks whether `dir` is currently present in the user's persistent `PATH` environment variable.
+pub fn is_dir_in_user_path(dir: &Path) -> bool {
+    #[cfg(windows)]
+    {
+        let dir_norm = dir
+            .to_string_lossy()
+            .trim_end_matches('\\')
+            .to_ascii_lowercase();
+        let out = std::process::Command::new("powershell.exe")
+            .args([
+                "-NoProfile",
+                "-Command",
+                "[Environment]::GetEnvironmentVariable('Path','User')",
+            ])
+            .output();
+        if let Ok(output) = out {
+            let current = String::from_utf8_lossy(&output.stdout);
+            return current
+                .split(';')
+                .any(|entry| entry.trim().trim_end_matches('\\').to_ascii_lowercase() == dir_norm);
+        }
+        false
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = dir;
+        false
+    }
+}
+
+/// Adds or removes `dir` from the current user's persistent `PATH` (no Admin required).
+pub fn set_dir_in_user_path(dir: &Path, add: bool) -> std::io::Result<()> {
+    #[cfg(windows)]
+    {
+        let dir_esc = dir
+            .to_string_lossy()
+            .trim_end_matches('\\')
+            .replace('\'', "''");
+        let script = if add {
+            format!(
+                "$p = [Environment]::GetEnvironmentVariable('Path','User'); \
+                 $parts = @(); if ($p) {{ $parts = $p -split ';' | Where-Object {{ $_ -ne '' }} }}; \
+                 if (-not ($parts | Where-Object {{ $_.TrimEnd('\\') -ieq '{dir_esc}' }})) {{ \
+                     $parts += '{dir_esc}'; \
+                     [Environment]::SetEnvironmentVariable('Path', ($parts -join ';'), 'User') \
+                 }}"
+            )
+        } else {
+            format!(
+                "$p = [Environment]::GetEnvironmentVariable('Path','User'); \
+                 if ($p) {{ \
+                     $parts = $p -split ';' | Where-Object {{ $_ -ne '' -and $_.TrimEnd('\\') -ine '{dir_esc}' }}; \
+                     [Environment]::SetEnvironmentVariable('Path', ($parts -join ';'), 'User') \
+                 }}"
+            )
+        };
+        std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
+            .status()?;
+        Ok(())
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (dir, add);
+        Ok(())
+    }
+}
+
 /// Opens Windows File Explorer highlighting the given file.
 pub fn reveal_in_explorer(path: &Path) -> std::io::Result<()> {
     #[cfg(windows)]

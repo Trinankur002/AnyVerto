@@ -150,9 +150,18 @@ pub struct ConversionOptions {
     /// Background RGB color used when flattening alpha onto non-alpha formats (default: white).
     #[serde(default)]
     pub background_rgb: Option<[u8; 3]>,
+    /// Optional crop rectangle `[x, y, width, height]` in pixels for raster images.
+    #[serde(default)]
+    pub crop: Option<[u32; 4]>,
     /// Optional output bit depth for WAV audio (`16` or `24`).
     #[serde(default)]
     pub audio_bit_depth: Option<u16>,
+    /// Optional target sample rate in Hz (e.g. `44100`, `48000`, `22050`) for audio export.
+    #[serde(default)]
+    pub audio_sample_rate: Option<u32>,
+    /// Optional target channel count (`1` mono, `2` stereo) for audio export.
+    #[serde(default)]
+    pub audio_channels: Option<u16>,
     /// Optional zero-based worksheet index for multi-sheet spreadsheet export.
     #[serde(default)]
     pub sheet_index: Option<usize>,
@@ -187,7 +196,10 @@ impl Default for ConversionOptions {
             flip_horizontal: false,
             flip_vertical: false,
             background_rgb: None,
+            crop: None,
             audio_bit_depth: None,
+            audio_sample_rate: None,
+            audio_channels: None,
             sheet_index: None,
             subtitle_shift_ms: None,
             subtitle_fps_scale: None,
@@ -218,8 +230,21 @@ impl ConversionOptions {
         if self.flip_vertical {
             parts.push("FlipV".to_string());
         }
+        if let Some([x, y, w, h]) = self.crop {
+            parts.push(format!("Crop {w}x{h}@{x},{y}"));
+        }
         if let Some(bits) = self.audio_bit_depth {
             parts.push(format!("{bits}-bit"));
+        }
+        if let Some(sr) = self.audio_sample_rate {
+            parts.push(format!("{sr}Hz"));
+        }
+        if let Some(ch) = self.audio_channels {
+            parts.push(if ch == 1 {
+                "Mono".to_string()
+            } else {
+                format!("{ch}ch")
+            });
         }
         if let Some(idx) = self.sheet_index {
             parts.push(format!("Sheet {}", idx + 1));

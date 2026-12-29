@@ -1,6 +1,6 @@
 <#
 .SYNOPSIS
-    Cleanly removes opt-in Anyvert File Explorer entries (SendTo shortcut and/or HKCU verb).
+    Cleanly removes AnyVert Windows File Explorer entries (SendTo, HKCU, and HKLM).
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param()
@@ -15,10 +15,29 @@ if (Test-Path $lnkPath) {
     }
 }
 
-$baseKey = 'HKCU:\Software\Classes\*\shell\AnyvertConvert'
-if (Test-Path $baseKey) {
-    if ($PSCmdlet.ShouldProcess($baseKey, 'Remove HKCU Explorer verb')) {
-        Remove-Item -Recurse -Force $baseKey
-        Write-Host "Removed: $baseKey" -ForegroundColor Green
+$hkcuKey = 'HKCU:\Software\Classes\*\shell\AnyvertConvert'
+if (Test-Path $hkcuKey) {
+    if ($PSCmdlet.ShouldProcess($hkcuKey, 'Remove HKCU Explorer verb')) {
+        Remove-Item -Recurse -Force $hkcuKey
+        Write-Host "Removed: $hkcuKey" -ForegroundColor Green
+    }
+}
+
+$hklmKey = 'HKLM:\Software\Classes\*\shell\AnyvertConvert'
+if (Test-Path $hklmKey) {
+    $isAdmin = ([Security.Principal.WindowsPrincipal] [Security.Principal.WindowsIdentity]::GetCurrent()).IsInRole(
+        [Security.Principal.WindowsBuiltInRole]::Administrator
+    )
+    if ($isAdmin) {
+        if ($PSCmdlet.ShouldProcess($hklmKey, 'Remove HKLM Explorer verb')) {
+            Remove-Item -Recurse -Force $hklmKey
+            Write-Host "Removed: $hklmKey" -ForegroundColor Green
+        }
+    } else {
+        Write-Host 'Requesting Administrator elevation to remove HKLM context menu...' -ForegroundColor Yellow
+        Start-Process powershell.exe -Verb RunAs -ArgumentList @(
+            '-NoProfile', '-WindowStyle', 'Hidden', '-Command',
+            "Remove-Item -Recurse -Force '$hklmKey' -ErrorAction SilentlyContinue"
+        )
     }
 }

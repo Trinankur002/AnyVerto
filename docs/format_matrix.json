@@ -1,8 +1,8 @@
 {
-  "total_formats": 78,
-  "active_input_formats": 73,
-  "active_output_formats": 54,
-  "total_convert_edges": 488,
+  "total_formats": 96,
+  "active_input_formats": 94,
+  "active_output_formats": 67,
+  "total_convert_edges": 657,
   "engines": [
     "rust-image",
     "rust-vector-pdf",
@@ -12,7 +12,8 @@
     "rust-office-writer",
     "rust-ebook-doc",
     "rust-mesh3d",
-    "rust-gis"
+    "rust-gis",
+    "rust-font"
   ],
   "formats": [
     {
@@ -465,7 +466,7 @@
         "preserves_transparency": true,
         "multipage_or_multitrack": false,
         "domain": "Raster Image",
-        "notes": "Read-only DirectDraw Surface decoding via image-rs."
+        "notes": "Read-only decoding (DDS via image-rs, JPEG XL via pure-Rust jxl-oxide)."
       },
       "active_convert_outputs": [
         "BMP",
@@ -502,6 +503,42 @@
         "multipage_or_multitrack": false,
         "domain": "Raster Image",
         "notes": "Full pure-Rust raster read/write."
+      },
+      "active_convert_outputs": [
+        "BMP",
+        "EXR",
+        "Farbfeld",
+        "GIF",
+        "HDR",
+        "ICO",
+        "JPEG",
+        "PNG",
+        "PNM",
+        "QOI",
+        "TGA",
+        "TIFF",
+        "WebP"
+      ]
+    },
+    {
+      "id": "jxl",
+      "display_name": "JXL",
+      "extension": "jxl",
+      "mime_type": "image/jxl",
+      "category": "Image & Vector",
+      "domain": "Raster Image",
+      "capabilities": {
+        "can_read": true,
+        "can_write": false,
+        "can_inspect": false,
+        "can_preview": false,
+        "can_batch": true,
+        "preserves_metadata": false,
+        "preserves_animation": false,
+        "preserves_transparency": true,
+        "multipage_or_multitrack": false,
+        "domain": "Raster Image",
+        "notes": "Read-only decoding (DDS via image-rs, JPEG XL via pure-Rust jxl-oxide)."
       },
       "active_convert_outputs": [
         "BMP",
@@ -591,6 +628,31 @@
         "TGA",
         "TIFF",
         "WebP"
+      ]
+    },
+    {
+      "id": "dxf",
+      "display_name": "DXF",
+      "extension": "dxf",
+      "mime_type": "image/vnd.dxf",
+      "category": "Image & Vector",
+      "domain": "2D CAD",
+      "capabilities": {
+        "can_read": true,
+        "can_write": false,
+        "can_inspect": true,
+        "can_preview": false,
+        "can_batch": true,
+        "preserves_metadata": false,
+        "preserves_animation": false,
+        "preserves_transparency": true,
+        "multipage_or_multitrack": false,
+        "domain": "2D CAD",
+        "notes": "2D CAD subset (LINE/POLYLINE/LWPOLYLINE/CIRCLE/ARC) -> SVG/PDF; no 3D ACIS or full AutoCAD fidelity."
+      },
+      "active_convert_outputs": [
+        "PDF",
+        "SVG"
       ]
     },
     {
@@ -1025,6 +1087,34 @@
       ]
     },
     {
+      "id": "tarbz2",
+      "display_name": "TAR.BZ2",
+      "extension": "tar.bz2",
+      "mime_type": "application/x-bzip2",
+      "category": "Archive & Compression",
+      "domain": "Archive & Compression",
+      "capabilities": {
+        "can_read": true,
+        "can_write": false,
+        "can_inspect": true,
+        "can_preview": false,
+        "can_batch": true,
+        "preserves_metadata": false,
+        "preserves_animation": false,
+        "preserves_transparency": false,
+        "multipage_or_multitrack": true,
+        "domain": "Archive & Compression",
+        "notes": "Read-only TAR.BZ2 (bzip2-rs + tar): extract, list, verify, or repack to ZIP/7Z/TAR/TAR.GZ/TAR.XZ."
+      },
+      "active_convert_outputs": [
+        "7Z",
+        "TAR",
+        "TAR.GZ",
+        "TAR.XZ",
+        "ZIP"
+      ]
+    },
+    {
       "id": "gzip",
       "display_name": "GZIP",
       "extension": "gz",
@@ -1047,6 +1137,7 @@
       "active_convert_outputs": [
         "Brotli",
         "GZIP",
+        "LZ4",
         "LZMA",
         "XZ"
       ]
@@ -1074,6 +1165,35 @@
       "active_convert_outputs": [
         "Brotli",
         "GZIP",
+        "LZ4",
+        "LZMA",
+        "XZ"
+      ]
+    },
+    {
+      "id": "bz2",
+      "display_name": "BZ2",
+      "extension": "bz2",
+      "mime_type": "application/x-bzip2",
+      "category": "Archive & Compression",
+      "domain": "Archive & Compression",
+      "capabilities": {
+        "can_read": true,
+        "can_write": false,
+        "can_inspect": false,
+        "can_preview": false,
+        "can_batch": true,
+        "preserves_metadata": false,
+        "preserves_animation": false,
+        "preserves_transparency": false,
+        "multipage_or_multitrack": false,
+        "domain": "Archive & Compression",
+        "notes": "Pure-Rust single-stream decompression (ruzstd / bzip2-rs); re-pack to GZIP/XZ/LZMA/LZ4/Brotli."
+      },
+      "active_convert_outputs": [
+        "Brotli",
+        "GZIP",
+        "LZ4",
         "LZMA",
         "XZ"
       ]
@@ -1101,6 +1221,35 @@
       "active_convert_outputs": [
         "Brotli",
         "GZIP",
+        "LZ4",
+        "LZMA",
+        "XZ"
+      ]
+    },
+    {
+      "id": "lz4",
+      "display_name": "LZ4",
+      "extension": "lz4",
+      "mime_type": "application/x-lz4",
+      "category": "Archive & Compression",
+      "domain": "Archive & Compression",
+      "capabilities": {
+        "can_read": true,
+        "can_write": true,
+        "can_inspect": false,
+        "can_preview": false,
+        "can_batch": true,
+        "preserves_metadata": false,
+        "preserves_animation": false,
+        "preserves_transparency": false,
+        "multipage_or_multitrack": false,
+        "domain": "Archive & Compression",
+        "notes": "Single-stream lossless compression/decompression."
+      },
+      "active_convert_outputs": [
+        "Brotli",
+        "GZIP",
+        "LZ4",
         "LZMA",
         "XZ"
       ]
@@ -1128,6 +1277,7 @@
       "active_convert_outputs": [
         "Brotli",
         "GZIP",
+        "LZ4",
         "LZMA",
         "XZ"
       ]
@@ -1140,19 +1290,25 @@
       "category": "Archive & Compression",
       "domain": "Archive & Compression",
       "capabilities": {
-        "can_read": false,
+        "can_read": true,
         "can_write": false,
         "can_inspect": false,
         "can_preview": false,
-        "can_batch": false,
+        "can_batch": true,
         "preserves_metadata": false,
         "preserves_animation": false,
         "preserves_transparency": false,
         "multipage_or_multitrack": false,
         "domain": "Archive & Compression",
-        "notes": "Detected by magic bytes; codec not bundled yet."
+        "notes": "Pure-Rust single-stream decompression (ruzstd / bzip2-rs); re-pack to GZIP/XZ/LZMA/LZ4/Brotli."
       },
-      "active_convert_outputs": []
+      "active_convert_outputs": [
+        "Brotli",
+        "GZIP",
+        "LZ4",
+        "LZMA",
+        "XZ"
+      ]
     },
     {
       "id": "sevenzip",
@@ -1228,7 +1384,7 @@
         "preserves_transparency": false,
         "multipage_or_multitrack": false,
         "domain": "Audio",
-        "notes": "Pure-Rust decode to WAV/FLAC via symphonia; lossy encode planned."
+        "notes": "Pure-Rust decode to WAV/FLAC via symphonia (incl. ALAC in CAF/M4A); tag inspect via lofty."
       },
       "active_convert_outputs": [
         "FLAC",
@@ -1303,7 +1459,7 @@
         "preserves_transparency": false,
         "multipage_or_multitrack": false,
         "domain": "Audio",
-        "notes": "Pure-Rust decode to WAV/FLAC via symphonia; lossy encode planned."
+        "notes": "Pure-Rust decode to WAV/FLAC via symphonia (incl. ALAC in CAF/M4A); tag inspect via lofty."
       },
       "active_convert_outputs": [
         "FLAC",
@@ -1328,7 +1484,7 @@
         "preserves_transparency": false,
         "multipage_or_multitrack": false,
         "domain": "Audio",
-        "notes": "Pure-Rust decode to WAV/FLAC via symphonia; lossy encode planned."
+        "notes": "Pure-Rust decode to WAV/FLAC via symphonia (incl. ALAC in CAF/M4A); tag inspect via lofty."
       },
       "active_convert_outputs": [
         "FLAC",
@@ -1353,7 +1509,32 @@
         "preserves_transparency": false,
         "multipage_or_multitrack": false,
         "domain": "Audio",
-        "notes": "Pure-Rust decode to WAV/FLAC via symphonia; lossy encode planned."
+        "notes": "Pure-Rust decode to WAV/FLAC via symphonia (incl. ALAC in CAF/M4A); tag inspect via lofty."
+      },
+      "active_convert_outputs": [
+        "FLAC",
+        "WAV"
+      ]
+    },
+    {
+      "id": "caf",
+      "display_name": "CAF",
+      "extension": "caf",
+      "mime_type": "audio/x-caf",
+      "category": "Audio",
+      "domain": "Audio",
+      "capabilities": {
+        "can_read": true,
+        "can_write": false,
+        "can_inspect": true,
+        "can_preview": false,
+        "can_batch": true,
+        "preserves_metadata": false,
+        "preserves_animation": false,
+        "preserves_transparency": false,
+        "multipage_or_multitrack": false,
+        "domain": "Audio",
+        "notes": "Pure-Rust decode to WAV/FLAC via symphonia (incl. ALAC in CAF/M4A); tag inspect via lofty."
       },
       "active_convert_outputs": [
         "FLAC",
@@ -1378,7 +1559,57 @@
         "preserves_transparency": false,
         "multipage_or_multitrack": true,
         "domain": "Video Container",
-        "notes": "Extracts primary audio stream to WAV/FLAC via symphonia; video transcode is Phase 4."
+        "notes": "Video container inspect + extracts primary audio stream to WAV/FLAC; video transcoding is future R&D."
+      },
+      "active_convert_outputs": [
+        "FLAC",
+        "WAV"
+      ]
+    },
+    {
+      "id": "m4v",
+      "display_name": "M4V",
+      "extension": "m4v",
+      "mime_type": "video/mp4",
+      "category": "Video",
+      "domain": "Video Container",
+      "capabilities": {
+        "can_read": true,
+        "can_write": false,
+        "can_inspect": true,
+        "can_preview": false,
+        "can_batch": true,
+        "preserves_metadata": false,
+        "preserves_animation": false,
+        "preserves_transparency": false,
+        "multipage_or_multitrack": true,
+        "domain": "Video Container",
+        "notes": "Video container inspect + extracts primary audio stream to WAV/FLAC; video transcoding is future R&D."
+      },
+      "active_convert_outputs": [
+        "FLAC",
+        "WAV"
+      ]
+    },
+    {
+      "id": "mov",
+      "display_name": "MOV",
+      "extension": "mov",
+      "mime_type": "video/quicktime",
+      "category": "Video",
+      "domain": "Video Container",
+      "capabilities": {
+        "can_read": true,
+        "can_write": false,
+        "can_inspect": true,
+        "can_preview": false,
+        "can_batch": true,
+        "preserves_metadata": false,
+        "preserves_animation": false,
+        "preserves_transparency": false,
+        "multipage_or_multitrack": true,
+        "domain": "Video Container",
+        "notes": "Video container inspect + extracts primary audio stream to WAV/FLAC; video transcoding is future R&D."
       },
       "active_convert_outputs": [
         "FLAC",
@@ -1403,7 +1634,7 @@
         "preserves_transparency": false,
         "multipage_or_multitrack": true,
         "domain": "Video Container",
-        "notes": "Extracts primary audio stream to WAV/FLAC via symphonia; video transcode is Phase 4."
+        "notes": "Video container inspect + extracts primary audio stream to WAV/FLAC; video transcoding is future R&D."
       },
       "active_convert_outputs": [
         "FLAC",
@@ -1428,7 +1659,7 @@
         "preserves_transparency": false,
         "multipage_or_multitrack": true,
         "domain": "Video Container",
-        "notes": "Extracts primary audio stream to WAV/FLAC via symphonia; video transcode is Phase 4."
+        "notes": "Video container inspect + extracts primary audio stream to WAV/FLAC; video transcoding is future R&D."
       },
       "active_convert_outputs": [
         "FLAC",
@@ -1453,7 +1684,7 @@
         "preserves_transparency": false,
         "multipage_or_multitrack": false,
         "domain": "Subtitle",
-        "notes": "Pure-Rust timed text conversion with optional timestamp shift & FPS scale."
+        "notes": "Pure-Rust timed text conversion with optional timestamp shift & FPS scale (MicroDVD .sub is text-only, not VobSub)."
       },
       "active_convert_outputs": [
         "ASS",
@@ -1461,6 +1692,8 @@
         "SBV",
         "SRT",
         "SSA",
+        "SUB",
+        "TTML",
         "TXT",
         "VTT"
       ]
@@ -1483,7 +1716,7 @@
         "preserves_transparency": false,
         "multipage_or_multitrack": false,
         "domain": "Subtitle",
-        "notes": "Pure-Rust timed text conversion with optional timestamp shift & FPS scale."
+        "notes": "Pure-Rust timed text conversion with optional timestamp shift & FPS scale (MicroDVD .sub is text-only, not VobSub)."
       },
       "active_convert_outputs": [
         "ASS",
@@ -1491,6 +1724,8 @@
         "SBV",
         "SRT",
         "SSA",
+        "SUB",
+        "TTML",
         "TXT",
         "VTT"
       ]
@@ -1513,7 +1748,7 @@
         "preserves_transparency": false,
         "multipage_or_multitrack": false,
         "domain": "Subtitle",
-        "notes": "Pure-Rust timed text conversion with optional timestamp shift & FPS scale."
+        "notes": "Pure-Rust timed text conversion with optional timestamp shift & FPS scale (MicroDVD .sub is text-only, not VobSub)."
       },
       "active_convert_outputs": [
         "ASS",
@@ -1521,6 +1756,8 @@
         "SBV",
         "SRT",
         "SSA",
+        "SUB",
+        "TTML",
         "TXT",
         "VTT"
       ]
@@ -1543,7 +1780,7 @@
         "preserves_transparency": false,
         "multipage_or_multitrack": false,
         "domain": "Subtitle",
-        "notes": "Pure-Rust timed text conversion with optional timestamp shift & FPS scale."
+        "notes": "Pure-Rust timed text conversion with optional timestamp shift & FPS scale (MicroDVD .sub is text-only, not VobSub)."
       },
       "active_convert_outputs": [
         "ASS",
@@ -1551,6 +1788,8 @@
         "SBV",
         "SRT",
         "SSA",
+        "SUB",
+        "TTML",
         "TXT",
         "VTT"
       ]
@@ -1573,7 +1812,7 @@
         "preserves_transparency": false,
         "multipage_or_multitrack": false,
         "domain": "Subtitle",
-        "notes": "Pure-Rust timed text conversion with optional timestamp shift & FPS scale."
+        "notes": "Pure-Rust timed text conversion with optional timestamp shift & FPS scale (MicroDVD .sub is text-only, not VobSub)."
       },
       "active_convert_outputs": [
         "ASS",
@@ -1581,6 +1820,8 @@
         "SBV",
         "SRT",
         "SSA",
+        "SUB",
+        "TTML",
         "TXT",
         "VTT"
       ]
@@ -1603,7 +1844,7 @@
         "preserves_transparency": false,
         "multipage_or_multitrack": false,
         "domain": "Subtitle",
-        "notes": "Pure-Rust timed text conversion with optional timestamp shift & FPS scale."
+        "notes": "Pure-Rust timed text conversion with optional timestamp shift & FPS scale (MicroDVD .sub is text-only, not VobSub)."
       },
       "active_convert_outputs": [
         "ASS",
@@ -1611,6 +1852,72 @@
         "SBV",
         "SRT",
         "SSA",
+        "SUB",
+        "TTML",
+        "TXT",
+        "VTT"
+      ]
+    },
+    {
+      "id": "ttml",
+      "display_name": "TTML",
+      "extension": "ttml",
+      "mime_type": "application/ttml+xml",
+      "category": "Data, Dev & Specialized",
+      "domain": "Subtitle",
+      "capabilities": {
+        "can_read": true,
+        "can_write": true,
+        "can_inspect": true,
+        "can_preview": false,
+        "can_batch": true,
+        "preserves_metadata": false,
+        "preserves_animation": false,
+        "preserves_transparency": false,
+        "multipage_or_multitrack": false,
+        "domain": "Subtitle",
+        "notes": "Pure-Rust timed text conversion with optional timestamp shift & FPS scale (MicroDVD .sub is text-only, not VobSub)."
+      },
+      "active_convert_outputs": [
+        "ASS",
+        "LRC",
+        "SBV",
+        "SRT",
+        "SSA",
+        "SUB",
+        "TTML",
+        "TXT",
+        "VTT"
+      ]
+    },
+    {
+      "id": "sub",
+      "display_name": "SUB",
+      "extension": "sub",
+      "mime_type": "text/plain",
+      "category": "Data, Dev & Specialized",
+      "domain": "Subtitle",
+      "capabilities": {
+        "can_read": true,
+        "can_write": true,
+        "can_inspect": true,
+        "can_preview": false,
+        "can_batch": true,
+        "preserves_metadata": false,
+        "preserves_animation": false,
+        "preserves_transparency": false,
+        "multipage_or_multitrack": false,
+        "domain": "Subtitle",
+        "notes": "Pure-Rust timed text conversion with optional timestamp shift & FPS scale (MicroDVD .sub is text-only, not VobSub)."
+      },
+      "active_convert_outputs": [
+        "ASS",
+        "LRC",
+        "SBV",
+        "SRT",
+        "SSA",
+        "SUB",
+        "TTML",
         "TXT",
         "VTT"
       ]
@@ -1638,13 +1945,16 @@
       "active_convert_outputs": [
         "Base64",
         "Brotli",
+        "CBOR",
         "CSV",
         "GZIP",
         "INI",
         "JSON",
         "JSON5",
         "JSONL",
+        "LZ4",
         "LZMA",
+        "MessagePack",
         "TOML",
         "TSV",
         "XLSX",
@@ -1675,11 +1985,13 @@
       },
       "active_convert_outputs": [
         "Base64",
+        "CBOR",
         "CSV",
         "INI",
         "JSON",
         "JSON5",
         "JSONL",
+        "MessagePack",
         "TOML",
         "TSV",
         "XLSX",
@@ -1710,13 +2022,16 @@
       "active_convert_outputs": [
         "Base64",
         "Brotli",
+        "CBOR",
         "CSV",
         "GZIP",
         "INI",
         "JSON",
         "JSON5",
         "JSONL",
+        "LZ4",
         "LZMA",
+        "MessagePack",
         "TOML",
         "TSV",
         "XLSX",
@@ -1747,11 +2062,13 @@
       },
       "active_convert_outputs": [
         "Base64",
+        "CBOR",
         "CSV",
         "INI",
         "JSON",
         "JSON5",
         "JSONL",
+        "MessagePack",
         "TOML",
         "TSV",
         "XML",
@@ -1780,11 +2097,13 @@
       },
       "active_convert_outputs": [
         "Base64",
+        "CBOR",
         "CSV",
         "INI",
         "JSON",
         "JSON5",
         "JSONL",
+        "MessagePack",
         "TOML",
         "TSV",
         "XML",
@@ -1813,11 +2132,13 @@
       },
       "active_convert_outputs": [
         "Base64",
+        "CBOR",
         "CSV",
         "INI",
         "JSON",
         "JSON5",
         "JSONL",
+        "MessagePack",
         "TOML",
         "TSV",
         "XML",
@@ -1846,11 +2167,13 @@
       },
       "active_convert_outputs": [
         "Base64",
+        "CBOR",
         "CSV",
         "INI",
         "JSON",
         "JSON5",
         "JSONL",
+        "MessagePack",
         "TOML",
         "TSV",
         "XML",
@@ -1880,13 +2203,16 @@
       "active_convert_outputs": [
         "Base64",
         "Brotli",
+        "CBOR",
         "CSV",
         "GZIP",
         "INI",
         "JSON",
         "JSON5",
         "JSONL",
+        "LZ4",
         "LZMA",
+        "MessagePack",
         "TOML",
         "TSV",
         "XML",
@@ -1916,11 +2242,83 @@
       },
       "active_convert_outputs": [
         "Base64",
+        "CBOR",
         "CSV",
         "INI",
         "JSON",
         "JSON5",
         "JSONL",
+        "MessagePack",
+        "TOML",
+        "TSV",
+        "XML",
+        "YAML"
+      ]
+    },
+    {
+      "id": "msgpack",
+      "display_name": "MessagePack",
+      "extension": "msgpack",
+      "mime_type": "application/msgpack",
+      "category": "Data, Dev & Specialized",
+      "domain": "Data & Markup",
+      "capabilities": {
+        "can_read": true,
+        "can_write": true,
+        "can_inspect": true,
+        "can_preview": false,
+        "can_batch": true,
+        "preserves_metadata": false,
+        "preserves_animation": false,
+        "preserves_transparency": false,
+        "multipage_or_multitrack": false,
+        "domain": "Data & Markup",
+        "notes": "Pure-Rust structured data/markup conversion."
+      },
+      "active_convert_outputs": [
+        "Base64",
+        "CBOR",
+        "CSV",
+        "INI",
+        "JSON",
+        "JSON5",
+        "JSONL",
+        "MessagePack",
+        "TOML",
+        "TSV",
+        "XML",
+        "YAML"
+      ]
+    },
+    {
+      "id": "cbor",
+      "display_name": "CBOR",
+      "extension": "cbor",
+      "mime_type": "application/cbor",
+      "category": "Data, Dev & Specialized",
+      "domain": "Data & Markup",
+      "capabilities": {
+        "can_read": true,
+        "can_write": true,
+        "can_inspect": true,
+        "can_preview": false,
+        "can_batch": true,
+        "preserves_metadata": false,
+        "preserves_animation": false,
+        "preserves_transparency": false,
+        "multipage_or_multitrack": false,
+        "domain": "Data & Markup",
+        "notes": "Pure-Rust structured data/markup conversion."
+      },
+      "active_convert_outputs": [
+        "Base64",
+        "CBOR",
+        "CSV",
+        "INI",
+        "JSON",
+        "JSON5",
+        "JSONL",
+        "MessagePack",
         "TOML",
         "TSV",
         "XML",
@@ -1953,6 +2351,7 @@
         "DOCX",
         "EPUB",
         "GZIP",
+        "LZ4",
         "LZMA",
         "PDF",
         "TXT",
@@ -2058,11 +2457,15 @@
         "preserves_transparency": false,
         "multipage_or_multitrack": false,
         "domain": "3D Mesh",
-        "notes": "Pure-Rust triangle mesh conversion; materials/textures dropped on STL/OFF."
+        "notes": "Pure-Rust triangle mesh conversion; materials/textures/animations dropped."
       },
       "active_convert_outputs": [
+        "3MF",
+        "GLB",
+        "GLTF",
         "OBJ",
         "OFF",
+        "PLY",
         "STL"
       ]
     },
@@ -2084,11 +2487,15 @@
         "preserves_transparency": false,
         "multipage_or_multitrack": false,
         "domain": "3D Mesh",
-        "notes": "Pure-Rust triangle mesh conversion; materials/textures dropped on STL/OFF."
+        "notes": "Pure-Rust triangle mesh conversion; materials/textures/animations dropped."
       },
       "active_convert_outputs": [
+        "3MF",
+        "GLB",
+        "GLTF",
         "OBJ",
         "OFF",
+        "PLY",
         "STL"
       ]
     },
@@ -2110,11 +2517,135 @@
         "preserves_transparency": false,
         "multipage_or_multitrack": false,
         "domain": "3D Mesh",
-        "notes": "Pure-Rust triangle mesh conversion; materials/textures dropped on STL/OFF."
+        "notes": "Pure-Rust triangle mesh conversion; materials/textures/animations dropped."
       },
       "active_convert_outputs": [
+        "3MF",
+        "GLB",
+        "GLTF",
         "OBJ",
         "OFF",
+        "PLY",
+        "STL"
+      ]
+    },
+    {
+      "id": "ply",
+      "display_name": "PLY",
+      "extension": "ply",
+      "mime_type": "model/ply",
+      "category": "Data, Dev & Specialized",
+      "domain": "3D Mesh",
+      "capabilities": {
+        "can_read": true,
+        "can_write": true,
+        "can_inspect": true,
+        "can_preview": false,
+        "can_batch": true,
+        "preserves_metadata": false,
+        "preserves_animation": false,
+        "preserves_transparency": false,
+        "multipage_or_multitrack": false,
+        "domain": "3D Mesh",
+        "notes": "Pure-Rust triangle mesh conversion; materials/textures/animations dropped."
+      },
+      "active_convert_outputs": [
+        "3MF",
+        "GLB",
+        "GLTF",
+        "OBJ",
+        "OFF",
+        "PLY",
+        "STL"
+      ]
+    },
+    {
+      "id": "gltf",
+      "display_name": "GLTF",
+      "extension": "gltf",
+      "mime_type": "model/gltf+json",
+      "category": "Data, Dev & Specialized",
+      "domain": "3D Mesh",
+      "capabilities": {
+        "can_read": true,
+        "can_write": true,
+        "can_inspect": true,
+        "can_preview": false,
+        "can_batch": true,
+        "preserves_metadata": false,
+        "preserves_animation": false,
+        "preserves_transparency": false,
+        "multipage_or_multitrack": false,
+        "domain": "3D Mesh",
+        "notes": "Pure-Rust triangle mesh conversion; materials/textures/animations dropped."
+      },
+      "active_convert_outputs": [
+        "3MF",
+        "GLB",
+        "GLTF",
+        "OBJ",
+        "OFF",
+        "PLY",
+        "STL"
+      ]
+    },
+    {
+      "id": "glb",
+      "display_name": "GLB",
+      "extension": "glb",
+      "mime_type": "model/gltf-binary",
+      "category": "Data, Dev & Specialized",
+      "domain": "3D Mesh",
+      "capabilities": {
+        "can_read": true,
+        "can_write": true,
+        "can_inspect": true,
+        "can_preview": false,
+        "can_batch": true,
+        "preserves_metadata": false,
+        "preserves_animation": false,
+        "preserves_transparency": false,
+        "multipage_or_multitrack": false,
+        "domain": "3D Mesh",
+        "notes": "Pure-Rust triangle mesh conversion; materials/textures/animations dropped."
+      },
+      "active_convert_outputs": [
+        "3MF",
+        "GLB",
+        "GLTF",
+        "OBJ",
+        "OFF",
+        "PLY",
+        "STL"
+      ]
+    },
+    {
+      "id": "threemf",
+      "display_name": "3MF",
+      "extension": "3mf",
+      "mime_type": "model/3mf",
+      "category": "Data, Dev & Specialized",
+      "domain": "3D Mesh",
+      "capabilities": {
+        "can_read": true,
+        "can_write": true,
+        "can_inspect": true,
+        "can_preview": false,
+        "can_batch": true,
+        "preserves_metadata": false,
+        "preserves_animation": false,
+        "preserves_transparency": false,
+        "multipage_or_multitrack": false,
+        "domain": "3D Mesh",
+        "notes": "Pure-Rust triangle mesh conversion; materials/textures/animations dropped."
+      },
+      "active_convert_outputs": [
+        "3MF",
+        "GLB",
+        "GLTF",
+        "OBJ",
+        "OFF",
+        "PLY",
         "STL"
       ]
     },
@@ -2227,6 +2758,33 @@
       ]
     },
     {
+      "id": "shp",
+      "display_name": "SHP",
+      "extension": "shp",
+      "mime_type": "application/x-esri-shapefile",
+      "category": "Data, Dev & Specialized",
+      "domain": "GIS & Geospatial",
+      "capabilities": {
+        "can_read": true,
+        "can_write": false,
+        "can_inspect": true,
+        "can_preview": false,
+        "can_batch": true,
+        "preserves_metadata": false,
+        "preserves_animation": false,
+        "preserves_transparency": false,
+        "multipage_or_multitrack": false,
+        "domain": "GIS & Geospatial",
+        "notes": "Read-only ESRI Shapefile geometry -> GeoJSON/GPX/KML/KMZ with .prj CRS sidecar check."
+      },
+      "active_convert_outputs": [
+        "GPX",
+        "GeoJSON",
+        "KML",
+        "KMZ"
+      ]
+    },
+    {
       "id": "ttf",
       "display_name": "TTF",
       "extension": "ttf",
@@ -2235,7 +2793,7 @@
       "domain": "Font",
       "capabilities": {
         "can_read": true,
-        "can_write": false,
+        "can_write": true,
         "can_inspect": true,
         "can_preview": false,
         "can_batch": true,
@@ -2244,9 +2802,11 @@
         "preserves_transparency": false,
         "multipage_or_multitrack": false,
         "domain": "Font",
-        "notes": "Inspect-only font metadata, glyph count, tables, and fsType embedding flags."
+        "notes": "Font metadata inspect + TTF/OTF <-> WOFF 1.0 conversion."
       },
-      "active_convert_outputs": []
+      "active_convert_outputs": [
+        "WOFF"
+      ]
     },
     {
       "id": "otf",
@@ -2257,7 +2817,7 @@
       "domain": "Font",
       "capabilities": {
         "can_read": true,
-        "can_write": false,
+        "can_write": true,
         "can_inspect": true,
         "can_preview": false,
         "can_batch": true,
@@ -2266,9 +2826,11 @@
         "preserves_transparency": false,
         "multipage_or_multitrack": false,
         "domain": "Font",
-        "notes": "Inspect-only font metadata, glyph count, tables, and fsType embedding flags."
+        "notes": "Font metadata inspect + TTF/OTF <-> WOFF 1.0 conversion."
       },
-      "active_convert_outputs": []
+      "active_convert_outputs": [
+        "WOFF"
+      ]
     },
     {
       "id": "ttc",
@@ -2288,9 +2850,34 @@
         "preserves_transparency": false,
         "multipage_or_multitrack": true,
         "domain": "Font",
-        "notes": "Inspect-only font metadata, glyph count, tables, and fsType embedding flags."
+        "notes": "Font collection metadata inspect + face unpacking to individual TTF/OTF files."
       },
       "active_convert_outputs": []
+    },
+    {
+      "id": "woff",
+      "display_name": "WOFF",
+      "extension": "woff",
+      "mime_type": "font/woff",
+      "category": "Data, Dev & Specialized",
+      "domain": "Font",
+      "capabilities": {
+        "can_read": true,
+        "can_write": true,
+        "can_inspect": true,
+        "can_preview": false,
+        "can_batch": true,
+        "preserves_metadata": true,
+        "preserves_animation": false,
+        "preserves_transparency": false,
+        "multipage_or_multitrack": false,
+        "domain": "Font",
+        "notes": "Pure-Rust WOFF 1.0 <-> TTF/OTF table container conversion."
+      },
+      "active_convert_outputs": [
+        "OTF",
+        "TTF"
+      ]
     }
   ],
   "edges": [
@@ -4481,6 +5068,162 @@
     {
       "engine_id": "rust-image",
       "operation": "convert",
+      "source": "jxl",
+      "target": "png",
+      "semantic": "convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": true,
+      "supports_quality": true,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-image",
+      "operation": "convert",
+      "source": "jxl",
+      "target": "jpeg",
+      "semantic": "convert",
+      "fidelity": "lossy",
+      "arity": "batch",
+      "supports_resize": true,
+      "supports_quality": true,
+      "notes": "Alpha flattened onto background color"
+    },
+    {
+      "engine_id": "rust-image",
+      "operation": "convert",
+      "source": "jxl",
+      "target": "webp",
+      "semantic": "convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": true,
+      "supports_quality": true,
+      "notes": "Lossless WebP output"
+    },
+    {
+      "engine_id": "rust-image",
+      "operation": "convert",
+      "source": "jxl",
+      "target": "gif",
+      "semantic": "convert",
+      "fidelity": "lossy",
+      "arity": "batch",
+      "supports_resize": true,
+      "supports_quality": true,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-image",
+      "operation": "convert",
+      "source": "jxl",
+      "target": "bmp",
+      "semantic": "convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": true,
+      "supports_quality": true,
+      "notes": "Alpha flattened onto background color"
+    },
+    {
+      "engine_id": "rust-image",
+      "operation": "convert",
+      "source": "jxl",
+      "target": "tiff",
+      "semantic": "convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": true,
+      "supports_quality": true,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-image",
+      "operation": "convert",
+      "source": "jxl",
+      "target": "ico",
+      "semantic": "convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": true,
+      "supports_quality": true,
+      "notes": "Capped at 256x256 px"
+    },
+    {
+      "engine_id": "rust-image",
+      "operation": "convert",
+      "source": "jxl",
+      "target": "qoi",
+      "semantic": "convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": true,
+      "supports_quality": true,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-image",
+      "operation": "convert",
+      "source": "jxl",
+      "target": "tga",
+      "semantic": "convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": true,
+      "supports_quality": true,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-image",
+      "operation": "convert",
+      "source": "jxl",
+      "target": "pnm",
+      "semantic": "convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": true,
+      "supports_quality": true,
+      "notes": "Alpha flattened onto background color"
+    },
+    {
+      "engine_id": "rust-image",
+      "operation": "convert",
+      "source": "jxl",
+      "target": "hdr",
+      "semantic": "convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": true,
+      "supports_quality": true,
+      "notes": "Alpha flattened onto background color"
+    },
+    {
+      "engine_id": "rust-image",
+      "operation": "convert",
+      "source": "jxl",
+      "target": "exr",
+      "semantic": "convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": true,
+      "supports_quality": true,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-image",
+      "operation": "convert",
+      "source": "jxl",
+      "target": "farbfeld",
+      "semantic": "convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": true,
+      "supports_quality": true,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-image",
+      "operation": "convert",
       "source": "svg",
       "target": "png",
       "semantic": "rasterize",
@@ -4815,6 +5558,30 @@
       "notes": "Decompresses SVGZ and writes native vector paths to PDF 1.4"
     },
     {
+      "engine_id": "rust-vector-pdf",
+      "operation": "convert",
+      "source": "dxf",
+      "target": "svg",
+      "semantic": "vector_convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Converts 2D DXF subset (LINE/LWPOLYLINE/CIRCLE/ARC) to SVG"
+    },
+    {
+      "engine_id": "rust-vector-pdf",
+      "operation": "convert",
+      "source": "dxf",
+      "target": "pdf",
+      "semantic": "vector_convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Converts 2D DXF subset to SVG then native PDF 1.4 vector paths"
+    },
+    {
       "engine_id": "rust-data-markup",
       "operation": "convert",
       "source": "json",
@@ -4921,6 +5688,30 @@
       "supports_resize": false,
       "supports_quality": false,
       "notes": "Tabular array of flat objects"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "json",
+      "target": "msgpack",
+      "semantic": "serialize",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "json",
+      "target": "cbor",
+      "semantic": "serialize",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": null
     },
     {
       "engine_id": "rust-data-markup",
@@ -5046,6 +5837,30 @@
       "engine_id": "rust-data-markup",
       "operation": "convert",
       "source": "jsonl",
+      "target": "msgpack",
+      "semantic": "serialize",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "jsonl",
+      "target": "cbor",
+      "semantic": "serialize",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "jsonl",
       "target": "base64",
       "semantic": "serialize",
       "fidelity": "lossless",
@@ -5166,6 +5981,30 @@
       "engine_id": "rust-data-markup",
       "operation": "convert",
       "source": "json5",
+      "target": "msgpack",
+      "semantic": "serialize",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Comments stripped on export"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "json5",
+      "target": "cbor",
+      "semantic": "serialize",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Comments stripped on export"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "json5",
       "target": "base64",
       "semantic": "serialize",
       "fidelity": "lossless",
@@ -5250,126 +6089,6 @@
       "engine_id": "rust-data-markup",
       "operation": "convert",
       "source": "toml",
-      "target": "ini",
-      "semantic": "serialize",
-      "fidelity": "with_limitations",
-      "arity": "batch",
-      "supports_resize": false,
-      "supports_quality": false,
-      "notes": "Flattens 1-2 level mappings"
-    },
-    {
-      "engine_id": "rust-data-markup",
-      "operation": "convert",
-      "source": "toml",
-      "target": "csv",
-      "semantic": "serialize",
-      "fidelity": "with_limitations",
-      "arity": "batch",
-      "supports_resize": false,
-      "supports_quality": false,
-      "notes": "Tabular array of flat objects"
-    },
-    {
-      "engine_id": "rust-data-markup",
-      "operation": "convert",
-      "source": "toml",
-      "target": "tsv",
-      "semantic": "serialize",
-      "fidelity": "with_limitations",
-      "arity": "batch",
-      "supports_resize": false,
-      "supports_quality": false,
-      "notes": "Tabular array of flat objects"
-    },
-    {
-      "engine_id": "rust-data-markup",
-      "operation": "convert",
-      "source": "toml",
-      "target": "base64",
-      "semantic": "serialize",
-      "fidelity": "lossless",
-      "arity": "batch",
-      "supports_resize": false,
-      "supports_quality": false,
-      "notes": "Base64-encodes file bytes"
-    },
-    {
-      "engine_id": "rust-data-markup",
-      "operation": "convert",
-      "source": "yaml",
-      "target": "json",
-      "semantic": "serialize",
-      "fidelity": "with_limitations",
-      "arity": "batch",
-      "supports_resize": false,
-      "supports_quality": false,
-      "notes": null
-    },
-    {
-      "engine_id": "rust-data-markup",
-      "operation": "convert",
-      "source": "yaml",
-      "target": "jsonl",
-      "semantic": "serialize",
-      "fidelity": "with_limitations",
-      "arity": "batch",
-      "supports_resize": false,
-      "supports_quality": false,
-      "notes": null
-    },
-    {
-      "engine_id": "rust-data-markup",
-      "operation": "convert",
-      "source": "yaml",
-      "target": "json5",
-      "semantic": "serialize",
-      "fidelity": "with_limitations",
-      "arity": "batch",
-      "supports_resize": false,
-      "supports_quality": false,
-      "notes": null
-    },
-    {
-      "engine_id": "rust-data-markup",
-      "operation": "convert",
-      "source": "yaml",
-      "target": "toml",
-      "semantic": "serialize",
-      "fidelity": "with_limitations",
-      "arity": "batch",
-      "supports_resize": false,
-      "supports_quality": false,
-      "notes": null
-    },
-    {
-      "engine_id": "rust-data-markup",
-      "operation": "convert",
-      "source": "yaml",
-      "target": "yaml",
-      "semantic": "serialize",
-      "fidelity": "lossless",
-      "arity": "batch",
-      "supports_resize": false,
-      "supports_quality": false,
-      "notes": null
-    },
-    {
-      "engine_id": "rust-data-markup",
-      "operation": "convert",
-      "source": "yaml",
-      "target": "xml",
-      "semantic": "serialize",
-      "fidelity": "with_limitations",
-      "arity": "batch",
-      "supports_resize": false,
-      "supports_quality": false,
-      "notes": "Maps XML elements/@attrs/#text cleanly"
-    },
-    {
-      "engine_id": "rust-data-markup",
-      "operation": "convert",
-      "source": "yaml",
       "target": "ini",
       "semantic": "serialize",
       "fidelity": "with_limitations",
@@ -5381,6 +6100,150 @@
     {
       "engine_id": "rust-data-markup",
       "operation": "convert",
+      "source": "toml",
+      "target": "csv",
+      "semantic": "serialize",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Tabular array of flat objects"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "toml",
+      "target": "tsv",
+      "semantic": "serialize",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Tabular array of flat objects"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "toml",
+      "target": "msgpack",
+      "semantic": "serialize",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "toml",
+      "target": "cbor",
+      "semantic": "serialize",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "toml",
+      "target": "base64",
+      "semantic": "serialize",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Base64-encodes file bytes"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "yaml",
+      "target": "json",
+      "semantic": "serialize",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "yaml",
+      "target": "jsonl",
+      "semantic": "serialize",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "yaml",
+      "target": "json5",
+      "semantic": "serialize",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "yaml",
+      "target": "toml",
+      "semantic": "serialize",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "yaml",
+      "target": "yaml",
+      "semantic": "serialize",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "yaml",
+      "target": "xml",
+      "semantic": "serialize",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Maps XML elements/@attrs/#text cleanly"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "yaml",
+      "target": "ini",
+      "semantic": "serialize",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Flattens 1-2 level mappings"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
       "source": "yaml",
       "target": "csv",
       "semantic": "serialize",
@@ -5406,6 +6269,30 @@
       "engine_id": "rust-data-markup",
       "operation": "convert",
       "source": "yaml",
+      "target": "msgpack",
+      "semantic": "serialize",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "yaml",
+      "target": "cbor",
+      "semantic": "serialize",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "yaml",
       "target": "base64",
       "semantic": "serialize",
       "fidelity": "lossless",
@@ -5526,6 +6413,30 @@
       "engine_id": "rust-data-markup",
       "operation": "convert",
       "source": "xml",
+      "target": "msgpack",
+      "semantic": "serialize",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Maps XML elements/@attrs/#text cleanly"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "xml",
+      "target": "cbor",
+      "semantic": "serialize",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Maps XML elements/@attrs/#text cleanly"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "xml",
       "target": "base64",
       "semantic": "serialize",
       "fidelity": "lossless",
@@ -5646,6 +6557,30 @@
       "engine_id": "rust-data-markup",
       "operation": "convert",
       "source": "ini",
+      "target": "msgpack",
+      "semantic": "serialize",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "ini",
+      "target": "cbor",
+      "semantic": "serialize",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "ini",
       "target": "base64",
       "semantic": "serialize",
       "fidelity": "lossless",
@@ -5766,6 +6701,30 @@
       "engine_id": "rust-data-markup",
       "operation": "convert",
       "source": "csv",
+      "target": "msgpack",
+      "semantic": "serialize",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "csv",
+      "target": "cbor",
+      "semantic": "serialize",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "csv",
       "target": "base64",
       "semantic": "serialize",
       "fidelity": "lossless",
@@ -5886,6 +6845,318 @@
       "engine_id": "rust-data-markup",
       "operation": "convert",
       "source": "tsv",
+      "target": "msgpack",
+      "semantic": "serialize",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "tsv",
+      "target": "cbor",
+      "semantic": "serialize",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "tsv",
+      "target": "base64",
+      "semantic": "serialize",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Base64-encodes file bytes"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "msgpack",
+      "target": "json",
+      "semantic": "serialize",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "msgpack",
+      "target": "jsonl",
+      "semantic": "serialize",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "msgpack",
+      "target": "json5",
+      "semantic": "serialize",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "msgpack",
+      "target": "toml",
+      "semantic": "serialize",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "msgpack",
+      "target": "yaml",
+      "semantic": "serialize",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "msgpack",
+      "target": "xml",
+      "semantic": "serialize",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Maps XML elements/@attrs/#text cleanly"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "msgpack",
+      "target": "ini",
+      "semantic": "serialize",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Flattens 1-2 level mappings"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "msgpack",
+      "target": "csv",
+      "semantic": "serialize",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Tabular array of flat objects"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "msgpack",
+      "target": "tsv",
+      "semantic": "serialize",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Tabular array of flat objects"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "msgpack",
+      "target": "msgpack",
+      "semantic": "serialize",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "msgpack",
+      "target": "cbor",
+      "semantic": "serialize",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "msgpack",
+      "target": "base64",
+      "semantic": "serialize",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Base64-encodes file bytes"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "cbor",
+      "target": "json",
+      "semantic": "serialize",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "cbor",
+      "target": "jsonl",
+      "semantic": "serialize",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "cbor",
+      "target": "json5",
+      "semantic": "serialize",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "cbor",
+      "target": "toml",
+      "semantic": "serialize",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "cbor",
+      "target": "yaml",
+      "semantic": "serialize",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "cbor",
+      "target": "xml",
+      "semantic": "serialize",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Maps XML elements/@attrs/#text cleanly"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "cbor",
+      "target": "ini",
+      "semantic": "serialize",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Flattens 1-2 level mappings"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "cbor",
+      "target": "csv",
+      "semantic": "serialize",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Tabular array of flat objects"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "cbor",
+      "target": "tsv",
+      "semantic": "serialize",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Tabular array of flat objects"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "cbor",
+      "target": "msgpack",
+      "semantic": "serialize",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "cbor",
+      "target": "cbor",
+      "semantic": "serialize",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": null
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "cbor",
       "target": "base64",
       "semantic": "serialize",
       "fidelity": "lossless",
@@ -6150,6 +7421,30 @@
       "engine_id": "rust-data-markup",
       "operation": "convert",
       "source": "srt",
+      "target": "ttml",
+      "semantic": "structural_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Supports optional timestamp shift & FPS scaling"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "srt",
+      "target": "sub",
+      "semantic": "structural_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Supports optional timestamp shift & FPS scaling"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "srt",
       "target": "text",
       "semantic": "text_extract",
       "fidelity": "extract_only",
@@ -6234,6 +7529,30 @@
       "engine_id": "rust-data-markup",
       "operation": "convert",
       "source": "vtt",
+      "target": "ttml",
+      "semantic": "structural_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Supports optional timestamp shift & FPS scaling"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "vtt",
+      "target": "sub",
+      "semantic": "structural_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Supports optional timestamp shift & FPS scaling"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "vtt",
       "target": "text",
       "semantic": "text_extract",
       "fidelity": "extract_only",
@@ -6318,6 +7637,30 @@
       "engine_id": "rust-data-markup",
       "operation": "convert",
       "source": "sbv",
+      "target": "ttml",
+      "semantic": "structural_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Supports optional timestamp shift & FPS scaling"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "sbv",
+      "target": "sub",
+      "semantic": "structural_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Supports optional timestamp shift & FPS scaling"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "sbv",
       "target": "text",
       "semantic": "text_extract",
       "fidelity": "extract_only",
@@ -6402,6 +7745,30 @@
       "engine_id": "rust-data-markup",
       "operation": "convert",
       "source": "lrc",
+      "target": "ttml",
+      "semantic": "structural_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Supports optional timestamp shift & FPS scaling"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "lrc",
+      "target": "sub",
+      "semantic": "structural_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Supports optional timestamp shift & FPS scaling"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "lrc",
       "target": "text",
       "semantic": "text_extract",
       "fidelity": "extract_only",
@@ -6486,6 +7853,30 @@
       "engine_id": "rust-data-markup",
       "operation": "convert",
       "source": "ass",
+      "target": "ttml",
+      "semantic": "structural_convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Supports optional timestamp shift & FPS scaling"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "ass",
+      "target": "sub",
+      "semantic": "structural_convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Supports optional timestamp shift & FPS scaling"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "ass",
       "target": "text",
       "semantic": "text_extract",
       "fidelity": "extract_only",
@@ -6570,6 +7961,246 @@
       "engine_id": "rust-data-markup",
       "operation": "convert",
       "source": "ssa",
+      "target": "ttml",
+      "semantic": "structural_convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Supports optional timestamp shift & FPS scaling"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "ssa",
+      "target": "sub",
+      "semantic": "structural_convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Supports optional timestamp shift & FPS scaling"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "ssa",
+      "target": "text",
+      "semantic": "text_extract",
+      "fidelity": "extract_only",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Extracts cue dialogue text"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "ttml",
+      "target": "srt",
+      "semantic": "structural_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Supports optional timestamp shift & FPS scaling"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "ttml",
+      "target": "vtt",
+      "semantic": "structural_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Supports optional timestamp shift & FPS scaling"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "ttml",
+      "target": "sbv",
+      "semantic": "structural_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Supports optional timestamp shift & FPS scaling"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "ttml",
+      "target": "lrc",
+      "semantic": "structural_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Supports optional timestamp shift & FPS scaling"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "ttml",
+      "target": "ass",
+      "semantic": "structural_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Supports optional timestamp shift & FPS scaling"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "ttml",
+      "target": "ssa",
+      "semantic": "structural_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Supports optional timestamp shift & FPS scaling"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "ttml",
+      "target": "ttml",
+      "semantic": "structural_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Supports optional timestamp shift & FPS scaling"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "ttml",
+      "target": "sub",
+      "semantic": "structural_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Supports optional timestamp shift & FPS scaling"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "ttml",
+      "target": "text",
+      "semantic": "text_extract",
+      "fidelity": "extract_only",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Extracts cue dialogue text"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "sub",
+      "target": "srt",
+      "semantic": "structural_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Supports optional timestamp shift & FPS scaling"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "sub",
+      "target": "vtt",
+      "semantic": "structural_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Supports optional timestamp shift & FPS scaling"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "sub",
+      "target": "sbv",
+      "semantic": "structural_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Supports optional timestamp shift & FPS scaling"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "sub",
+      "target": "lrc",
+      "semantic": "structural_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Supports optional timestamp shift & FPS scaling"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "sub",
+      "target": "ass",
+      "semantic": "structural_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Supports optional timestamp shift & FPS scaling"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "sub",
+      "target": "ssa",
+      "semantic": "structural_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Supports optional timestamp shift & FPS scaling"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "sub",
+      "target": "ttml",
+      "semantic": "structural_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Supports optional timestamp shift & FPS scaling"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "sub",
+      "target": "sub",
+      "semantic": "structural_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Supports optional timestamp shift & FPS scaling"
+    },
+    {
+      "engine_id": "rust-data-markup",
+      "operation": "convert",
+      "source": "sub",
       "target": "text",
       "semantic": "text_extract",
       "fidelity": "extract_only",
@@ -6929,6 +8560,66 @@
     {
       "engine_id": "rust-archive",
       "operation": "convert",
+      "source": "tarbz2",
+      "target": "zip",
+      "semantic": "archive_repack",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Read-only TAR.BZ2 extract via pure-Rust bzip2-rs, repacked safely"
+    },
+    {
+      "engine_id": "rust-archive",
+      "operation": "convert",
+      "source": "tarbz2",
+      "target": "sevenzip",
+      "semantic": "archive_repack",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Read-only TAR.BZ2 extract via pure-Rust bzip2-rs, repacked safely"
+    },
+    {
+      "engine_id": "rust-archive",
+      "operation": "convert",
+      "source": "tarbz2",
+      "target": "tar",
+      "semantic": "archive_repack",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Read-only TAR.BZ2 extract via pure-Rust bzip2-rs, repacked safely"
+    },
+    {
+      "engine_id": "rust-archive",
+      "operation": "convert",
+      "source": "tarbz2",
+      "target": "targz",
+      "semantic": "archive_repack",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Read-only TAR.BZ2 extract via pure-Rust bzip2-rs, repacked safely"
+    },
+    {
+      "engine_id": "rust-archive",
+      "operation": "convert",
+      "source": "tarbz2",
+      "target": "tarxz",
+      "semantic": "archive_repack",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Read-only TAR.BZ2 extract via pure-Rust bzip2-rs, repacked safely"
+    },
+    {
+      "engine_id": "rust-archive",
+      "operation": "convert",
       "source": "rar",
       "target": "zip",
       "semantic": "archive_repack",
@@ -7110,6 +8801,18 @@
       "engine_id": "rust-archive",
       "operation": "convert",
       "source": "gzip",
+      "target": "lz4",
+      "semantic": "archive_repack",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Recompresses single-file stream losslessly"
+    },
+    {
+      "engine_id": "rust-archive",
+      "operation": "convert",
+      "source": "gzip",
       "target": "brotli",
       "semantic": "archive_repack",
       "fidelity": "lossless",
@@ -7158,6 +8861,18 @@
       "engine_id": "rust-archive",
       "operation": "convert",
       "source": "xz",
+      "target": "lz4",
+      "semantic": "archive_repack",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Recompresses single-file stream losslessly"
+    },
+    {
+      "engine_id": "rust-archive",
+      "operation": "convert",
+      "source": "xz",
       "target": "brotli",
       "semantic": "archive_repack",
       "fidelity": "lossless",
@@ -7206,6 +8921,78 @@
       "engine_id": "rust-archive",
       "operation": "convert",
       "source": "lzma",
+      "target": "lz4",
+      "semantic": "archive_repack",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Recompresses single-file stream losslessly"
+    },
+    {
+      "engine_id": "rust-archive",
+      "operation": "convert",
+      "source": "lzma",
+      "target": "brotli",
+      "semantic": "archive_repack",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Recompresses single-file stream losslessly"
+    },
+    {
+      "engine_id": "rust-archive",
+      "operation": "convert",
+      "source": "lz4",
+      "target": "gzip",
+      "semantic": "archive_repack",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Recompresses single-file stream losslessly"
+    },
+    {
+      "engine_id": "rust-archive",
+      "operation": "convert",
+      "source": "lz4",
+      "target": "xz",
+      "semantic": "archive_repack",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Recompresses single-file stream losslessly"
+    },
+    {
+      "engine_id": "rust-archive",
+      "operation": "convert",
+      "source": "lz4",
+      "target": "lzma",
+      "semantic": "archive_repack",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Recompresses single-file stream losslessly"
+    },
+    {
+      "engine_id": "rust-archive",
+      "operation": "convert",
+      "source": "lz4",
+      "target": "lz4",
+      "semantic": "compress",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Recompresses single-file stream losslessly"
+    },
+    {
+      "engine_id": "rust-archive",
+      "operation": "convert",
+      "source": "lz4",
       "target": "brotli",
       "semantic": "archive_repack",
       "fidelity": "lossless",
@@ -7254,6 +9041,18 @@
       "engine_id": "rust-archive",
       "operation": "convert",
       "source": "brotli",
+      "target": "lz4",
+      "semantic": "archive_repack",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Recompresses single-file stream losslessly"
+    },
+    {
+      "engine_id": "rust-archive",
+      "operation": "convert",
+      "source": "brotli",
       "target": "brotli",
       "semantic": "compress",
       "fidelity": "lossless",
@@ -7261,6 +9060,126 @@
       "supports_resize": false,
       "supports_quality": false,
       "notes": "Recompresses single-file stream losslessly"
+    },
+    {
+      "engine_id": "rust-archive",
+      "operation": "convert",
+      "source": "zstd",
+      "target": "gzip",
+      "semantic": "archive_repack",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Pure-Rust decompress and recompress losslessly"
+    },
+    {
+      "engine_id": "rust-archive",
+      "operation": "convert",
+      "source": "zstd",
+      "target": "xz",
+      "semantic": "archive_repack",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Pure-Rust decompress and recompress losslessly"
+    },
+    {
+      "engine_id": "rust-archive",
+      "operation": "convert",
+      "source": "zstd",
+      "target": "lzma",
+      "semantic": "archive_repack",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Pure-Rust decompress and recompress losslessly"
+    },
+    {
+      "engine_id": "rust-archive",
+      "operation": "convert",
+      "source": "zstd",
+      "target": "lz4",
+      "semantic": "archive_repack",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Pure-Rust decompress and recompress losslessly"
+    },
+    {
+      "engine_id": "rust-archive",
+      "operation": "convert",
+      "source": "zstd",
+      "target": "brotli",
+      "semantic": "archive_repack",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Pure-Rust decompress and recompress losslessly"
+    },
+    {
+      "engine_id": "rust-archive",
+      "operation": "convert",
+      "source": "bz2",
+      "target": "gzip",
+      "semantic": "archive_repack",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Pure-Rust decompress and recompress losslessly"
+    },
+    {
+      "engine_id": "rust-archive",
+      "operation": "convert",
+      "source": "bz2",
+      "target": "xz",
+      "semantic": "archive_repack",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Pure-Rust decompress and recompress losslessly"
+    },
+    {
+      "engine_id": "rust-archive",
+      "operation": "convert",
+      "source": "bz2",
+      "target": "lzma",
+      "semantic": "archive_repack",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Pure-Rust decompress and recompress losslessly"
+    },
+    {
+      "engine_id": "rust-archive",
+      "operation": "convert",
+      "source": "bz2",
+      "target": "lz4",
+      "semantic": "archive_repack",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Pure-Rust decompress and recompress losslessly"
+    },
+    {
+      "engine_id": "rust-archive",
+      "operation": "convert",
+      "source": "bz2",
+      "target": "brotli",
+      "semantic": "archive_repack",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Pure-Rust decompress and recompress losslessly"
     },
     {
       "engine_id": "rust-archive",
@@ -7291,6 +9210,18 @@
       "operation": "convert",
       "source": "text",
       "target": "lzma",
+      "semantic": "compress",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Single-stream lossless compression"
+    },
+    {
+      "engine_id": "rust-archive",
+      "operation": "convert",
+      "source": "text",
+      "target": "lz4",
       "semantic": "compress",
       "fidelity": "lossless",
       "arity": "batch",
@@ -7339,6 +9270,18 @@
       "operation": "convert",
       "source": "json",
       "target": "lzma",
+      "semantic": "compress",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Single-stream lossless compression"
+    },
+    {
+      "engine_id": "rust-archive",
+      "operation": "convert",
+      "source": "json",
+      "target": "lz4",
       "semantic": "compress",
       "fidelity": "lossless",
       "arity": "batch",
@@ -7387,6 +9330,18 @@
       "operation": "convert",
       "source": "csv",
       "target": "lzma",
+      "semantic": "compress",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Single-stream lossless compression"
+    },
+    {
+      "engine_id": "rust-archive",
+      "operation": "convert",
+      "source": "csv",
+      "target": "lz4",
       "semantic": "compress",
       "fidelity": "lossless",
       "arity": "batch",
@@ -7435,6 +9390,18 @@
       "operation": "convert",
       "source": "xml",
       "target": "lzma",
+      "semantic": "compress",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Single-stream lossless compression"
+    },
+    {
+      "engine_id": "rust-archive",
+      "operation": "convert",
+      "source": "xml",
+      "target": "lz4",
       "semantic": "compress",
       "fidelity": "lossless",
       "arity": "batch",
@@ -7590,6 +9557,30 @@
       "engine_id": "rust-audio",
       "operation": "convert",
       "source": "aiff",
+      "target": "flac",
+      "semantic": "transcode",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Exports lossless 16-bit FLAC"
+    },
+    {
+      "engine_id": "rust-audio",
+      "operation": "convert",
+      "source": "caf",
+      "target": "wav",
+      "semantic": "transcode",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Exports 16-bit or 24-bit PCM WAV"
+    },
+    {
+      "engine_id": "rust-audio",
+      "operation": "convert",
+      "source": "caf",
       "target": "flac",
       "semantic": "transcode",
       "fidelity": "lossless",
@@ -7614,6 +9605,54 @@
       "engine_id": "rust-audio",
       "operation": "convert",
       "source": "mp4",
+      "target": "flac",
+      "semantic": "transcode",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Extracts and decodes primary audio stream"
+    },
+    {
+      "engine_id": "rust-audio",
+      "operation": "convert",
+      "source": "m4v",
+      "target": "wav",
+      "semantic": "transcode",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Extracts and decodes primary audio stream"
+    },
+    {
+      "engine_id": "rust-audio",
+      "operation": "convert",
+      "source": "m4v",
+      "target": "flac",
+      "semantic": "transcode",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Extracts and decodes primary audio stream"
+    },
+    {
+      "engine_id": "rust-audio",
+      "operation": "convert",
+      "source": "mov",
+      "target": "wav",
+      "semantic": "transcode",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Extracts and decodes primary audio stream"
+    },
+    {
+      "engine_id": "rust-audio",
+      "operation": "convert",
+      "source": "mov",
       "target": "flac",
       "semantic": "transcode",
       "fidelity": "with_limitations",
@@ -7889,6 +9928,54 @@
     {
       "engine_id": "rust-mesh3d",
       "operation": "convert",
+      "source": "stl",
+      "target": "ply",
+      "semantic": "geometry_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Pure-Rust triangle mesh conversion"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "stl",
+      "target": "gltf",
+      "semantic": "geometry_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Exports embedded glTF 2.0 JSON triangle mesh"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "stl",
+      "target": "glb",
+      "semantic": "geometry_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Exports binary glTF 2.0 triangle mesh"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "stl",
+      "target": "threemf",
+      "semantic": "geometry_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Exports 3MF (ZIP + XML) triangle mesh"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
       "source": "obj",
       "target": "stl",
       "semantic": "geometry_convert",
@@ -7925,6 +10012,54 @@
     {
       "engine_id": "rust-mesh3d",
       "operation": "convert",
+      "source": "obj",
+      "target": "ply",
+      "semantic": "geometry_convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Pure-Rust triangle mesh conversion"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "obj",
+      "target": "gltf",
+      "semantic": "geometry_convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Exports embedded glTF 2.0 JSON triangle mesh"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "obj",
+      "target": "glb",
+      "semantic": "geometry_convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Exports binary glTF 2.0 triangle mesh"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "obj",
+      "target": "threemf",
+      "semantic": "geometry_convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Exports 3MF (ZIP + XML) triangle mesh"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
       "source": "off",
       "target": "stl",
       "semantic": "geometry_convert",
@@ -7959,6 +10094,390 @@
       "notes": "Pure-Rust triangle mesh conversion"
     },
     {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "off",
+      "target": "ply",
+      "semantic": "geometry_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Pure-Rust triangle mesh conversion"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "off",
+      "target": "gltf",
+      "semantic": "geometry_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Exports embedded glTF 2.0 JSON triangle mesh"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "off",
+      "target": "glb",
+      "semantic": "geometry_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Exports binary glTF 2.0 triangle mesh"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "off",
+      "target": "threemf",
+      "semantic": "geometry_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Exports 3MF (ZIP + XML) triangle mesh"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "ply",
+      "target": "stl",
+      "semantic": "geometry_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Exports binary STL triangle mesh (no materials/UVs)"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "ply",
+      "target": "obj",
+      "semantic": "geometry_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Pure-Rust triangle mesh conversion"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "ply",
+      "target": "off",
+      "semantic": "geometry_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Pure-Rust triangle mesh conversion"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "ply",
+      "target": "ply",
+      "semantic": "geometry_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Pure-Rust triangle mesh conversion"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "ply",
+      "target": "gltf",
+      "semantic": "geometry_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Exports embedded glTF 2.0 JSON triangle mesh"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "ply",
+      "target": "glb",
+      "semantic": "geometry_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Exports binary glTF 2.0 triangle mesh"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "ply",
+      "target": "threemf",
+      "semantic": "geometry_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Exports 3MF (ZIP + XML) triangle mesh"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "gltf",
+      "target": "stl",
+      "semantic": "geometry_convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Exports binary STL triangle mesh (no materials/UVs)"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "gltf",
+      "target": "obj",
+      "semantic": "geometry_convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Pure-Rust triangle mesh conversion"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "gltf",
+      "target": "off",
+      "semantic": "geometry_convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Pure-Rust triangle mesh conversion"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "gltf",
+      "target": "ply",
+      "semantic": "geometry_convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Pure-Rust triangle mesh conversion"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "gltf",
+      "target": "gltf",
+      "semantic": "geometry_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Exports embedded glTF 2.0 JSON triangle mesh"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "gltf",
+      "target": "glb",
+      "semantic": "geometry_convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Exports binary glTF 2.0 triangle mesh"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "gltf",
+      "target": "threemf",
+      "semantic": "geometry_convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Exports 3MF (ZIP + XML) triangle mesh"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "glb",
+      "target": "stl",
+      "semantic": "geometry_convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Exports binary STL triangle mesh (no materials/UVs)"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "glb",
+      "target": "obj",
+      "semantic": "geometry_convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Pure-Rust triangle mesh conversion"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "glb",
+      "target": "off",
+      "semantic": "geometry_convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Pure-Rust triangle mesh conversion"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "glb",
+      "target": "ply",
+      "semantic": "geometry_convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Pure-Rust triangle mesh conversion"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "glb",
+      "target": "gltf",
+      "semantic": "geometry_convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Exports embedded glTF 2.0 JSON triangle mesh"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "glb",
+      "target": "glb",
+      "semantic": "geometry_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Exports binary glTF 2.0 triangle mesh"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "glb",
+      "target": "threemf",
+      "semantic": "geometry_convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Exports 3MF (ZIP + XML) triangle mesh"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "threemf",
+      "target": "stl",
+      "semantic": "geometry_convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Exports binary STL triangle mesh (no materials/UVs)"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "threemf",
+      "target": "obj",
+      "semantic": "geometry_convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Pure-Rust triangle mesh conversion"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "threemf",
+      "target": "off",
+      "semantic": "geometry_convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Pure-Rust triangle mesh conversion"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "threemf",
+      "target": "ply",
+      "semantic": "geometry_convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Pure-Rust triangle mesh conversion"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "threemf",
+      "target": "gltf",
+      "semantic": "geometry_convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Exports embedded glTF 2.0 JSON triangle mesh"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "threemf",
+      "target": "glb",
+      "semantic": "geometry_convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Exports binary glTF 2.0 triangle mesh"
+    },
+    {
+      "engine_id": "rust-mesh3d",
+      "operation": "convert",
+      "source": "threemf",
+      "target": "threemf",
+      "semantic": "geometry_convert",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Exports 3MF (ZIP + XML) triangle mesh"
+    },
+    {
       "engine_id": "rust-gis",
       "operation": "convert",
       "source": "geojson",
@@ -8149,6 +10668,102 @@
       "supports_resize": false,
       "supports_quality": false,
       "notes": "WGS84 (EPSG:4326) points & linestrings/tracks"
+    },
+    {
+      "engine_id": "rust-gis",
+      "operation": "convert",
+      "source": "shp",
+      "target": "geojson",
+      "semantic": "geospatial_convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Read-only ESRI Shapefile geometry; checks sibling .prj sidecar"
+    },
+    {
+      "engine_id": "rust-gis",
+      "operation": "convert",
+      "source": "shp",
+      "target": "gpx",
+      "semantic": "geospatial_convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Read-only ESRI Shapefile geometry; checks sibling .prj sidecar"
+    },
+    {
+      "engine_id": "rust-gis",
+      "operation": "convert",
+      "source": "shp",
+      "target": "kml",
+      "semantic": "geospatial_convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Read-only ESRI Shapefile geometry; checks sibling .prj sidecar"
+    },
+    {
+      "engine_id": "rust-gis",
+      "operation": "convert",
+      "source": "shp",
+      "target": "kmz",
+      "semantic": "geospatial_convert",
+      "fidelity": "with_limitations",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Read-only ESRI Shapefile geometry; checks sibling .prj sidecar"
+    },
+    {
+      "engine_id": "rust-font",
+      "operation": "convert",
+      "source": "ttf",
+      "target": "woff",
+      "semantic": "compress",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Wraps SFNT tables in WOFF 1.0 with zlib compression"
+    },
+    {
+      "engine_id": "rust-font",
+      "operation": "convert",
+      "source": "otf",
+      "target": "woff",
+      "semantic": "compress",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Wraps OpenType/CFF tables in WOFF 1.0 with zlib compression"
+    },
+    {
+      "engine_id": "rust-font",
+      "operation": "convert",
+      "source": "woff",
+      "target": "ttf",
+      "semantic": "decompress",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Unwraps WOFF 1.0 SFNT tables to TTF"
+    },
+    {
+      "engine_id": "rust-font",
+      "operation": "convert",
+      "source": "woff",
+      "target": "otf",
+      "semantic": "decompress",
+      "fidelity": "lossless",
+      "arity": "batch",
+      "supports_resize": false,
+      "supports_quality": false,
+      "notes": "Unwraps WOFF 1.0 SFNT tables to OTF"
     }
   ]
 }

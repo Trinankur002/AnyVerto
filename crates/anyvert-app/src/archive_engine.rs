@@ -61,6 +61,7 @@ impl ConversionEngine for PureArchiveEngine {
             FileFormat::Tar,
             FileFormat::TarGz,
             FileFormat::TarXz,
+            FileFormat::TarBz2,
             FileFormat::Rar,
         ];
         let archive_outputs = [
@@ -80,6 +81,9 @@ impl ConversionEngine for PureArchiveEngine {
                     fidelity: ConversionFidelity::WithLimitations,
                     notes: Some(if src == FileFormat::Rar {
                         "Read-only RAR4/RAR5 extract via UnRAR, repacked safely".to_string()
+                    } else if src == FileFormat::TarBz2 {
+                        "Read-only TAR.BZ2 extract via pure-Rust bzip2-rs, repacked safely"
+                            .to_string()
                     } else if src == dst {
                         "Repacks archive safely".to_string()
                     } else {
@@ -122,12 +126,16 @@ impl ConversionEngine for PureArchiveEngine {
             FileFormat::Gzip,
             FileFormat::Xz,
             FileFormat::Lzma,
+            FileFormat::Lz4,
             FileFormat::Brotli,
+            FileFormat::Zstd,
+            FileFormat::Bz2,
         ];
         let stream_outputs = vec![
             FileFormat::Gzip,
             FileFormat::Xz,
             FileFormat::Lzma,
+            FileFormat::Lz4,
             FileFormat::Brotli,
         ];
         let mut stream_edges = Vec::new();
@@ -142,7 +150,11 @@ impl ConversionEngine for PureArchiveEngine {
                         OperationSemantic::ArchiveRepack
                     },
                     fidelity: ConversionFidelity::Lossless,
-                    notes: Some("Recompresses single-file stream losslessly".to_string()),
+                    notes: Some(if matches!(src, FileFormat::Zstd | FileFormat::Bz2) {
+                        "Pure-Rust decompress and recompress losslessly".to_string()
+                    } else {
+                        "Recompresses single-file stream losslessly".to_string()
+                    }),
                 });
             }
         }
@@ -221,7 +233,10 @@ impl ConversionEngine for PureArchiveEngine {
                         FileFormat::Gzip,
                         FileFormat::Xz,
                         FileFormat::Lzma,
+                        FileFormat::Lz4,
                         FileFormat::Brotli,
+                        FileFormat::Zstd,
+                        FileFormat::Bz2,
                         FileFormat::Text,
                         FileFormat::Json,
                         FileFormat::Csv,
@@ -254,6 +269,7 @@ impl ConversionEngine for PureArchiveEngine {
                     | FileFormat::Tar
                     | FileFormat::TarGz
                     | FileFormat::TarXz
+                    | FileFormat::TarBz2
                     | FileFormat::Rar
             )
         };
@@ -267,10 +283,26 @@ impl ConversionEngine for PureArchiveEngine {
                     | FileFormat::TarXz
             )
         };
-        let is_stream = |f: FileFormat| {
+        let is_stream_in = |f: FileFormat| {
             matches!(
                 f,
-                FileFormat::Gzip | FileFormat::Xz | FileFormat::Lzma | FileFormat::Brotli
+                FileFormat::Gzip
+                    | FileFormat::Xz
+                    | FileFormat::Lzma
+                    | FileFormat::Lz4
+                    | FileFormat::Brotli
+                    | FileFormat::Zstd
+                    | FileFormat::Bz2
+            )
+        };
+        let is_stream_out = |f: FileFormat| {
+            matches!(
+                f,
+                FileFormat::Gzip
+                    | FileFormat::Xz
+                    | FileFormat::Lzma
+                    | FileFormat::Lz4
+                    | FileFormat::Brotli
             )
         };
 
@@ -289,6 +321,9 @@ impl ConversionEngine for PureArchiveEngine {
                 FileFormat::TarXz => {
                     extract_tar_safe(&job.source_path, tmp.path(), TarCompression::Xz)?
                 }
+                FileFormat::TarBz2 => {
+                    extract_tar_safe(&job.source_path, tmp.path(), TarCompression::Bzip2)?
+                }
                 _ => unreachable!(),
             }
             let entries: Vec<PathBuf> = collect_top_entries(tmp.path())?;
@@ -306,8 +341,8 @@ impl ConversionEngine for PureArchiveEngine {
             return Ok(Vec::new());
         }
 
-        if is_stream(job.target_format) {
-            let raw = if is_stream(job.source_format) {
+        if is_stream_out(job.target_format) {
+            let raw = if is_stream_in(job.source_format) {
                 decompress_stream_bytes(&job.source_path, job.source_format)?
             } else {
                 fs::read(to_extended_length_path(&job.source_path))
@@ -395,6 +430,7 @@ pub enum TarCompression {
     None,
     Gzip,
     Xz,
+    Bzip2,
 }
 
 /// Validates an archive entry path against Zip-Slip directory traversal attacks.
@@ -460,6 +496,14 @@ pub fn compress_stream_bytes_with_level(
             enc.write_all(raw).map_err(map_err)?;
             enc.finish().map_err(map_err)?;
         }
+        FileFormat::Lz4 => {
+            let mut enc = lz4_flex::frame::FrameEncoder::new(file);
+            enc.write_all(raw).map_err(map_err)?;
+            enc.finish().map_err(|e| AnyvertError::ImageError {
+                path: destination.to_path_buf(),
+                message: format!("LZ4 finish failed: {e}"),
+            })?;
+        }
         FileFormat::Brotli => {
             let mut enc = brotli::CompressorWriter::new(file, 4096, 5, 22);
             enc.write_all(raw).map_err(map_err)?;
@@ -499,6 +543,21 @@ pub fn decompress_stream_bytes(source: &Path, fmt: FileFormat) -> Result<Vec<u8>
             })?;
             dec.read_to_end(&mut out).map_err(map_err)?
         }
+        FileFormat::Lz4 => lz4_flex::frame::FrameDecoder::new(file)
+            .read_to_end(&mut out)
+            .map_err(map_err)?,
+        FileFormat::Zstd => {
+            let mut dec = ruzstd::decoding::StreamingDecoder::new(file).map_err(|e| {
+                AnyvertError::ImageError {
+                    path: source.to_path_buf(),
+                    message: format!("invalid ZSTD frame: {e}"),
+                }
+            })?;
+            dec.read_to_end(&mut out).map_err(map_err)?
+        }
+        FileFormat::Bz2 => bzip2_rs::DecoderReader::new(file)
+            .read_to_end(&mut out)
+            .map_err(map_err)?,
         FileFormat::Brotli => brotli::Decompressor::new(file, 4096)
             .read_to_end(&mut out)
             .map_err(map_err)?,
@@ -570,11 +629,16 @@ pub fn list_archive_entries(archive_path: &Path, fmt: FileFormat) -> Result<Vec<
             })?;
             Ok(list)
         }
-        FileFormat::Tar | FileFormat::Cbt | FileFormat::TarGz | FileFormat::TarXz => {
+        FileFormat::Tar
+        | FileFormat::Cbt
+        | FileFormat::TarGz
+        | FileFormat::TarXz
+        | FileFormat::TarBz2 => {
             let file = File::open(&ext_path).map_err(|e| AnyvertError::io(archive_path, e))?;
             let reader: Box<dyn Read> = match fmt {
                 FileFormat::TarGz => Box::new(GzDecoder::new(file)),
                 FileFormat::TarXz => Box::new(XzReader::new(file, false)),
+                FileFormat::TarBz2 => Box::new(bzip2_rs::DecoderReader::new(file)),
                 _ => Box::new(file),
             };
             let mut archive = tar::Archive::new(reader);
@@ -681,11 +745,16 @@ pub fn verify_archive_integrity(
             })?;
             Ok(())
         }
-        FileFormat::Tar | FileFormat::Cbt | FileFormat::TarGz | FileFormat::TarXz => {
+        FileFormat::Tar
+        | FileFormat::Cbt
+        | FileFormat::TarGz
+        | FileFormat::TarXz
+        | FileFormat::TarBz2 => {
             let file = File::open(&ext_path).map_err(|e| AnyvertError::io(archive_path, e))?;
             let reader: Box<dyn Read> = match fmt {
                 FileFormat::TarGz => Box::new(GzDecoder::new(file)),
                 FileFormat::TarXz => Box::new(XzReader::new(file, false)),
+                FileFormat::TarBz2 => Box::new(bzip2_rs::DecoderReader::new(file)),
                 _ => Box::new(file),
             };
             let mut archive = tar::Archive::new(reader);
@@ -942,6 +1011,12 @@ pub fn create_tar_with_level(
                 .map_err(|e| AnyvertError::io(destination, e))?;
             enc.finish().map_err(|e| AnyvertError::io(destination, e))?;
         }
+        TarCompression::Bzip2 => {
+            return Err(AnyvertError::InvalidOption {
+                name: "compression".to_string(),
+                reason: "TAR.BZ2 is read-only in pure-Rust bzip2-rs; write ZIP, 7Z, TAR.GZ, or TAR.XZ instead.".to_string(),
+            });
+        }
     }
     Ok(())
 }
@@ -1107,6 +1182,7 @@ pub fn extract_tar_safe(
         TarCompression::None => Box::new(file),
         TarCompression::Gzip => Box::new(GzDecoder::new(file)),
         TarCompression::Xz => Box::new(XzReader::new(file, false)),
+        TarCompression::Bzip2 => Box::new(bzip2_rs::DecoderReader::new(file)),
     };
     let mut archive = tar::Archive::new(reader);
     for entry_res in archive
@@ -1431,6 +1507,7 @@ mod tests {
             FileFormat::Gzip,
             FileFormat::Xz,
             FileFormat::Lzma,
+            FileFormat::Lz4,
             FileFormat::Brotli,
         ] {
             let compressed = dir.path().join(format!("p.{}", fmt.extension()));

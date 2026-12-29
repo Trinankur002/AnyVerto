@@ -42,6 +42,8 @@ const STRUCTURED_FORMATS: &[FileFormat] = &[
     FileFormat::Ini,
     FileFormat::Csv,
     FileFormat::Tsv,
+    FileFormat::MsgPack,
+    FileFormat::Cbor,
 ];
 
 const SUBTITLE_FORMATS: &[FileFormat] = &[
@@ -51,6 +53,8 @@ const SUBTITLE_FORMATS: &[FileFormat] = &[
     FileFormat::Lrc,
     FileFormat::Ass,
     FileFormat::Ssa,
+    FileFormat::Ttml,
+    FileFormat::Sub,
 ];
 
 impl ConversionEngine for DataMarkupEngine {
@@ -354,6 +358,42 @@ impl ConversionEngine for DataMarkupEngine {
             )]);
         }
 
+        // Binary serde formats (`MessagePack` / `CBOR`) bypass UTF-8 read_to_string.
+        if matches!(job.source_format, FileFormat::MsgPack | FileFormat::Cbor)
+            || matches!(job.target_format, FileFormat::MsgPack | FileFormat::Cbor)
+        {
+            let val = if job.source_format == FileFormat::MsgPack {
+                let bytes = fs::read(&ext_src).map_err(|e| AnyvertError::io(src, e))?;
+                rmp_serde::from_slice::<Value>(&bytes).map_err(|e| map_conv_err(src, e))?
+            } else if job.source_format == FileFormat::Cbor {
+                let bytes = fs::read(&ext_src).map_err(|e| AnyvertError::io(src, e))?;
+                ciborium::from_reader::<Value, _>(bytes.as_slice())
+                    .map_err(|e| map_conv_err(src, e))?
+            } else {
+                let txt = fs::read_to_string(&ext_src).map_err(|e| AnyvertError::io(src, e))?;
+                parse_structured(src, &txt, job.source_format)?
+            };
+
+            match job.target_format {
+                FileFormat::MsgPack => {
+                    let bytes = rmp_serde::to_vec(&val).map_err(|e| map_conv_err(src, e))?;
+                    fs::write(staging_path, bytes)
+                        .map_err(|e| AnyvertError::io(staging_path, e))?;
+                }
+                FileFormat::Cbor => {
+                    let mut bytes = Vec::new();
+                    ciborium::into_writer(&val, &mut bytes).map_err(|e| map_conv_err(src, e))?;
+                    fs::write(staging_path, bytes)
+                        .map_err(|e| AnyvertError::io(staging_path, e))?;
+                }
+                other => {
+                    let text = serialize_structured(src, &val, other)?;
+                    fs::write(staging_path, text).map_err(|e| AnyvertError::io(staging_path, e))?;
+                }
+            }
+            return Ok(Vec::new());
+        }
+
         let input = fs::read_to_string(&ext_src).map_err(|e| AnyvertError::io(src, e))?;
         let mut warnings = Vec::new();
 
@@ -385,6 +425,12 @@ impl ConversionEngine for DataMarkupEngine {
                 warnings.push(ConversionWarning::info(
                     "subtitle_styles_stripped",
                     "ASS/SSA override tags were stripped for the target subtitle format.",
+                ));
+            }
+            if job.source_format == FileFormat::Sub || job.target_format == FileFormat::Sub {
+                warnings.push(ConversionWarning::info(
+                    "microdvd_text_sub",
+                    "MicroDVD .sub uses text frame timings (assuming 25 fps by default); binary VobSub .idx/.sub is not supported.",
                 ));
             }
             format_subtitles(&cues, job.target_format)
@@ -1477,13 +1523,86 @@ pub struct SubtitleCue {
 
 pub fn parse_subtitles(input: &str, fmt: FileFormat) -> Vec<SubtitleCue> {
     let norm = input.replace("\r\n", "\n");
+    let norm = norm.strip_prefix('\u{feff}').unwrap_or(&norm);
     match fmt {
-        FileFormat::Srt | FileFormat::Vtt => parse_arrow_subs(&norm),
-        FileFormat::Sbv => parse_sbv(&norm),
-        FileFormat::Lrc => parse_lrc(&norm),
-        FileFormat::Ass | FileFormat::Ssa => parse_ass(&norm),
+        FileFormat::Srt | FileFormat::Vtt => parse_arrow_subs(norm),
+        FileFormat::Sbv => parse_sbv(norm),
+        FileFormat::Lrc => parse_lrc(norm),
+        FileFormat::Ass | FileFormat::Ssa => parse_ass(norm),
+        FileFormat::Ttml => parse_ttml(norm),
+        FileFormat::Sub => parse_microdvd(norm, 25.0),
         _ => Vec::new(),
     }
+}
+
+fn parse_ttml(xml: &str) -> Vec<SubtitleCue> {
+    let Ok(doc) = roxmltree::Document::parse(xml) else {
+        return Vec::new();
+    };
+    let mut cues = Vec::new();
+    for node in doc.descendants().filter(|n| n.has_tag_name("p")) {
+        let Some(begin) = node.attribute("begin").and_then(parse_timestamp_ms) else {
+            continue;
+        };
+        let end = node
+            .attribute("end")
+            .and_then(parse_timestamp_ms)
+            .unwrap_or(begin + 2000);
+        let mut text = String::new();
+        for child in node.descendants() {
+            if child.is_text() {
+                if let Some(t) = child.text() {
+                    text.push_str(t);
+                }
+            } else if child.has_tag_name("br") {
+                text.push('\n');
+            }
+        }
+        let trimmed = text.trim().to_string();
+        if !trimmed.is_empty() {
+            cues.push(SubtitleCue {
+                start_ms: begin,
+                end_ms: end,
+                text: trimmed,
+            });
+        }
+    }
+    cues
+}
+
+fn parse_microdvd(input: &str, fps: f64) -> Vec<SubtitleCue> {
+    let mut cues = Vec::new();
+    let fps = if fps.is_finite() && fps > 0.0 {
+        fps
+    } else {
+        25.0
+    };
+    for line in input.lines() {
+        let t = line.trim();
+        let Some(rest) = t.strip_prefix('{') else {
+            continue;
+        };
+        let Some((s_str, rest)) = rest.split_once("}{") else {
+            continue;
+        };
+        let Some((e_str, text)) = rest.split_once('}') else {
+            continue;
+        };
+        let (Ok(s_frame), Ok(e_frame)) = (s_str.parse::<u64>(), e_str.parse::<u64>()) else {
+            continue;
+        };
+        let start_ms = ((s_frame as f64 / fps) * 1000.0).round() as u64;
+        let end_ms = ((e_frame as f64 / fps) * 1000.0).round() as u64;
+        let cleaned = text.replace('|', "\n").trim().to_string();
+        if !cleaned.is_empty() {
+            cues.push(SubtitleCue {
+                start_ms,
+                end_ms: end_ms.max(start_ms + 200),
+                text: cleaned,
+            });
+        }
+    }
+    cues
 }
 
 fn parse_arrow_subs(input: &str) -> Vec<SubtitleCue> {
@@ -1685,6 +1804,36 @@ pub fn format_subtitles(cues: &[SubtitleCue], fmt: FileFormat) -> String {
             }
             out
         }
+        FileFormat::Ttml => {
+            let mut out = String::from(
+                "<?xml version=\"1.0\" encoding=\"UTF-8\"?>\n<tt xmlns=\"http://www.w3.org/ns/ttml\" xml:lang=\"en\">\n  <body>\n    <div>\n",
+            );
+            for c in cues {
+                let body = c
+                    .text
+                    .replace('&', "&amp;")
+                    .replace('<', "&lt;")
+                    .replace('>', "&gt;")
+                    .replace('\n', "<br/>");
+                out.push_str(&format!(
+                    "      <p begin=\"{}\" end=\"{}\">{body}</p>\n",
+                    fmt_ts_hms(c.start_ms, '.'),
+                    fmt_ts_hms(c.end_ms, '.')
+                ));
+            }
+            out.push_str("    </div>\n  </body>\n</tt>\n");
+            out
+        }
+        FileFormat::Sub => {
+            let fps = 25.0;
+            cues.iter()
+                .map(|c| {
+                    let s = ((c.start_ms as f64 / 1000.0) * fps).round() as u64;
+                    let e = ((c.end_ms as f64 / 1000.0) * fps).round() as u64;
+                    format!("{{{s}}}{{{e}}}{}\n", c.text.replace('\n', "|"))
+                })
+                .collect()
+        }
         FileFormat::Text => cues
             .iter()
             .map(|c| c.text.as_str())
@@ -1805,6 +1954,8 @@ mod tests {
             FileFormat::Lrc,
             FileFormat::Ass,
             FileFormat::Ssa,
+            FileFormat::Ttml,
+            FileFormat::Sub,
             FileFormat::Srt,
         ] {
             let encoded = format_subtitles(&cues, fmt);
@@ -1823,5 +1974,43 @@ mod tests {
         let win1252 = transcode_text_encoding(utf8, "utf-8", "windows-1252").unwrap();
         let back = transcode_text_encoding(&win1252, "windows-1252", "utf-8").unwrap();
         assert_eq!(back, utf8);
+    }
+
+    #[test]
+    fn round_trips_msgpack_and_cbor_via_engine() {
+        let dir = tempfile::tempdir().unwrap();
+        let json_path = dir.path().join("data.json");
+        let mp_path = dir.path().join("data.msgpack");
+        let cbor_path = dir.path().join("data.cbor");
+        let back_path = dir.path().join("back.json");
+        fs::write(&json_path, r#"{"name":"AnyVert","phase":4}"#).unwrap();
+
+        let eng = DataMarkupEngine::new();
+        let mk = |src: &Path, sf: FileFormat, tf: FileFormat| anyvert_core::ConversionJob {
+            file_id: 1,
+            source_path: src.to_path_buf(),
+            source_format: sf,
+            target_format: tf,
+            options: anyvert_core::ConversionOptions::default(),
+            output_policy: anyvert_core::OutputPolicy::default(),
+        };
+        eng.execute_to_stage(
+            &mk(&json_path, FileFormat::Json, FileFormat::MsgPack),
+            &mp_path,
+        )
+        .unwrap();
+        eng.execute_to_stage(
+            &mk(&mp_path, FileFormat::MsgPack, FileFormat::Cbor),
+            &cbor_path,
+        )
+        .unwrap();
+        eng.execute_to_stage(
+            &mk(&cbor_path, FileFormat::Cbor, FileFormat::Json),
+            &back_path,
+        )
+        .unwrap();
+        let v: Value = serde_json::from_str(&fs::read_to_string(&back_path).unwrap()).unwrap();
+        assert_eq!(v["name"], "AnyVert");
+        assert_eq!(v["phase"], 4);
     }
 }

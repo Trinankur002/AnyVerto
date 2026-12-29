@@ -48,11 +48,29 @@ impl ConversionEngine for VectorPdfEngine {
                     "Decompresses SVGZ and writes native vector paths to PDF 1.4".to_string(),
                 ),
             },
+            ConversionEdgeDescriptor {
+                source: FileFormat::Dxf,
+                target: FileFormat::Svg,
+                semantic: OperationSemantic::VectorConvert,
+                fidelity: ConversionFidelity::WithLimitations,
+                notes: Some(
+                    "Converts 2D DXF subset (LINE/LWPOLYLINE/CIRCLE/ARC) to SVG".to_string(),
+                ),
+            },
+            ConversionEdgeDescriptor {
+                source: FileFormat::Dxf,
+                target: FileFormat::Pdf,
+                semantic: OperationSemantic::VectorConvert,
+                fidelity: ConversionFidelity::WithLimitations,
+                notes: Some(
+                    "Converts 2D DXF subset to SVG then native PDF 1.4 vector paths".to_string(),
+                ),
+            },
         ];
         EngineDescriptor {
             id: "rust-vector-pdf".to_string(),
-            name: "Pure-Rust Vector SVG -> PDF Engine (usvg)".to_string(),
-            version: "0.1.0".to_string(),
+            name: "Pure-Rust Vector SVG / DXF -> PDF Engine (usvg)".to_string(),
+            version: "0.2.0".to_string(),
             license: "MIT OR Apache-2.0 / MPL-2.0".to_string(),
             external_dependencies: Vec::new(),
             supports_batch: true,
@@ -61,14 +79,15 @@ impl ConversionEngine for VectorPdfEngine {
             available: true,
             capabilities: vec![EngineCapability {
                 operation: Operation::Convert,
-                input_formats: vec![FileFormat::Svg, FileFormat::Svgz],
-                output_formats: vec![FileFormat::Pdf],
+                input_formats: vec![FileFormat::Svg, FileFormat::Svgz, FileFormat::Dxf],
+                output_formats: vec![FileFormat::Pdf, FileFormat::Svg],
                 edges,
                 arity: CapabilityArity::Batch,
                 supports_resize: false,
                 supports_quality: false,
                 limitations: vec![
                     "Preserves solid-color vector paths and strokes; gradients, filters, and masks emit a notice.".to_string(),
+                    "DXF reader supports ASCII 2D LINE, LWPOLYLINE, CIRCLE, and ARC entities only.".to_string(),
                 ],
             }],
             limitations: vec!["100% pure Rust — zero Ghostscript or Inkscape required.".to_string()],
@@ -80,19 +99,38 @@ impl ConversionEngine for VectorPdfEngine {
         job: &ConversionJob,
         staging_path: &Path,
     ) -> Result<Vec<ConversionWarning>> {
-        let raw = match job.source_format {
-            FileFormat::Svg => fs::read(to_extended_length_path(&job.source_path))
-                .map_err(|e| AnyvertError::io(&job.source_path, e))?,
-            FileFormat::Svgz => decompress_svgz(&job.source_path)?,
-            other => {
-                return Err(AnyvertError::UnsupportedConversion {
-                    from: other.display_name().to_string(),
-                    to: "PDF".to_string(),
-                    reason: "rust-vector-pdf accepts SVG and SVGZ".to_string(),
-                });
+        match (job.source_format, job.target_format) {
+            (FileFormat::Dxf, FileFormat::Svg) => {
+                let text = fs::read_to_string(to_extended_length_path(&job.source_path))
+                    .map_err(|e| AnyvertError::io(&job.source_path, e))?;
+                let (svg, warns) = dxf_to_svg(&text, &job.source_path)?;
+                fs::write(staging_path, svg).map_err(|e| AnyvertError::io(staging_path, e))?;
+                Ok(warns)
             }
-        };
-        convert_svg_bytes_to_pdf(&raw, &job.source_path, staging_path)
+            (FileFormat::Dxf, FileFormat::Pdf) => {
+                let text = fs::read_to_string(to_extended_length_path(&job.source_path))
+                    .map_err(|e| AnyvertError::io(&job.source_path, e))?;
+                let (svg, mut warns) = dxf_to_svg(&text, &job.source_path)?;
+                let pdf_warns =
+                    convert_svg_bytes_to_pdf(svg.as_bytes(), &job.source_path, staging_path)?;
+                warns.extend(pdf_warns);
+                Ok(warns)
+            }
+            (FileFormat::Svg, FileFormat::Pdf) => {
+                let raw = fs::read(to_extended_length_path(&job.source_path))
+                    .map_err(|e| AnyvertError::io(&job.source_path, e))?;
+                convert_svg_bytes_to_pdf(&raw, &job.source_path, staging_path)
+            }
+            (FileFormat::Svgz, FileFormat::Pdf) => {
+                let raw = decompress_svgz(&job.source_path)?;
+                convert_svg_bytes_to_pdf(&raw, &job.source_path, staging_path)
+            }
+            (from, to) => Err(AnyvertError::UnsupportedConversion {
+                from: from.display_name().to_string(),
+                to: to.display_name().to_string(),
+                reason: "pair not supported by rust-vector-pdf".to_string(),
+            }),
+        }
     }
 }
 
@@ -288,6 +326,161 @@ fn write_single_page_pdf<W: Write>(
     Ok(())
 }
 
+/// Converts a 2D ASCII DXF subset (`LINE`, `LWPOLYLINE`, `CIRCLE`, `ARC`) into SVG markup.
+pub fn dxf_to_svg(dxf: &str, path: &Path) -> Result<(String, Vec<ConversionWarning>)> {
+    let text = dxf.strip_prefix('\u{feff}').unwrap_or(dxf);
+    let mut lines = text.lines();
+    let mut pairs: Vec<(i32, String)> = Vec::new();
+    while let (Some(code_s), Some(val_s)) = (lines.next(), lines.next()) {
+        if let Ok(code) = code_s.trim().parse::<i32>() {
+            pairs.push((code, val_s.trim().to_string()));
+        }
+    }
+
+    let mut elements = Vec::new();
+    let mut min_x = f64::INFINITY;
+    let mut min_y = f64::INFINITY;
+    let mut max_x = f64::NEG_INFINITY;
+    let mut max_y = f64::NEG_INFINITY;
+    let mut track_pt = |x: f64, y: f64| {
+        if x.is_finite() && y.is_finite() {
+            min_x = min_x.min(x);
+            min_y = min_y.min(y);
+            max_x = max_x.max(x);
+            max_y = max_y.max(y);
+        }
+    };
+
+    let mut i = 0usize;
+    let mut in_entities = false;
+    while i < pairs.len() {
+        let (code, ref val) = pairs[i];
+        if code == 2 && val == "ENTITIES" {
+            in_entities = true;
+            i += 1;
+            continue;
+        }
+        if code == 0 && val == "ENDSEC" && in_entities {
+            break;
+        }
+        if !in_entities || code != 0 {
+            i += 1;
+            continue;
+        }
+        let kind = val.as_str();
+        i += 1;
+        let start = i;
+        while i < pairs.len() && pairs[i].0 != 0 {
+            i += 1;
+        }
+        let slice = &pairs[start..i];
+        let get_f = |c: i32| -> Option<f64> {
+            slice
+                .iter()
+                .find(|(k, _)| *k == c)
+                .and_then(|(_, v)| v.parse::<f64>().ok())
+        };
+
+        match kind {
+            "LINE" => {
+                if let (Some(x1), Some(y1), Some(x2), Some(y2)) =
+                    (get_f(10), get_f(20), get_f(11), get_f(21))
+                {
+                    track_pt(x1, y1);
+                    track_pt(x2, y2);
+                    elements.push(format!(
+                        "  <line x1=\"{x1:.4}\" y1=\"{y1:.4}\" x2=\"{x2:.4}\" y2=\"{y2:.4}\" stroke=\"#111827\" stroke-width=\"1\" fill=\"none\"/>"
+                    ));
+                }
+            }
+            "LWPOLYLINE" => {
+                let mut pts: Vec<(f64, f64)> = Vec::new();
+                let mut cur_x: Option<f64> = None;
+                let mut closed = false;
+                for (k, v) in slice {
+                    match *k {
+                        10 => cur_x = v.parse().ok(),
+                        20 => {
+                            if let (Some(x), Ok(y)) = (cur_x.take(), v.parse::<f64>()) {
+                                track_pt(x, y);
+                                pts.push((x, y));
+                            }
+                        }
+                        70 => {
+                            if let Ok(flags) = v.parse::<u32>() {
+                                closed = (flags & 1) != 0;
+                            }
+                        }
+                        _ => {}
+                    }
+                }
+                if pts.len() >= 2 {
+                    let pt_str = pts
+                        .iter()
+                        .map(|(x, y)| format!("{x:.4},{y:.4}"))
+                        .collect::<Vec<_>>()
+                        .join(" ");
+                    let tag = if closed { "polygon" } else { "polyline" };
+                    elements.push(format!(
+                        "  <{tag} points=\"{pt_str}\" stroke=\"#111827\" stroke-width=\"1\" fill=\"none\"/>"
+                    ));
+                }
+            }
+            "CIRCLE" => {
+                if let (Some(cx), Some(cy), Some(r)) = (get_f(10), get_f(20), get_f(40)) {
+                    track_pt(cx - r, cy - r);
+                    track_pt(cx + r, cy + r);
+                    elements.push(format!(
+                        "  <circle cx=\"{cx:.4}\" cy=\"{cy:.4}\" r=\"{r:.4}\" stroke=\"#111827\" stroke-width=\"1\" fill=\"none\"/>"
+                    ));
+                }
+            }
+            "ARC" => {
+                if let (Some(cx), Some(cy), Some(r), Some(a0), Some(a1)) =
+                    (get_f(10), get_f(20), get_f(40), get_f(50), get_f(51))
+                {
+                    let r0 = a0.to_radians();
+                    let r1 = a1.to_radians();
+                    let x1 = cx + r * r0.cos();
+                    let y1 = cy + r * r0.sin();
+                    let x2 = cx + r * r1.cos();
+                    let y2 = cy + r * r1.sin();
+                    let sweep = ((a1 - a0).rem_euclid(360.0) > 180.0) as u8;
+                    track_pt(cx - r, cy - r);
+                    track_pt(cx + r, cy + r);
+                    elements.push(format!(
+                        "  <path d=\"M {x1:.4} {y1:.4} A {r:.4} {r:.4} 0 {sweep} 1 {x2:.4} {y2:.4}\" stroke=\"#111827\" stroke-width=\"1\" fill=\"none\"/>"
+                    ));
+                }
+            }
+            _ => {}
+        }
+    }
+
+    if elements.is_empty() {
+        return Err(AnyvertError::ImageError {
+            path: path.to_path_buf(),
+            message: "no supported 2D DXF entities (LINE/LWPOLYLINE/CIRCLE/ARC) found".to_string(),
+        });
+    }
+
+    let pad = ((max_x - min_x).max(max_y - min_y) * 0.05).max(1.0);
+    let vx = min_x - pad;
+    let vy = min_y - pad;
+    let vw = (max_x - min_x + 2.0 * pad).max(10.0);
+    let vh = (max_y - min_y + 2.0 * pad).max(10.0);
+
+    let svg = format!(
+        "<svg xmlns=\"http://www.w3.org/2000/svg\" viewBox=\"{vx:.4} {vy:.4} {vw:.4} {vh:.4}\" width=\"{vw:.0}\" height=\"{vh:.0}\">\n{}\n</svg>\n",
+        elements.join("\n")
+    );
+    let warns = vec![ConversionWarning::info(
+        "dxf_2d_subset",
+        "Converted 2D DXF entities (LINE/LWPOLYLINE/CIRCLE/ARC); text, hatches, blocks, and 3D entities are omitted.",
+    )];
+    Ok((svg, warns))
+}
+
 #[cfg(test)]
 mod tests {
     use super::*;
@@ -306,5 +499,13 @@ mod tests {
         assert!(raw.starts_with("%PDF-1.4"));
         assert!(raw.contains(" rg\n") && raw.contains(" RG\n") && raw.contains(" m\n"));
         assert!(raw.contains("%%EOF"));
+    }
+
+    #[test]
+    fn converts_2d_dxf_entities_to_svg() {
+        let dxf = "0\nSECTION\n2\nENTITIES\n0\nLINE\n10\n0\n20\n0\n11\n100\n21\n50\n0\nCIRCLE\n10\n50\n20\n25\n40\n10\n0\nENDSEC\n0\nEOF\n";
+        let (svg, warns) = dxf_to_svg(dxf, Path::new("plan.dxf")).unwrap();
+        assert!(svg.contains("<line ") && svg.contains("<circle "));
+        assert!(!warns.is_empty());
     }
 }

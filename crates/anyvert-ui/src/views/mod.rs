@@ -1,4 +1,4 @@
-pub mod engines;
+pub mod about;
 pub mod history;
 pub mod inspector;
 pub mod settings;

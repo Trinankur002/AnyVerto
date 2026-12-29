@@ -17,32 +17,33 @@ This document defines the capability-driven conversion architecture introduced i
 ## 2. Layered Crate Structure
 
 ```text
-anyvert-core      FileFormat (77 formats), FormatCapabilities,
+anyvert-core      FileFormat (96 formats), FormatCapabilities,
                   OperationSemantic, ConversionFidelity, ConversionEdgeDescriptor,
                   ConversionOptions, safety/atomic staging, errors
-anyvert-detect    Magic-byte sniffing (raster, vector, Office, OLE2, archives,
-                  XZ/GZIP/ZSTD/RAR, audio/video, fonts, GIS, e-books, subtitles)
+anyvert-detect    Magic-byte sniffing (raster, vector, 2D CAD, Office, OLE2, archives,
+                  XZ/GZIP/BZ2/LZ4/ZSTD/RAR, audio/video, fonts, GIS, e-books, subtitles)
 anyvert-registry  Dynamic EngineRegistry, directed-edge resolution,
                   CompatibilityMatrix (JSON & Markdown generator)
-anyvert-app       9 native engines + deep inspectors + PDF/archive/dedup/rename tools
+anyvert-app       10 native engines + deep inspectors + video container probe + PDF/archive/dedup/rename tools
 anyvert-win       Single-instance named-pipe IPC & Reveal in Explorer
 anyvert-cli       Headless CLI with full tool parity + `matrix` & `inspect-deep`
 anyvert-ui        GPUI 0.3.0 Obsidian dark desktop interface
 ```
 
-## 3. Built-in Native Engines (9)
+## 3. Built-in Native Engines (10)
 
 | Engine ID | Responsibility |
 | :--- | :--- |
-| `rust-image` | 16 raster/vector inputs × 13 raster outputs (`image-rs` + `resvg`), `DDS` read, `Farbfeld` R/W, `SVGZ`, animated `GIF` preservation, rotate/flip/bg-flatten |
-| `rust-vector-pdf` | True vector-preserving `SVG` / `SVGZ` → PDF 1.4 via `usvg` |
-| `rust-data-markup` | RFC 4180 `CSV`/`TSV`, `JSON`, `JSONL`, `JSON5`, `TOML`, `YAML`, `XML`, `INI`, `Base64`; `XLSX`/`XLS`/`ODS` multi-sheet read; `MD ↔ HTML ↔ TXT`; `SRT`/`VTT`/`SBV`/`LRC`/`ASS`/`SSA` subtitles with shift & FPS scaling |
-| `rust-archive` | `ZIP`, `7Z`, `TAR`, `TAR.GZ`, `TAR.XZ` create/extract/repack/list/verify (Zip-Slip guarded); `GZIP`/`XZ`/`LZMA`/`Brotli` single-stream; `DOCX`/`PPTX`/`ODT`/`EPUB` text & media extraction; `CBZ`/`CBT → PDF` |
-| `rust-audio` | `MP3`, `WAV`, `FLAC`, `OGG`, `M4A`, `AIFF`, and `MP4`/`MKV`/`WebM` audio tracks → 16/24-bit `WAV` or lossless `FLAC` + `inspect_audio` |
+| `rust-image` | 17 raster/vector inputs (`JXL`, `DDS`, `Farbfeld`, `SVGZ`, ...) × 13 raster outputs (`image-rs` + `resvg` + `jxl-oxide`), animated `GIF`, crop/rotate/flip/bg-flatten |
+| `rust-vector-pdf` | True vector-preserving `SVG` / `SVGZ` → PDF 1.4 via `usvg`, plus ASCII 2D `DXF` → `SVG` / `PDF` |
+| `rust-data-markup` | RFC 4180 `CSV`/`TSV`, `JSON`, `JSONL`, `JSON5`, `TOML`, `YAML`, `XML`, `INI`, `MessagePack`, `CBOR`, `Base64`; `XLSX`/`XLS`/`ODS` multi-sheet read; `MD ↔ HTML ↔ TXT`; `SRT`/`VTT`/`SBV`/`LRC`/`ASS`/`SSA`/`TTML`/`SUB` subtitles |
+| `rust-archive` | `ZIP`, `7Z`, `TAR`, `TAR.GZ`, `TAR.XZ`, `TAR.BZ2` (read), `RAR` (read) create/extract/repack/list/verify; `GZIP`/`XZ`/`LZMA`/`LZ4`/`Brotli` (R/W), `ZSTD`/`BZ2` (read); `DOCX`/`PPTX`/`ODT`/`EPUB` extract; `CBZ`/`CBT`/`CBR → PDF` |
+| `rust-audio` | `MP3`, `WAV`, `FLAC`, `OGG`, `M4A`, `AIFF`, `CAF` (`ALAC`), and `MP4`/`M4V`/`MOV`/`MKV`/`WebM` audio → 16/24-bit `WAV` or lossless `FLAC` + `lofty` tag inspect + resample/channel mix/waveform |
 | `rust-office-writer` | `CSV`/`TSV`/`JSON` → `XLSX`; `MD`/`TXT` → `DOCX` & paginated Helvetica PDF 1.4 |
 | `rust-ebook-doc` | `FB2` → `TXT`/`MD`/`HTML`/`EPUB`; `MD`/`TXT`/`HTML` → `EPUB 3`; `RTF` → `TXT`; `inspect_epub` (with DRM detection) |
-| `rust-mesh3d` | Triangle mesh `STL` (ASCII & binary) ↔ `OBJ` ↔ `OFF` + `inspect_mesh` |
-| `rust-gis` | Geospatial vector `GeoJSON` ↔ `GPX` ↔ `KML` ↔ `KMZ` (WGS84) + `inspect_gis` |
+| `rust-mesh3d` | Triangle mesh `STL` ↔ `OBJ` ↔ `OFF` ↔ `PLY` ↔ `GLTF` ↔ `GLB` ↔ `3MF` + `inspect_mesh` |
+| `rust-gis` | Geospatial vector `GeoJSON` ↔ `GPX` ↔ `KML` ↔ `KMZ` + read-only ESRI `SHP` (with `.prj` CRS check) + `inspect_gis` |
+| `rust-font` | Pure-Rust `TTF`/`OTF ↔ WOFF 1.0` conversion + `TTC`/`OTC` face unpacking + `inspect_font` (`ttf-parser`) |
 
 ## 4. Deep Inspectors (Shared CLI & Backend)
 

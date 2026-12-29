@@ -18,7 +18,8 @@ Built in Rust with a native GPU-accelerated interface (**GPUI `0.3.0`**). Every 
 - **Magic-Byte Detection** — Identifies real file formats by content signature rather than trusting extensions alone, flagging mismatches explicitly.
 - **Modern Obsidian Desktop UI** — 3-zone layout (navigation rail, rounded queue cards with category icon tiles, contextual right inspector), real draggable sliders (`1–100%` quality, `1–8` workers), floating anchored dropdowns with click-outside dismiss, and drag-and-drop import.
 - **Deterministic Smart Actions** — Rule-based one-click actions derived from selected file types (e.g., *Optimize PNG*, *Strip Image Metadata*, *Combine Images → PDF*, *Merge PDFs*, *Create ZIP*).
-- **Headless CLI Included** — Automate conversions, merges, deduplication, renaming, and archive operations from `anyvert-cli.exe`.
+- **Optional Headless CLI** — Automate conversions, merges, deduplication, renaming, and archive operations with the optional standalone `anyvert-cli.exe` (and optionally add it to your user `PATH`).
+- **5 Visual Themes & Dual Distribution** — Switch live between **Obsidian Dark**, **Native Windows (Fluent)**, **Material 3 You**, **Apple Glass**, and **Minimalist**; download either the **Portable (GUI-only)** zip or **Installer** zip (with optional CLI, optional `PATH`, and first-run Explorer `"Convert to..."` setup).
 
 ---
 
@@ -26,14 +27,15 @@ Built in Rust with a native GPU-accelerated interface (**GPUI `0.3.0`**). Every 
 
 | Category | Engine / Crates | Supported Operations |
 | :--- | :--- | :--- |
-| **Images & Vector** | `image 0.25.10`, `resvg 0.49.0`, `usvg 0.49.0` | **16 inputs** (`PNG`, `JPEG`, `WebP`, `GIF`, `BMP`, `TIFF`, `ICO`, `QOI`, `TGA`, `PNM`, `HDR`, `EXR`, `DDS`, `Farbfeld`, `SVG`, `SVGZ`) → **13 raster outputs** + vector-preserving **`SVG/SVGZ → PDF`**. Resize, rotate/flip, custom background flatten, animated `GIF → GIF` preservation, ICO 256×256 cap. |
+| **Images & Vector** | `image 0.25.10`, `resvg 0.49.0`, `usvg 0.49.0`, `jxl-oxide 0.12.6` | **17 inputs** (`PNG`, `JPEG`, `WebP`, `GIF`, `BMP`, `TIFF`, `ICO`, `QOI`, `TGA`, `PNM`, `HDR`, `EXR`, `DDS`, `Farbfeld`, `JXL`, `SVG`, `SVGZ`) → **13 raster outputs** + vector-preserving **`SVG/SVGZ → PDF`**. Crop, resize, rotate/flip, background flatten, animated `GIF → GIF`, contact sheet, ICO 256×256 cap. |
+| **2D CAD & 3D Meshes** | Built-in pure-Rust codecs + `usvg` | ASCII 2D **`DXF`** (`LINE`/`LWPOLYLINE`/`CIRCLE`/`ARC`) → `SVG` / vector `PDF`; triangle mesh **`STL` ↔ `OBJ` ↔ `OFF` ↔ `PLY` ↔ `GLTF` ↔ `GLB` ↔ `3MF`** + mesh inspect. |
 | **Optimization & Privacy** | `oxipng 10.2.1`, `little_exif 0.6.23` | Lossless PNG optimization (never bloats output), EXIF inspection, and magic-byte-verified EXIF/XMP/TIFF metadata stripping (`JPEG`, `PNG`, `WebP`, `TIFF`). |
-| **Audio** | `symphonia 0.6.1`, `hound 3.5.1`, `flacenc 0.5.1` | Decode `MP3`, `WAV`, `FLAC`, `OGG`, `M4A`, `AIFF`, and `MP4`/`MKV`/`WebM` audio tracks → export `16/24-bit WAV` or lossless `FLAC` + `inspect_audio`. |
-| **Archives & Streams** | `zip 9.10.1`, `sevenz-rust2 0.30.0`, `unrar 0.5.8`, `lzma-rust2 0.27.0`, `brotli`, `tar`, `flate2` | `ZIP ↔ 7Z ↔ TAR ↔ TAR.GZ ↔ TAR.XZ` create/extract/repack/list/verify (Zip-Slip guarded), **read/extract/repack from `RAR4/RAR5` & `CBR → PDF`** (statically compiled UnRAR, read-only), single-stream `GZIP`/`XZ`/`LZMA`/`Brotli`, `DOCX/PPTX/ODT/EPUB → TXT` (`quick-xml`) + collision-safe media extract, `CBZ/CBT → PDF`, `Images → CBZ`, binary split/rejoin. |
+| **Audio & Video Containers** | `symphonia 0.6.1`, `lofty 0.26.0`, `hound 3.5.1`, `flacenc 0.5.1` | Decode `MP3`, `WAV`, `FLAC`, `OGG`, `M4A`, `AIFF`, `CAF` (`ALAC`), and `MP4`/`M4V`/`MOV`/`MKV`/`WebM` audio → `16/24-bit WAV` or lossless `FLAC` with sample-rate/channel controls, waveform peak extraction, `lofty` tag inspection, and `inspect_video_container`. |
+| **Archives & Streams** | `zip 9.10.1`, `sevenz-rust2 0.30.0`, `unrar 0.5.8`, `lzma-rust2`, `bzip2-rs`, `ruzstd`, `lz4_flex`, `brotli`, `tar`, `flate2` | `ZIP ↔ 7Z ↔ TAR ↔ TAR.GZ ↔ TAR.XZ` create/extract/repack/list/verify (Zip-Slip guarded), **read/extract/repack from `TAR.BZ2`, `RAR4/RAR5` & `CBR → PDF`**, single-stream `GZIP`/`XZ`/`LZMA`/`LZ4`/`Brotli` (R/W) + `ZSTD`/`BZ2` (read), `DOCX/PPTX/ODT/EPUB → TXT` + media extract, `CBZ/CBT → PDF`, `Images → CBZ`, binary split/rejoin. |
 | **PDF & Office Writers** | `lopdf 0.48.0`, `rust_xlsxwriter`, `docx-rs`, built-in PDF 1.4 | `Images → PDF`, merge, split, rotate, inspect, text extract, strip metadata, extract JPEG images; `CSV/TSV/JSON → XLSX`; `Markdown/TXT → DOCX` & paginated Helvetica `PDF`. |
-| **Data, Markup & Subtitles** | `calamine 0.41.0`, `pulldown-cmark`, `quick-xml`, `toml`, `encoding_rs` | RFC 4180 `CSV ↔ TSV ↔ JSON ↔ JSONL ↔ JSON5 ↔ TOML ↔ YAML ↔ XML ↔ INI`, `XLSX/XLS/ODS` multi-sheet read, `MD ↔ HTML ↔ TXT`, `SRT/VTT/SBV/LRC/ASS/SSA` subtitles (shift & FPS scale), `Base64`, encoding transcode. |
+| **Data, Markup & Subtitles** | `calamine 0.41.0`, `pulldown-cmark`, `quick-xml`, `rmp-serde`, `ciborium`, `toml`, `encoding_rs` | RFC 4180 `CSV ↔ TSV ↔ JSON ↔ JSONL ↔ JSON5 ↔ TOML ↔ YAML ↔ XML ↔ INI ↔ MessagePack ↔ CBOR`, `XLSX/XLS/ODS` multi-sheet read, `MD ↔ HTML ↔ TXT`, `SRT/VTT/SBV/LRC/ASS/SSA/TTML/SUB` subtitles (shift & FPS scale), `Base64`, encoding transcode. |
 | **E-books & RTF** | `roxmltree 0.21.3`, `zip`, `pulldown-cmark` | `FB2 → TXT/MD/HTML/EPUB`, `MD/TXT/HTML → EPUB 3`, `RTF → TXT`, non-DRM `EPUB` metadata & spine inspection. |
-| **3D Meshes, GIS & Fonts** | `ttf-parser 0.25.1`, built-in pure-Rust codecs | `STL` (ASCII/binary) ↔ `OBJ` ↔ `OFF` + mesh inspect; `GeoJSON ↔ GPX ↔ KML ↔ KMZ` (WGS84) + GIS inspect; `TTF`/`OTF`/`TTC` metadata & table inspection. |
+| **GIS & Fonts** | `ttf-parser 0.25.1`, `flate2`, built-in pure-Rust codecs | `GeoJSON ↔ GPX ↔ KML ↔ KMZ` + read-only ESRI `SHP` (with `.prj` CRS check) + GIS inspect; **`TTF`/`OTF ↔ WOFF 1.0`**, `TTC`/`OTC` face unpacking, and font metadata inspection. |
 
 ### Additional Built-in Utilities
 - Parallel batch queue (`1–8` configurable worker threads) with cooperative cancellation and collision-safe output naming.
@@ -47,12 +49,14 @@ Built in Rust with a native GPU-accelerated interface (**GPUI `0.3.0`**). Every 
 
 ## Downloads
 
-Prebuilt portable Windows x64 binaries (`anyvert-ui.exe` and `anyvert-cli.exe`) are published on the [Releases](https://github.com/Trinankur002/AnyVert/releases) page.
+Choose whichever distribution fits you best on the [Releases](https://github.com/Trinankur002/AnyVert/releases) page (Windows 11 x64):
 
-- `anyvert-ui.exe` (~26.2 MB) — Native desktop application
-- `anyvert-cli.exe` (~19.8 MB) — Command-line utility
+- **`AnyVert-v0.5.0-portable-win64.zip`** — Portable GUI-only bundle (no installer, no CLI required)
+- **`AnyVert-v0.5.0-installer-win64.zip`** — Includes `Install-AnyVert.ps1` with optional **`Convert to...`** Explorer context menu (Admin/UAC), optional **`anyvert-cli.exe`**, and optional user **`PATH`** setup
+- **`anyvert-ui.exe`** — Standalone portable desktop executable
+- **`anyvert-cli.exe`** — Optional standalone command-line utility
 
-No installer or runtime dependencies are required.
+Both portable and installed editions include a version-aware **Remove / Uninstall** button under **Settings → Edition & Uninstall**.
 
 ---
 

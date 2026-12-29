@@ -4,17 +4,21 @@ mod theme;
 mod views;
 
 use anyvert_app::{
-    AnyvertService, HistoryRecord, LocalStore, RenameItem, SessionQueueItem, apply_rename_plan,
-    combine_images_to_pdf, create_zip, extract_container_media, find_duplicates,
-    list_spreadsheet_sheets, merge_csv_files, merge_pdfs, merge_text_files, now_timestamp_display,
-    optimize_png_lossless, plan_sequential_rename, split_pdf_pages, strip_image_metadata,
-    strip_pdf_metadata, undo_rename_plan,
+    AnyvertService, HistoryRecord, LocalStore, OutputMode, RenameItem, SessionQueueItem,
+    ThemePreset, apply_rename_plan, combine_images_to_pdf, create_zip, extract_container_media,
+    find_duplicates, list_spreadsheet_sheets, merge_csv_files, merge_pdfs, merge_text_files,
+    now_timestamp_display, optimize_png_lossless, plan_sequential_rename, split_pdf_pages,
+    strip_image_metadata, strip_pdf_metadata, undo_rename_plan,
 };
 use anyvert_core::{
     CollisionPolicy, ConversionOptions, FileEntry, FileFormat, FormatCategory, JobStatus,
     OutputPolicy, ProgressEvent, model::format_bytes, plan_output_path,
 };
-use anyvert_win::{start_ipc_server, try_forward_to_running_instance};
+use anyvert_win::{
+    InstallKind, detect_install_kind, install_context_menu_elevated, is_dir_in_user_path,
+    launch_uninstall, remove_context_menu_entries, set_dir_in_user_path, start_ipc_server,
+    try_forward_to_running_instance,
+};
 use components::{
     ActiveSlider, Toast, ToastKind, danger_btn, icon_btn, nav_item, primary_btn, toast_banner,
 };
@@ -45,9 +49,9 @@ pub const RESIZE_PRESETS: &[(Option<u32>, &str, &str)] = &[
 #[derive(Debug, Clone, Copy, PartialEq, Eq)]
 pub enum ActivePage {
     Workspace,
-    Engines,
     History,
     Settings,
+    About,
 }
 
 pub struct AnyvertApp {
@@ -59,6 +63,13 @@ pub struct AnyvertApp {
     pub per_file_options: HashMap<u64, ConversionOptions>,
     pub sheet_cache: HashMap<u64, Vec<String>>,
     pub output_dir: Option<PathBuf>,
+    pub output_mode: OutputMode,
+    pub theme_preset: ThemePreset,
+    pub install_kind: InstallKind,
+    pub show_first_run_prompt: bool,
+    pub confirm_uninstall: bool,
+    pub cli_available: bool,
+    pub cli_in_path: bool,
     pub collision: CollisionPolicy,
     pub quality: u8,
     pub resize_idx: usize,
@@ -67,6 +78,8 @@ pub struct AnyvertApp {
     pub open_global_menu: bool,
     pub open_resize_menu: bool,
     pub open_collision_menu: bool,
+    pub open_output_mode_menu: bool,
+    pub open_theme_menu: bool,
     pub active_slider: Option<ActiveSlider>,
     pub quality_slider_bounds: Rc<Cell<Bounds<Pixels>>>,
     pub workers_slider_bounds: Rc<Cell<Bounds<Pixels>>>,
@@ -91,11 +104,37 @@ impl AnyvertApp {
             .position(|&(w, _, _)| w == store.settings.max_width)
             .unwrap_or(0);
         let workers = store.settings.concurrency.clamp(1, 8);
+        let theme_preset = store.settings.theme_preset;
+        theme::set_active_theme(theme_preset);
+        let install_kind = std::env::current_exe()
+            .map(|p| detect_install_kind(&p))
+            .unwrap_or(InstallKind::Portable);
+        let (cli_available, cli_in_path) = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+            .map(|dir| {
+                let present = dir.join("anyvert-cli.exe").exists();
+                let in_path = if present {
+                    is_dir_in_user_path(&dir)
+                } else {
+                    false
+                };
+                (present, in_path)
+            })
+            .unwrap_or((false, false));
+        let show_first_run_prompt = !store.settings.first_run_context_menu_prompted;
 
         let mut app = Self {
             page: ActivePage::Workspace,
             service: AnyvertService::new(),
             output_dir: store.settings.output_dir.clone(),
+            output_mode: store.settings.output_mode,
+            theme_preset,
+            install_kind,
+            show_first_run_prompt,
+            confirm_uninstall: false,
+            cli_available,
+            cli_in_path,
             collision: store.settings.collision,
             store,
             entries: Vec::new(),
@@ -109,6 +148,8 @@ impl AnyvertApp {
             open_global_menu: false,
             open_resize_menu: false,
             open_collision_menu: false,
+            open_output_mode_menu: false,
+            open_theme_menu: false,
             active_slider: None,
             quality_slider_bounds: Rc::new(Cell::new(Bounds::default())),
             workers_slider_bounds: Rc::new(Cell::new(Bounds::default())),
@@ -159,6 +200,119 @@ impl AnyvertApp {
         self.open_global_menu = false;
         self.open_resize_menu = false;
         self.open_collision_menu = false;
+        self.open_output_mode_menu = false;
+        self.open_theme_menu = false;
+    }
+
+    pub fn set_theme(&mut self, preset: ThemePreset, cx: &mut Context<Self>) {
+        self.theme_preset = preset;
+        theme::set_active_theme(preset);
+        self.save_settings();
+        cx.notify();
+    }
+
+    pub fn enable_context_menu_elevated(&mut self, cx: &mut Context<Self>) {
+        self.show_first_run_prompt = false;
+        self.store.settings.first_run_context_menu_prompted = true;
+        self.save_settings();
+        match std::env::current_exe() {
+            Ok(exe) => match install_context_menu_elevated(&exe) {
+                Ok(()) => self.push_toast(
+                    ToastKind::Info,
+                    "Approve the Administrator prompt (UAC) to add 'Convert to...' to Explorer.",
+                    cx,
+                ),
+                Err(err) => self.push_toast(
+                    ToastKind::Error,
+                    format!("Failed to launch elevated registration: {err}"),
+                    cx,
+                ),
+            },
+            Err(err) => self.push_toast(
+                ToastKind::Error,
+                format!("Could not locate executable path: {err}"),
+                cx,
+            ),
+        }
+        cx.notify();
+    }
+
+    pub fn dismiss_first_run_prompt(&mut self, cx: &mut Context<Self>) {
+        self.show_first_run_prompt = false;
+        self.store.settings.first_run_context_menu_prompted = true;
+        self.save_settings();
+        cx.notify();
+    }
+
+    pub fn remove_context_menu(&mut self, cx: &mut Context<Self>) {
+        match remove_context_menu_entries() {
+            Ok(()) => self.push_toast(
+                ToastKind::Info,
+                "Removed 'Convert to...' context menu entries (approve UAC if HKLM was registered).",
+                cx,
+            ),
+            Err(err) => self.push_toast(
+                ToastKind::Error,
+                format!("Failed to remove context menu: {err}"),
+                cx,
+            ),
+        }
+        cx.notify();
+    }
+
+    pub fn toggle_cli_in_path(&mut self, cx: &mut Context<Self>) {
+        let Some(dir) = std::env::current_exe()
+            .ok()
+            .and_then(|p| p.parent().map(|d| d.to_path_buf()))
+        else {
+            return;
+        };
+        let add = !self.cli_in_path;
+        match set_dir_in_user_path(&dir, add) {
+            Ok(()) => {
+                self.cli_in_path = add;
+                self.push_toast(
+                    ToastKind::Success,
+                    if add {
+                        "Added AnyVert CLI folder to user PATH (open a new terminal to use anyvert-cli)."
+                    } else {
+                        "Removed AnyVert CLI folder from user PATH."
+                    },
+                    cx,
+                );
+            }
+            Err(err) => self.push_toast(
+                ToastKind::Error,
+                format!("Failed to update user PATH: {err}"),
+                cx,
+            ),
+        }
+        cx.notify();
+    }
+
+    pub fn trigger_uninstall(&mut self, cx: &mut Context<Self>) {
+        let exe = match std::env::current_exe() {
+            Ok(p) => p,
+            Err(err) => {
+                self.push_toast(
+                    ToastKind::Error,
+                    format!("Unable to resolve executable path: {err}"),
+                    cx,
+                );
+                return;
+            }
+        };
+        let data_dir = anyvert_app::history::data_dir();
+        match launch_uninstall(self.install_kind, &exe, &data_dir) {
+            Ok(()) => {
+                cx.quit();
+            }
+            Err(err) => {
+                self.confirm_uninstall = false;
+                self.push_toast(ToastKind::Error, format!("Uninstall failed: {err}"), cx);
+                cx.notify();
+            }
+        }
     }
 
     pub fn default_conversion_options(&self) -> ConversionOptions {
@@ -314,6 +468,8 @@ impl AnyvertApp {
 
     pub fn save_settings(&mut self) {
         self.store.settings.output_dir = self.output_dir.clone();
+        self.store.settings.output_mode = self.output_mode;
+        self.store.settings.theme_preset = self.theme_preset;
         self.store.settings.collision = self.collision;
         self.store.settings.quality = self.quality;
         self.store.settings.max_width = RESIZE_PRESETS[self.resize_idx].0;
@@ -980,8 +1136,38 @@ impl AnyvertApp {
         }
         self.close_all_menus();
 
+        if self.output_mode == OutputMode::AskEveryTime {
+            let rx = cx.prompt_for_paths(PathPromptOptions {
+                files: false,
+                directories: true,
+                multiple: false,
+                prompt: Some("Choose destination folder for converted files".into()),
+            });
+            cx.spawn(async move |this, cx| {
+                let Ok(Ok(Some(paths))) = rx.await else {
+                    return;
+                };
+                if let Some(dir) = paths.into_iter().next() {
+                    let _ = this.update(cx, |app, cx| {
+                        app.execute_conversion_with_dir(Some(dir), cx);
+                    });
+                }
+            })
+            .detach();
+            return;
+        }
+
+        let target_dir = match self.output_mode {
+            OutputMode::SameAsSource => None,
+            OutputMode::DefaultFolder => self.output_dir.clone(),
+            OutputMode::AskEveryTime => unreachable!(),
+        };
+        self.execute_conversion_with_dir(target_dir, cx);
+    }
+
+    fn execute_conversion_with_dir(&mut self, target_dir: Option<PathBuf>, cx: &mut Context<Self>) {
         let policy = OutputPolicy {
-            output_dir: self.output_dir.clone(),
+            output_dir: target_dir,
             collision: self.collision,
             protect_source: true,
         };
@@ -1173,21 +1359,19 @@ impl AnyvertApp {
 
 impl Render for AnyvertApp {
     fn render(&mut self, _window: &mut Window, cx: &mut Context<Self>) -> impl IntoElement {
-        let active_engines = self
-            .service
-            .engine_descriptors()
-            .iter()
-            .filter(|e| e.available)
-            .count();
         let queue_count = self.entries.len();
         let selected_count = self.entries.iter().filter(|e| e.selected).count();
         let hist_count = self.store.history.len();
 
-        let output_label = self
-            .output_dir
-            .as_ref()
-            .map(|p| p.display().to_string())
-            .unwrap_or_else(|| "Same folder as source".to_string());
+        let output_label = match self.output_mode {
+            OutputMode::SameAsSource => "Same folder as source".to_string(),
+            OutputMode::AskEveryTime => "Ask every time".to_string(),
+            OutputMode::DefaultFolder => self
+                .output_dir
+                .as_ref()
+                .map(|p| p.display().to_string())
+                .unwrap_or_else(|| "Choose default folder…".to_string()),
+        };
         let progress_pct = if self.progress_total > 0 {
             (self.progress_done as f32 / self.progress_total as f32).clamp(0.0, 1.0)
         } else {
@@ -1198,11 +1382,11 @@ impl Render for AnyvertApp {
             ActivePage::Workspace => {
                 views::workspace::render_workspace_view(self, cx).into_any_element()
             }
-            ActivePage::Engines => views::engines::render_engines_view(self, cx).into_any_element(),
             ActivePage::History => views::history::render_history_view(self, cx).into_any_element(),
             ActivePage::Settings => {
                 views::settings::render_settings_view(self, cx).into_any_element()
             }
+            ActivePage::About => views::about::render_about_view(self, cx).into_any_element(),
         };
 
         div()
@@ -1421,22 +1605,6 @@ impl Render for AnyvertApp {
                                     )
                                     .child(
                                         nav_item(
-                                            "nav-eng",
-                                            "Engines",
-                                            icons::CPU,
-                                            self.page == ActivePage::Engines,
-                                            Some(active_engines.to_string()),
-                                        )
-                                        .on_click(
-                                            cx.listener(|this, _, _, cx| {
-                                                this.close_all_menus();
-                                                this.page = ActivePage::Engines;
-                                                cx.notify();
-                                            }),
-                                        ),
-                                    )
-                                    .child(
-                                        nav_item(
                                             "nav-set",
                                             "Settings",
                                             icons::SLIDERS,
@@ -1446,46 +1614,28 @@ impl Render for AnyvertApp {
                                         .on_click(
                                             cx.listener(|this, _, _, cx| {
                                                 this.close_all_menus();
+                                                this.confirm_uninstall = false;
                                                 this.page = ActivePage::Settings;
                                                 cx.notify();
                                             }),
                                         ),
-                                    ),
-                            ),
-                    )
-                    // Sidebar bottom local-first privacy card
-                    .child(
-                        div()
-                            .p_3()
-                            .flex()
-                            .flex_col()
-                            .gap_1()
-                            .rounded(metrics::RADIUS_LG)
-                            .bg(colors::bg_surface())
-                            .border_1()
-                            .border_color(colors::border_subtle())
-                            .child(
-                                div()
-                                    .flex()
-                                    .flex_row()
-                                    .items_center()
-                                    .gap_1p5()
-                                    .child(
-                                        div().size(px(7.0)).rounded(px(4.0)).bg(colors::success()),
                                     )
                                     .child(
-                                        div()
-                                            .text_xs()
-                                            .font_weight(FontWeight::SEMIBOLD)
-                                            .text_color(colors::text_primary())
-                                            .child("100% Offline"),
+                                        nav_item(
+                                            "nav-about",
+                                            "About",
+                                            icons::INFO,
+                                            self.page == ActivePage::About,
+                                            None,
+                                        )
+                                        .on_click(
+                                            cx.listener(|this, _, _, cx| {
+                                                this.close_all_menus();
+                                                this.page = ActivePage::About;
+                                                cx.notify();
+                                            }),
+                                        ),
                                     ),
-                            )
-                            .child(
-                                div()
-                                    .text_xs()
-                                    .text_color(colors::text_muted())
-                                    .child(format!("{active_engines} native engines built-in")),
                             ),
                     ),
             )
@@ -1498,6 +1648,86 @@ impl Render for AnyvertApp {
                     .h_full()
                     .min_h_0()
                     .overflow_hidden()
+                    // First-run right-click context menu setup prompt
+                    .children(self.show_first_run_prompt.then(|| {
+                        div()
+                            .px_5()
+                            .pt_3()
+                            .child(
+                                div()
+                                    .px_4()
+                                    .py_3()
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .justify_between()
+                                    .gap_3()
+                                    .rounded(metrics::RADIUS_LG)
+                                    .bg(colors::accent_soft())
+                                    .border_1()
+                                    .border_color(colors::accent_border())
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .flex_row()
+                                            .items_center()
+                                            .gap_2p5()
+                                            .flex_1()
+                                            .child(icons::icon(
+                                                icons::SHIELD,
+                                                metrics::ICON_SM,
+                                                colors::accent_text(),
+                                            ))
+                                            .child(
+                                                div()
+                                                    .flex()
+                                                    .flex_col()
+                                                    .gap(px(1.0))
+                                                    .child(
+                                                        div()
+                                                            .text_xs()
+                                                            .font_weight(FontWeight::SEMIBOLD)
+                                                            .text_color(colors::text_primary())
+                                                            .child("Add \"Convert to...\" to Windows right-click menu?"),
+                                                    )
+                                                    .child(
+                                                        div()
+                                                            .text_xs()
+                                                            .text_color(colors::text_secondary())
+                                                            .child("Right-click one or many files in Explorer to import them straight into AnyVert (asks for Admin / UAC)."),
+                                                    ),
+                                            ),
+                                    )
+                                    .child(
+                                        div()
+                                            .flex()
+                                            .flex_row()
+                                            .items_center()
+                                            .gap_2()
+                                            .flex_none()
+                                            .child(
+                                                components::secondary_btn(
+                                                    "fr-skip",
+                                                    "Not now",
+                                                    None,
+                                                )
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.dismiss_first_run_prompt(cx);
+                                                })),
+                                            )
+                                            .child(
+                                                primary_btn(
+                                                    "fr-enable",
+                                                    "Enable (Admin)",
+                                                    Some(icons::SHIELD),
+                                                )
+                                                .on_click(cx.listener(|this, _, _, cx| {
+                                                    this.enable_context_menu_elevated(cx);
+                                                })),
+                                            ),
+                                    ),
+                            )
+                    }))
                     // Optional Toast overlay strip
                     .children(self.toast.as_ref().map(|t| {
                         div()
