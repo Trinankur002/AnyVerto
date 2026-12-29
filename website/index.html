@@ -26,18 +26,53 @@
         <a href="#benchmarks">Performance</a>
         <a href="#formats">96 Formats</a>
         <a href="#themes">5 Themes</a>
-        <a href="https://github.com/Trinankur002/AnyVert" target="_blank" rel="noopener">GitHub</a>
       </nav>
 
-      <div class="theme-bar" aria-label="Live Theme Preview Switcher">
-        <label for="theme-select" class="sr-only" style="position:absolute;left:-9999px">Theme</label>
-        <select id="theme-select" class="select-pill" aria-label="Design Language">
-          <option value="apple_glass">Apple Glass</option>
-          <option value="native_windows">Native Windows</option>
-          <option value="obsidian">Obsidian Dark</option>
-          <option value="material3_you">Material 3 You</option>
-          <option value="minimalist">Minimalist</option>
-        </select>
+      <div class="theme-bar" aria-label="Repository and Theme Controls">
+        <a class="btn-pill repo-link" href="https://github.com/Trinankur002/AnyVert" target="_blank" rel="noopener" aria-label="Open AnyVert GitHub Repository">
+          <svg class="icon-gh" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+            <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.1.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.04 11.04 0 0 1 5.79 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.25 5.67.41.35.78 1.06.78 2.13 0 1.54-.01 2.78-.01 3.16 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+          </svg>
+          <span>GitHub</span>
+        </a>
+
+        <div class="theme-dropdown" id="theme-dropdown">
+          <button id="theme-trigger" class="btn-pill dropdown-trigger" type="button" aria-haspopup="listbox" aria-expanded="false" aria-controls="theme-menu">
+            <span class="theme-swatch" id="theme-trigger-swatch" aria-hidden="true"></span>
+            <span id="theme-trigger-label">Apple Glass</span>
+            <svg class="chevron" viewBox="0 0 20 20" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round" aria-hidden="true">
+              <polyline points="5 8 10 13 15 8"></polyline>
+            </svg>
+          </button>
+          <ul id="theme-menu" class="dropdown-menu" role="listbox" aria-label="Design Language" hidden>
+            <li role="option" data-value="apple_glass" aria-selected="true" tabindex="-1">
+              <span class="theme-swatch" data-swatch="apple_glass"></span>
+              <span>Apple Glass</span>
+              <span class="check-mark" aria-hidden="true">✓</span>
+            </li>
+            <li role="option" data-value="native_windows" aria-selected="false" tabindex="-1">
+              <span class="theme-swatch" data-swatch="native_windows"></span>
+              <span>Native Windows</span>
+              <span class="check-mark" aria-hidden="true">✓</span>
+            </li>
+            <li role="option" data-value="obsidian" aria-selected="false" tabindex="-1">
+              <span class="theme-swatch" data-swatch="obsidian"></span>
+              <span>Obsidian Dark</span>
+              <span class="check-mark" aria-hidden="true">✓</span>
+            </li>
+            <li role="option" data-value="material3_you" aria-selected="false" tabindex="-1">
+              <span class="theme-swatch" data-swatch="material3_you"></span>
+              <span>Material 3 You</span>
+              <span class="check-mark" aria-hidden="true">✓</span>
+            </li>
+            <li role="option" data-value="minimalist" aria-selected="false" tabindex="-1">
+              <span class="theme-swatch" data-swatch="minimalist"></span>
+              <span>Minimalist</span>
+              <span class="check-mark" aria-hidden="true">✓</span>
+            </li>
+          </ul>
+        </div>
+
         <button id="mode-toggle" class="btn-pill" type="button" aria-label="Toggle Light or Dark mode">Dark</button>
       </div>
     </div>
@@ -55,21 +90,42 @@
         <div class="hero-ctas">
           <a id="hero-primary-dl" class="btn-primary" href="#downloads">Download Latest Release</a>
           <a class="btn-secondary" href="#formats">Explore 96 Formats</a>
-          <a class="btn-secondary" href="https://github.com/Trinankur002/AnyVert" target="_blank" rel="noopener">View Source</a>
+          <a class="btn-secondary repo-cta" href="https://github.com/Trinankur002/AnyVert" target="_blank" rel="noopener">
+            <svg class="icon-gh" viewBox="0 0 24 24" fill="currentColor" aria-hidden="true">
+              <path d="M12 .5C5.65.5.5 5.65.5 12c0 5.08 3.29 9.39 7.86 10.91.58.1.79-.25.79-.56 0-.28-.01-1.02-.02-2-3.2.7-3.87-1.54-3.87-1.54-.52-1.33-1.28-1.69-1.28-1.69-1.05-.72.08-.7.08-.7 1.16.08 1.77 1.19 1.77 1.19 1.03 1.76 2.7 1.25 3.36.96.1-.75.4-1.25.73-1.54-2.55-.29-5.24-1.28-5.24-5.68 0-1.26.45-2.28 1.19-3.09-.12-.29-.52-1.46.11-3.05 0 0 .97-.31 3.18 1.18a11.04 11.04 0 0 1 5.79 0c2.21-1.49 3.18-1.18 3.18-1.18.63 1.59.23 2.76.11 3.05.74.81 1.19 1.83 1.19 3.09 0 4.41-2.69 5.39-5.25 5.67.41.35.78 1.06.78 2.13 0 1.54-.01 2.78-.01 3.16 0 .31.21.67.8.56A11.51 11.51 0 0 0 23.5 12C23.5 5.65 18.35.5 12 .5Z"/>
+            </svg>
+            <span>GitHub Repository</span>
+          </a>
         </div>
       </div>
 
-      <div class="showcase-tabs" role="tablist" aria-label="AnyVert Desktop Views">
-        <button class="tab-btn active" type="button" data-shot="./assets/screenshots/apple-glass-dark.png" data-alt="AnyVert Queue & Audio Waveform Inspector">Queue &amp; Waveform</button>
-        <button class="tab-btn" type="button" data-shot="./assets/screenshots/apple-glass-light.png" data-alt="AnyVert Light Mode Queue & Image Crop Inspector">Image Crop (Light)</button>
-        <button class="tab-btn" type="button" data-shot="./assets/screenshots/home-apple-glass-dark.png" data-alt="AnyVert Home Dashboard & Presets">Home &amp; Presets</button>
-        <button class="tab-btn" type="button" data-shot="./assets/screenshots/toolbox-dark.png" data-alt="AnyVert Searchable 31-Tool Toolbox">31-Tool Toolbox</button>
-        <button class="tab-btn" type="button" data-shot="./assets/screenshots/command-palette-dark.png" data-alt="AnyVert Ctrl+K Command Palette">Ctrl+K Palette</button>
-        <button class="tab-btn" type="button" data-shot="./assets/screenshots/apple-glass-settings.png" data-alt="AnyVert Settings & 5-Theme Gallery">Settings &amp; Themes</button>
-      </div>
+      <div class="carousel-wrap" id="hero-carousel" aria-roledescription="carousel" aria-label="AnyVert Desktop Views">
+        <div class="showcase-tabs" id="carousel-tabs" role="tablist" aria-label="AnyVert Desktop Views"></div>
 
-      <div class="card hero-frame">
-        <img id="hero-screenshot" src="./assets/screenshots/apple-glass-dark.png" alt="AnyVert Queue & Audio Waveform Inspector" width="1280" height="760">
+        <div class="card hero-frame">
+          <div class="carousel-viewport">
+            <img id="hero-screenshot" class="carousel-img is-active" src="./assets/screenshots/apple-glass-dark.png" alt="AnyVert Queue & Audio Waveform Inspector" width="1280" height="760">
+            <img id="hero-screenshot-buffer" class="carousel-img" src="./assets/screenshots/apple-glass-dark.png" alt="" aria-hidden="true" width="1280" height="760">
+            <button id="carousel-prev" class="carousel-nav prev" type="button" aria-label="Previous screenshot">‹</button>
+            <button id="carousel-next" class="carousel-nav next" type="button" aria-label="Next screenshot">›</button>
+          </div>
+
+          <div class="carousel-bar">
+            <div class="carousel-caption">
+              <span class="carousel-theme-pill" id="carousel-theme-label">Apple Glass · Dark</span>
+              <span id="carousel-caption-text">Queue &amp; Audio Waveform Inspector</span>
+            </div>
+            <div class="carousel-controls">
+              <span class="carousel-counter" id="carousel-counter">1 / 5</span>
+              <div class="carousel-dots" id="carousel-dots" aria-label="Slide indicators"></div>
+              <button id="carousel-autoplay" class="btn-pill btn-xs" type="button" aria-label="Pause slideshow">Pause</button>
+            </div>
+          </div>
+
+          <div class="carousel-progress" aria-hidden="true">
+            <div class="carousel-progress-fill" id="carousel-progress-fill"></div>
+          </div>
+        </div>
       </div>
     </section>
 
@@ -185,6 +241,10 @@
       </div>
 
       <div class="formats-grid" id="formats-grid"></div>
+      <div class="formats-footer" id="formats-footer" hidden>
+        <span id="formats-showing" class="fmt-cat"></span>
+        <button id="formats-toggle-btn" class="btn-secondary btn-compact" type="button">Show all 96 formats</button>
+      </div>
     </section>
 
     <section id="themes" class="container">
@@ -242,6 +302,7 @@
         Requirements: Windows 11 x64 (Windows 10 x64 1809+ untested). Pure-Rust local processing — zero network required at runtime.
       </div>
       <div class="footer-links">
+        <a href="https://github.com/Trinankur002/AnyVert" target="_blank" rel="noopener">GitHub Repo</a>
         <a href="https://github.com/Trinankur002/AnyVert/blob/main/docs/KNOWN_LIMITATIONS.md" target="_blank" rel="noopener">Known Limitations</a>
         <a href="https://github.com/Trinankur002/AnyVert/blob/main/docs/TROUBLESHOOTING.md" target="_blank" rel="noopener">Troubleshooting</a>
         <a href="https://github.com/Trinankur002/AnyVert/blob/main/docs/BENCHMARKS.md" target="_blank" rel="noopener">Benchmarks</a>
