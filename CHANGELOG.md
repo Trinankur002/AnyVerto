@@ -2,6 +2,18 @@
 
 All notable changes to Anyvert will be documented in this file.
 
+## [1.0.1] - 2026-12-29 (UI Polish & CLI–GUI Parity)
+
+### Fixed
+- **Command Palette Scroll & Escape Focus (`anyvert-ui`)**: Attached a root `FocusHandle` (`.track_focus(&self.focus_handle)`) in `main.rs` so `Esc`, `Ctrl+K`, arrow keys, and palette typing respond reliably whether opened via keyboard or mouse; added `.occlude()` and `.on_scroll()` isolation on `palette-backdrop` so scrolling the Command Palette no longer scrolls background views; made the palette `Esc` badge clickable.
+- **Home Dashboard Cleanup (`home.rs`)**: Removed the redundant top 3 KPI summary cards (`Built-in Coverage`, `Current Queue`, `Local History`) and dynamically synced the Toolbox link count.
+
+### Added
+- **Full CLI ↔ GUI Conversion & Utility Parity (`anyvert-cli`, `anyvert-ui`)**:
+  - Added `--crop <x,y,w,h>`, `--strip-meta`, `--sample-rate <hz>`, and `--channels <1|2|mono|stereo>` flags to `anyvert-cli convert`.
+  - Added `contact-sheet`, `tiff-split`, and `font-unpack-ttc` subcommands to `anyvert-cli`; replaced `.unwrap()` calls in deep JSON inspection with safe fallbacks.
+  - Surfaced `img-merge-pdf`, `pdf-merge`, `pdf-strip-meta`, `office-extract-media`, `archive-create`, `cbz-create`, `data-merge-csv`, `data-merge-text`, and `file-dedup` directly in the searchable GUI **Toolbox** (`31` total tools).
+
 ## [1.0.0] - 2026-12-29 (Phase 4 — Production Release Hardening)
 
 ### Added

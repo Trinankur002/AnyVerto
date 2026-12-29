@@ -7,7 +7,7 @@ mod views;
 use anyvert_app::{
     AnyvertService, AppearanceMode, ConversionPreset, HistoryRecord, LocalStore, OutputMode,
     RenameItem, SessionQueueItem, ThemePreset, apply_rename_plan, combine_images_to_pdf,
-    create_contact_sheet, create_zip, extract_7z_safe, extract_audio_waveform,
+    create_cbz, create_contact_sheet, create_zip, extract_7z_safe, extract_audio_waveform,
     extract_container_media, extract_pdf_images, extract_pdf_text, extract_rar_safe,
     extract_tar_safe, extract_zip_safe, find_duplicates, inspect_audio, inspect_epub, inspect_font,
     inspect_gis, inspect_image_metadata, inspect_mesh, inspect_pdf, inspect_video_container,
@@ -33,9 +33,9 @@ use components::{
     section_label, toast_banner,
 };
 use gpui::{
-    App, Bounds, Context, ExternalPaths, FontWeight, MouseButton, MouseMoveEvent, MouseUpEvent,
-    PathPromptOptions, Pixels, Render, SharedString, TitlebarOptions, Window, WindowBounds,
-    WindowOptions, div, linear_color_stop, linear_gradient, prelude::*, px, size,
+    App, Bounds, Context, ExternalPaths, FocusHandle, FontWeight, MouseButton, MouseMoveEvent,
+    MouseUpEvent, PathPromptOptions, Pixels, Render, SharedString, TitlebarOptions, Window,
+    WindowBounds, WindowOptions, div, linear_color_stop, linear_gradient, prelude::*, px, size,
 };
 use std::cell::Cell;
 use std::collections::{HashMap, HashSet};
@@ -90,6 +90,7 @@ pub struct AnyvertApp {
     pub palette_open: bool,
     pub palette_query: String,
     pub palette_selected_idx: usize,
+    pub focus_handle: FocusHandle,
     pub preset_name_draft: String,
     pub preset_input_focused: bool,
     pub output_dir: Option<PathBuf>,
@@ -131,6 +132,7 @@ impl AnyvertApp {
     fn new(
         ipc_rx: mpsc::Receiver<Vec<PathBuf>>,
         initial_os_appearance: gpui::WindowAppearance,
+        focus_handle: FocusHandle,
     ) -> Self {
         let store = LocalStore::load_default();
         let quality = store.settings.quality.clamp(1, 100);
@@ -185,6 +187,7 @@ impl AnyvertApp {
             palette_open: false,
             palette_query: String::new(),
             palette_selected_idx: 0,
+            focus_handle,
             preset_name_draft: String::new(),
             preset_input_focused: false,
             quality,
@@ -511,11 +514,12 @@ impl AnyvertApp {
         .detach();
     }
 
-    pub fn open_command_palette(&mut self, cx: &mut Context<Self>) {
+    pub fn open_command_palette(&mut self, window: &mut Window, cx: &mut Context<Self>) {
         self.close_all_menus();
         self.palette_open = true;
         self.palette_query.clear();
         self.palette_selected_idx = 0;
+        self.focus_handle.focus(window, cx);
         cx.notify();
     }
 
@@ -2122,6 +2126,7 @@ impl Render for AnyvertApp {
 
         div()
             .id("anyvert-root")
+            .track_focus(&self.focus_handle)
             .relative()
             .font_family(theme::typography().font_family)
             .flex()
@@ -2182,7 +2187,7 @@ impl Render for AnyvertApp {
                     if this.palette_open {
                         this.palette_open = false;
                     } else {
-                        this.open_command_palette(cx);
+                        this.open_command_palette(window, cx);
                     }
                     cx.notify();
                     return;
@@ -2556,8 +2561,8 @@ impl Render for AnyvertApp {
                                     "Commands · Ctrl+K",
                                     Some(icons::SEARCH),
                                 )
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.open_command_palette(cx);
+                                .on_click(cx.listener(|this, _, window, cx| {
+                                    this.open_command_palette(window, cx);
                                 })),
                             )
                             .child(
@@ -3174,6 +3179,24 @@ fn execute_toolbox_tool(
             Ok(info) => (DeepInspectData::Video { info }, None),
             Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
         },
+        "img-merge-pdf" => {
+            let dest = plan_output_path(first, FileFormat::Pdf, &policy, &[])
+                .map(|p| p.path)
+                .unwrap_or_else(|_| base_dir.join("combined.pdf"));
+            match combine_images_to_pdf(paths, &dest, 85, None, overwrite) {
+                Ok((sz, _warns)) => {
+                    let msg = format!("Combined {} image(s) -> {}", paths.len(), format_bytes(sz));
+                    (
+                        DeepInspectData::TextPreview {
+                            title: "Images Combined into PDF".into(),
+                            body: format!("Saved PDF ({}):\n{}", format_bytes(sz), dest.display()),
+                        },
+                        Some(msg),
+                    )
+                }
+                Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+            }
+        }
         "pdf-inspect" => match inspect_pdf(first) {
             Ok(info) => (
                 DeepInspectData::Pdf {
@@ -3268,6 +3291,54 @@ fn execute_toolbox_tool(
                 Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
             }
         }
+        "pdf-merge" => {
+            let dest = base_dir.join("merged.pdf");
+            match merge_pdfs(paths, &dest, overwrite) {
+                Ok(sz) => {
+                    let msg = format!("Merged {} PDF(s) ({})", paths.len(), format_bytes(sz));
+                    (
+                        DeepInspectData::TextPreview {
+                            title: "PDFs Merged".into(),
+                            body: format!("Output PDF:\n{}", dest.display()),
+                        },
+                        Some(msg),
+                    )
+                }
+                Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+            }
+        }
+        "pdf-strip-meta" => match plan_output_path(first, FileFormat::Pdf, &policy, &[]) {
+            Ok(planned) => match strip_pdf_metadata(first, &planned.path, overwrite) {
+                Ok(sz) => {
+                    let msg = format!("Stripped PDF metadata ({})", format_bytes(sz));
+                    (
+                        DeepInspectData::TextPreview {
+                            title: "PDF Metadata Stripped".into(),
+                            body: format!("Clean PDF written to:\n{}", planned.path.display()),
+                        },
+                        Some(msg),
+                    )
+                }
+                Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+            },
+            Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+        },
+        "office-extract-media" => {
+            let out_dir = base_dir.join("extracted_media");
+            match extract_container_media(first, &out_dir) {
+                Ok(count) => {
+                    let msg = format!("Extracted {count} media file(s).");
+                    (
+                        DeepInspectData::TextPreview {
+                            title: "Container Media Extracted".into(),
+                            body: format!("Extracted {count} file(s) into:\n{}", out_dir.display()),
+                        },
+                        Some(msg),
+                    )
+                }
+                Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+            }
+        }
         "archive-list" => match list_archive_entries(first, detected) {
             Ok(entries) => (
                 DeepInspectData::Archive {
@@ -3328,6 +3399,47 @@ fn execute_toolbox_tool(
                         DeepInspectData::TextPreview {
                             title: "Archive Extracted Safely".into(),
                             body: format!("Output folder:\n{}", out_dir.display()),
+                        },
+                        Some(msg),
+                    )
+                }
+                Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+            }
+        }
+        "archive-create" => {
+            let dest = base_dir.join("archive.zip");
+            match create_zip(paths, &dest) {
+                Ok(()) => {
+                    let msg = format!("Created ZIP archive at {}", dest.display());
+                    (
+                        DeepInspectData::TextPreview {
+                            title: "ZIP Archive Created".into(),
+                            body: format!(
+                                "Packed {} file(s) into:\n{}",
+                                paths.len(),
+                                dest.display()
+                            ),
+                        },
+                        Some(msg),
+                    )
+                }
+                Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+            }
+        }
+        "cbz-create" => {
+            let dest = base_dir.join("comic.cbz");
+            match create_cbz(paths, &dest) {
+                Ok(sz) => {
+                    let msg = format!("Created CBZ ({})", format_bytes(sz));
+                    (
+                        DeepInspectData::TextPreview {
+                            title: "Comic CBZ Created".into(),
+                            body: format!(
+                                "Bundled {} image(s) ({}) into:\n{}",
+                                paths.len(),
+                                format_bytes(sz),
+                                dest.display()
+                            ),
                         },
                         Some(msg),
                     )
@@ -3421,6 +3533,80 @@ fn execute_toolbox_tool(
                 Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
             }
         }
+        "data-merge-csv" => {
+            let dest = base_dir.join("merged.csv");
+            match merge_csv_files(paths, &dest, true, overwrite) {
+                Ok(sz) => {
+                    let msg = format!("Merged {} CSV file(s) ({})", paths.len(), format_bytes(sz));
+                    (
+                        DeepInspectData::TextPreview {
+                            title: "CSV Files Merged".into(),
+                            body: format!("Merged output:\n{}", dest.display()),
+                        },
+                        Some(msg),
+                    )
+                }
+                Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+            }
+        }
+        "data-merge-text" => {
+            let dest = base_dir.join("merged.txt");
+            match merge_text_files(paths, &dest, overwrite) {
+                Ok(sz) => {
+                    let msg = format!("Merged {} text file(s) ({})", paths.len(), format_bytes(sz));
+                    (
+                        DeepInspectData::TextPreview {
+                            title: "Text Files Merged".into(),
+                            body: format!("Merged output:\n{}", dest.display()),
+                        },
+                        Some(msg),
+                    )
+                }
+                Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+            }
+        }
+        "file-dedup" => match find_duplicates(paths) {
+            Ok(groups) => {
+                let total_extra: usize =
+                    groups.iter().map(|g| g.paths.len().saturating_sub(1)).sum();
+                let body = if groups.is_empty() {
+                    format!(
+                        "Scanned {} file(s): no exact SHA-256 duplicates found.",
+                        paths.len()
+                    )
+                } else {
+                    groups
+                        .iter()
+                        .enumerate()
+                        .map(|(idx, g)| {
+                            format!(
+                                "Group #{} ({}, {} copies):\n{}",
+                                idx + 1,
+                                format_bytes(g.size_bytes),
+                                g.paths.len(),
+                                g.paths
+                                    .iter()
+                                    .map(|p| format!("  - {}", p.display()))
+                                    .collect::<Vec<_>>()
+                                    .join("\n")
+                            )
+                        })
+                        .collect::<Vec<_>>()
+                        .join("\n\n")
+                };
+                (
+                    DeepInspectData::TextPreview {
+                        title: format!("SHA-256 Duplicate Scan ({total_extra} duplicate(s))"),
+                        body,
+                    },
+                    Some(format!(
+                        "Found {total_extra} duplicate file(s) across {} group(s).",
+                        groups.len()
+                    )),
+                )
+            }
+            Err(e) => (DeepInspectData::Error(e.to_string()), Some(e.to_string())),
+        },
         _ => (
             DeepInspectData::Error(format!("Unknown utility '{tool_id}'")),
             None,
@@ -3482,7 +3668,8 @@ fn main() {
             |window, cx| {
                 let initial_appearance = window.appearance();
                 cx.new(|cx| {
-                    let app = AnyvertApp::new(ipc_rx, initial_appearance);
+                    let app = AnyvertApp::new(ipc_rx, initial_appearance, cx.focus_handle());
+                    app.focus_handle.focus(window, cx);
                     window.set_background_appearance(theme::window_background_appearance());
                     let handle = cx.entity().downgrade();
                     window

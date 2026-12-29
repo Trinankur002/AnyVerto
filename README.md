@@ -20,13 +20,17 @@ Built in Rust with a native GPU-accelerated interface (**GPUI `0.3.0`**). Every 
 ### Apple Liquid Glass (Light & Dark)
 A dedicated five-tier glass-material system (*Background*, *Secondary*, *Primary*, *Floating*, *Interactive*) with GPU-native inset specular edge reflections, analytical Gaussian ambient light pools, floating sidebar/inspector panes, floating capsule dock, and Windows native blur-behind (`WindowBackgroundAppearance::Blurred`).
 
-| Dark | Light |
+| Queue & Audio Waveform (Dark) | Queue & Image Crop (Light) |
 | :---: | :---: |
 | ![Apple Liquid Glass Dark](docs/screenshots/apple-glass-dark.png) | ![Apple Liquid Glass Light](docs/screenshots/apple-glass-light.png) |
 
-| Floating Glass Dropdown Menu | Settings & 5-Card Theme Gallery |
+| Home Dashboard & Presets | Searchable 31-Tool Toolbox |
 | :---: | :---: |
-| ![Apple Liquid Glass Dropdown](docs/screenshots/apple-glass-dropdown.png) | ![Apple Liquid Glass Settings](docs/screenshots/apple-glass-settings.png) |
+| ![Home Dashboard](docs/screenshots/home-apple-glass-dark.png) | ![Toolbox](docs/screenshots/toolbox-dark.png) |
+
+| Ctrl+K Command Palette | Settings & 5-Card Theme Gallery |
+| :---: | :---: |
+| ![Ctrl+K Command Palette](docs/screenshots/command-palette-dark.png) | ![Apple Liquid Glass Settings](docs/screenshots/apple-glass-settings.png) |
 
 ### Five Distinct Design Languages + Independent Color Mode
 Every theme defines its own typography, corner radii, borders, elevation, navigation indicator, toggle switch, slider geometry, and individually tuned **Light** and **Dark** palettes. Color mode (**Light** / **Dark** / **System**) switches independently and tracks Windows appearance live when set to **System**.
@@ -35,24 +39,20 @@ Every theme defines its own typography, corner radii, borders, elevation, naviga
 | :---: | :---: |
 | ![Native Windows Dark](docs/screenshots/windows-dark.png) | ![Obsidian Dark](docs/screenshots/obsidian-dark.png) |
 
-| Material 3 You (Tonal Surfaces & Pills) | Minimalist (Paper, Ink & Serif — Light) |
+| Material 3 You (Tonal Surfaces & Pills) | Minimalist (Paper, Ink & Ink Contrast — Light) |
 | :---: | :---: |
 | ![Material 3 You Dark](docs/screenshots/material3-dark.png) | ![Minimalist Light](docs/screenshots/minimalist-light.png) |
-
-| Minimalist Settings — Live Light-Mode Preview Gallery |
-| :---: |
-| ![Minimalist Light Settings](docs/screenshots/minimalist-settings-light.png) |
 
 ---
 
 ## Highlights
 
 - **100% Self-Contained** — 10 built-in pure-Rust engines covering **96 formats** and **657 directed conversion edges**. No FFmpeg, 7-Zip, LibreOffice, or Pandoc installations required.
-- **Privacy & Safety First** — Runs completely offline. Uses atomic temporary staging, never overwrites source files by default, and guards archive extraction against Zip-Slip traversal.
+- **Privacy & Safety First** — Runs completely offline with zero telemetry, local rotating diagnostics under `%LOCALAPPDATA%\Anyvert\logs\`, atomic temporary staging, `ExtractionGuard` zip-bomb checks, and bounded `512 MiB` DOM readers.
 - **Magic-Byte Detection** — Identifies real file formats by content signature rather than trusting extensions alone, flagging mismatches explicitly.
-- **Modular Multi-Theme Design System** — Switch live between **Native Windows (Fluent & Mica)**, **Obsidian Dark**, **Material 3 You**, **Apple Liquid Glass**, and **Minimalist** with independent **Light / Dark / System** polarity, per-file inspector settings, real draggable sliders (`1–100%` quality, `1–8` workers), floating anchored dropdowns, and drag-and-drop import.
-- **Deterministic Smart Actions** — Rule-based one-click actions derived from selected file types (e.g., *Optimize PNG*, *Strip Image Metadata*, *Combine Images → PDF*, *Merge PDFs*, *Create ZIP*).
-- **Optional Headless CLI** — Automate conversions, merges, deduplication, renaming, and archive operations with the optional standalone `anyvert-cli.exe` (with optional user `PATH` setup in Settings).
+- **31-Tool Searchable Toolbox & Deep Inspectors** — Inspect EXIF tags, audio waveforms + `lofty` metadata, video container boxes, PDF pages, archive entries, EPUB DRM, 3D mesh bounds, GIS CRS/bounds, and OpenType font tables in `Home`, `Queue`, or `Toolbox`.
+- **Modular Multi-Theme Design System** — Switch live between **Native Windows (Fluent & Mica)**, **Obsidian Dark**, **Material 3 You**, **Apple Liquid Glass**, and **Minimalist** with independent **Light / Dark / System** polarity, per-file inspector presets, crop/sample-rate/channel controls, and `Ctrl+K` Command Palette.
+- **Optional Headless CLI** — Automate conversions, merges, deduplication, renaming, contact sheets, TIFF splitting, TTC unpacking, and archives with `anyvert-cli.exe` (with full GUI flag parity and optional `PATH` setup in Settings).
 - **Dual Distribution** — Download either the **Portable (GUI-only)** zip or the **Installer** zip (with optional CLI, optional `PATH`, first-run Explorer `"Convert to..."` setup, and version-aware uninstall).
 
 ---
@@ -88,9 +88,9 @@ Three clean, self-explanatory assets — **zero duplicates** — on the [Release
 
 | File | Description |
 | :--- | :--- |
-| **`AnyVert-v0.6.1-Portable-win64.zip`** | **Portable desktop app (GUI only)** — unzip and run `anyvert-ui.exe` with no installation. |
-| **`AnyVert-v0.6.1-Setup-win64.zip`** | **Windows installer package** — Start Menu shortcut, Add/Remove Programs uninstall entry, optional Explorer **`Convert to...`** right-click menu (Admin/UAC), and optional CLI setup. |
-| **`AnyVert-CLI-v0.6.1-win64.exe`** | **Optional standalone CLI tool** — run directly in a terminal, or install/remove automatically from inside **Settings → Optional CLI Tool** on *either* Portable or Installed builds. |
+| **`AnyVert-v1.0.1-Portable-win64.zip`** | **Portable desktop app (GUI only)** — unzip and run `anyvert-ui.exe` with no installation. |
+| **`AnyVert-v1.0.1-Setup-win64.zip`** | **Windows installer package** — Start Menu shortcut, Add/Remove Programs uninstall entry, optional Explorer **`Convert to...`** right-click menu (Admin/UAC), and optional CLI setup. |
+| **`AnyVert-CLI-v1.0.1-win64.exe`** | **Optional standalone CLI tool** — run directly in a terminal, or install/remove automatically from inside **Settings → Optional CLI Tool** on *either* Portable or Installed builds. |
 | **`SHA256SUMS.txt`** | SHA-256 verification checksums for all three files above. |
 
 No matter which GUI edition you choose (Portable or Setup), you can click **Install CLI**, **Add / Remove from PATH**, or **Remove CLI** anytime inside **Settings**. Both editions also include a version-aware **Remove / Uninstall AnyVert** button under **Settings → Edition & Uninstall**.
@@ -108,9 +108,12 @@ No matter which GUI edition you choose (Portable or Setup), you can click **Inst
 
 # Batch convert in parallel
 .\anyvert-cli.exe convert --to webp --jobs 4 --out-dir output img1.png img2.jpg
-.\anyvert-cli.exe convert --to jpg --quality 85 --width 1920 photo.png
-.\anyvert-cli.exe convert --to flac track.mp3
+.\anyvert-cli.exe convert --to jpg --quality 85 --width 1920 --crop 0,0,1280,720 --strip-meta photo.png
+.\anyvert-cli.exe convert --to flac --sample-rate 48000 --channels stereo track.mp3
 .\anyvert-cli.exe convert --to xlsx report.csv
+.\anyvert-cli.exe contact-sheet --cols 4 --thumb 240 --out sheet.png *.jpg
+.\anyvert-cli.exe tiff-split --out-dir pages scan.tiff
+.\anyvert-cli.exe font-unpack-ttc --out-dir fonts family.ttc
 
 # Archives (.zip, .7z, .tar, .tar.gz)
 .\anyvert-cli.exe archive-create --out bundle.7z file1.txt file2.png
@@ -134,12 +137,15 @@ No matter which GUI edition you choose (Portable or Setup), you can click **Inst
 
 | Shortcut | Action |
 | :--- | :--- |
-| `Ctrl+O` | Add files |
-| `Ctrl+Shift+O` | Add folder |
+| `Ctrl+K` | Open / close Quick-Action Command Palette |
+| `Ctrl+1` … `Ctrl+6` | Switch between Home, Queue, Toolbox, History, Settings, About |
+| `Tab` / `Shift+Tab` | Cycle forward / backward across application pages |
+| `Up` / `Down` | Move focus in Queue (or navigate Command Palette results) |
+| `Ctrl+O` / `Ctrl+Shift+O` | Add files / Import folder |
 | `Ctrl+A` | Select / deselect all queued files |
 | `Ctrl+Enter` | Start batch conversion |
 | `Delete` | Remove selected rows from queue |
-| `Esc` | Close any open dropdown menu / cancel active batch |
+| `Esc` | Close Command Palette, close dropdown menu, or cancel active batch |
 
 ---
 

@@ -4,8 +4,8 @@
 **Phase 1 Status:** **Completed (`v0.6.2`)** — shipped & tagged on GitHub.  
 **Phase 2 Status:** **Implemented & Unit-Tested (`v0.7.0`)** — integrated into `v1.0.0`.  
 **Phase 3 Status:** **Completed & Benchmarked (`v0.8.0`)** — verified against release binaries ([BENCHMARKS.md](file:///c:/Users/Trinankur/Projects/myOwnProjects/AnyVert/docs/BENCHMARKS.md)).  
-**Phase 4 Status:** **Completed (`v1.0.0`)** — Release Ready ([RELEASE_CHECKLIST.md](file:///c:/Users/Trinankur/Projects/myOwnProjects/AnyVert/docs/RELEASE_CHECKLIST.md)).  
-**Next Optional Phase:** **Phase 5 — Expansion & Ecosystem Development (Post-`v1.0`)**
+**Phase 4 Status:** **Completed (`v1.0.0`)** — Published on GitHub ([RELEASE_CHECKLIST.md](file:///c:/Users/Trinankur/Projects/myOwnProjects/AnyVert/docs/RELEASE_CHECKLIST.md)).  
+**Post-`v1.0` Status:** **`v1.0.1` Verified & Ready** — **`v1.1.0` Quality Suite (`Q1`–`Q7`) & Website (`WEB-1`–`WEB-5`) Next**.
 
 ## Governance Definitions
 
@@ -91,13 +91,25 @@
 
 ---
 
-## Phase 5 — Expansion & Ecosystem Development (Post-`v1.0`, Optional)
+## Post-`v1.0` Release `v1.0.1` — UI Polish, CLI–GUI Parity & Documentation Alignment
 
-**Dependencies:** Phase 4  
-**Status:** Not Started
+**Status:** **Verified (`v1.0.1`)**
 
-- **5.1 Advanced Formats:** Full multi-page TIFF, ICC/EXIF preservation, lossy WebP, audio trim/split/merge/tag-write, MP3/Opus R&D, MP4/MKV remuxing, PDF page reorder & `hayro` `PDF → PNG`, archive password/CAB/batch-extract-to-subfolders, SAMI, SHX/DBF, `DXF → PNG`.
-- **5.2 Advanced Desktop Utilities:** Watch folders, multi-step recipes, named presets, before/after previews, size estimates, optional SQLite (`rusqlite`).
-- **5.3 Native Windows Integration:** Compiled `IExplorerCommand` COM DLL + signed sparse package.
-- **5.4 Optional Research:** `--features scientific` (`Parquet`/`Arrow`/`Feather`), AV1 R&D, HEIC/RAW legal review.
-- **5.5 Product Website (`website/`):** Responsive static showcase with GitHub Releases download picker.
+| Task ID | Priority | Description | Status | Dependencies | Files Affected | Acceptance Criteria | Tests | Regression Risk |
+| :--- | :---: | :--- | :---: | :--- | :--- | :--- | :--- | :--- |
+| `V101-1` | Critical | Remove redundant Home KPI strip; add `FocusHandle` `Esc`/keyboard routing + clickable `Esc` chip; `.occlude()` + `.on_scroll()` backdrop scroll lock | Verified | `v1.0.0` | `crates/anyvert-ui/src/main.rs`, `views/home.rs`, `views/palette.rs` | `Ctrl+K -> Esc` closes palette cleanly; wheel events inside palette do not scroll background | Live desktop test + `anyvert-ui` (`5` pass) + Clippy `-D warnings` | Low |
+| `V101-2` | High | CLI ↔ GUI conversion flag parity (`--crop`, `--strip-meta`, `--sample-rate`, `--channels`) + safe `cmd_inspect_deep` JSON error handling | Verified | `V101-1` | `crates/anyvert-cli/src/main.rs`, `crates/anyvert-cli/tests/cli_e2e.rs` | All Inspector conversion options exposed via `anyvert-cli convert` with validation errors | `cli_supports_crop_strip_meta_audio_flags_contact_sheet_and_tiff_split`, `cli_inspect_and_error_exit_codes` (pass) | Low |
+| `V101-3` | High | Toolbox ↔ CLI utility parity: add `contact-sheet`, `tiff-split`, `font-unpack-ttc` to CLI; surface 9 missing utilities in GUI Toolbox (`31` total) | Verified | `V101-2` | `crates/anyvert-cli/src/main.rs`, `crates/anyvert-ui/src/ui_state.rs`, `main.rs`, `home.rs` | Every standalone backend utility reachable from both CLI and searchable Toolbox | `cli_e2e` (`4` pass) + `ui_state` unique tool check (`31` tools) | Low |
+| `V101-4` | High | Refresh live `docs/screenshots/*.png`, update `README.md` (`v1.0.1` downloads & shortcuts), sync `ROADMAP.md` & `CHANGELOG.md` | Verified | `V101-1`–`V101-3` | `docs/screenshots/*.png`, `README.md`, `ROADMAP.md`, `CHANGELOG.md`, `Cargo.toml` | All screenshots show current `v1.0.1` UI; zero stale `v0.6.1` links | Visually inspected all 10 PNGs | None |
+
+---
+
+## Post-`v1.0` Expansion & Quality Roadmap (`v1.1.0`–`v1.4.0` + Experimental Track)
+
+**Authoritative Detail:** See [implementation_plan.md](file:///C:/Users/Trinankur/.gemini/antigravity/brain/392cc81c-e411-44f0-8999-6f118a1e1044/implementation_plan.md) for the full task breakdown, complexity ratings, and technical risk register.
+
+- **`v1.1.0` (In Progress) — Dedicated Quality Gate (`Q1`–`Q7`) & First-Class Website (`website/`):** Crash recovery, `>= 600 MiB` stress tests, parser fuzzing, 4-archive safety matrix, GUI keyboard/theme state regressions, CLI-GUI parity matrix check, PowerShell installer/uninstall E2E harness + Multi-theme `website/` with live GitHub Releases download & SHA-256 verification portal.
+- **`v1.2.0` — High-ROI Format & Metadata Upgrades:** Full multi-page TIFF (`tiff` crate), EXIF/ICC preservation, audio trim/split/merge + tag write-back, PDF page reorder + `DXF -> PNG`, archive passwords/subfolder batch extract + `SAMI`, `.shx`/`.dbf` GIS import (each with 4-part format test contract).
+- **`v1.3.0` — Desktop Workflows:** Multi-step Conversion Recipes, before/after Inspector preview/size estimates, opt-in Watch Folders, benchmark-gated `LocalStore` evaluation.
+- **`v1.4.0` — Native Win11 Integration:** Compiled `IExplorerCommand` COM DLL + Sparse Package, `.msi` / WiX installer evaluation, Authenticode CI signing.
+- **Isolated Experimental Track:** `--features scientific` (`Parquet`/`Arrow`/`Feather`), `MP3`/`Opus`/`AV1`/`hayro` R&D, `CAB` / `WOFF2` encode, `HEIC`/`RAW` legal clearance.

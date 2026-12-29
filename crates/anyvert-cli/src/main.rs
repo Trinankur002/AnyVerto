@@ -1,13 +1,13 @@
 use anyvert_app::{
     AnyvertService, TarCompression, apply_rename_plan, combine_images_to_pdf, create_7z,
-    create_cbz, create_tar, create_zip, extract_7z_safe, extract_container_media,
-    extract_pdf_images, extract_pdf_text, extract_rar_safe, extract_tar_safe, extract_zip_safe,
-    find_duplicates, inspect_audio, inspect_epub, inspect_font, inspect_gis,
-    inspect_image_metadata, inspect_mesh, inspect_pdf, inspect_video_container, install_panic_hook,
-    list_archive_entries, list_spreadsheet_sheets, merge_csv_files, merge_pdfs, merge_text_files,
-    optimize_png_lossless, plan_sequential_rename, rejoin_file_chunks, rotate_pdf_pages,
-    split_file_chunks, split_pdf_pages, strip_image_metadata, strip_pdf_metadata,
-    verify_archive_integrity,
+    create_cbz, create_contact_sheet, create_tar, create_zip, extract_7z_safe,
+    extract_container_media, extract_pdf_images, extract_pdf_text, extract_rar_safe,
+    extract_tar_safe, extract_zip_safe, find_duplicates, inspect_audio, inspect_epub, inspect_font,
+    inspect_gis, inspect_image_metadata, inspect_mesh, inspect_pdf, inspect_video_container,
+    install_panic_hook, list_archive_entries, list_spreadsheet_sheets, merge_csv_files, merge_pdfs,
+    merge_text_files, optimize_png_lossless, plan_sequential_rename, rejoin_file_chunks,
+    rotate_pdf_pages, split_file_chunks, split_pdf_pages, split_tiff_pages, strip_image_metadata,
+    strip_pdf_metadata, unpack_ttc_faces, verify_archive_integrity,
 };
 use anyvert_core::{
     CollisionPolicy, ConversionOptions, FileFormat, JobStatus, OutputPolicy, ProgressEvent,
@@ -54,6 +54,9 @@ fn main() -> ExitCode {
         "cbz-create" => cmd_cbz_create(&args[1..]),
         "chunk-split" => cmd_chunk_split(&args[1..]),
         "chunk-join" => cmd_chunk_join(&args[1..]),
+        "contact-sheet" => cmd_contact_sheet(&args[1..]),
+        "tiff-split" => cmd_tiff_split(&args[1..]),
+        "font-unpack-ttc" => cmd_font_unpack_ttc(&args[1..]),
         "optimize-png" => cmd_optimize_png(&args[1..]),
         "strip-meta" => cmd_strip_meta(&args[1..]),
         other => {
@@ -72,7 +75,7 @@ fn print_help() {
            anyvert-cli matrix [--json | --markdown] [--out <file>]\n  \
            anyvert-cli inspect <file>...\n  \
            anyvert-cli inspect-deep <file>...\n  \
-           anyvert-cli convert --to <format> [--out-dir <dir>] [--quality <1-100>] [--width <px>] [--height <px>] [--rotate <90|180|270>] [--flip-h] [--flip-v] [--bit-depth <16|24>] [--sheet <idx>] [--shift-ms <n>] [--fps-scale <f>] [--jobs <1-8>] [--skip-existing | --overwrite] <file>...\n  \
+           anyvert-cli convert --to <format> [--out-dir <dir>] [--quality <1-100>] [--width <px>] [--height <px>] [--rotate <90|180|270>] [--flip-h] [--flip-v] [--crop <x,y,w,h>] [--strip-meta] [--bit-depth <16|24>] [--sample-rate <hz>] [--channels <1|2>] [--sheet <idx>] [--shift-ms <n>] [--fps-scale <f>] [--jobs <1-8>] [--skip-existing | --overwrite] <file>...\n  \
            anyvert-cli merge-pdf --out <output.pdf> [--quality <1-100>] <image>...\n  \
            anyvert-cli pdf-inspect <file.pdf>\n  \
            anyvert-cli pdf-merge --out <output.pdf> <file.pdf>...\n  \
@@ -93,6 +96,9 @@ fn print_help() {
            anyvert-cli cbz-create --out <comic.cbz> <image>...\n  \
            anyvert-cli chunk-split --out-dir <dir> --size <bytes> <file>\n  \
            anyvert-cli chunk-join --out <file> <part>...\n  \
+           anyvert-cli contact-sheet [--cols <n>] [--thumb <px>] --out <sheet.png> <image>...\n  \
+           anyvert-cli tiff-split --out-dir <dir> <image.tiff>\n  \
+           anyvert-cli font-unpack-ttc --out-dir <dir> <font.ttc|otc>\n  \
            anyvert-cli optimize-png [--out-dir <dir>] <image.png>...\n  \
            anyvert-cli strip-meta [--out-dir <dir>] <image.jpg|png|webp|tiff>..."
     );
@@ -237,12 +243,17 @@ fn cmd_inspect_deep(args: &[String]) -> ExitCode {
             entry.detected_format.display_name(),
             format_bytes(entry.size_bytes)
         );
+        let to_pretty = |v: &dyn Fn() -> std::result::Result<String, serde_json::Error>| {
+            v().unwrap_or_else(|e| format!("{{\"error\":\"{e}\"}}"))
+        };
+        let _ = &to_pretty;
+        let pretty = |res: std::result::Result<String, serde_json::Error>| -> String {
+            res.unwrap_or_else(|e| format!("{{\"error\":\"{e}\"}}"))
+        };
         let json_res = match entry.detected_format {
-            FileFormat::Pdf => {
-                inspect_pdf(&path).map(|v| serde_json::to_string_pretty(&v).unwrap())
-            }
+            FileFormat::Pdf => inspect_pdf(&path).map(|v| pretty(serde_json::to_string_pretty(&v))),
             FileFormat::Png | FileFormat::Jpeg | FileFormat::WebP | FileFormat::Tiff => {
-                inspect_image_metadata(&path).map(|v| serde_json::to_string_pretty(&v).unwrap())
+                inspect_image_metadata(&path).map(|v| pretty(serde_json::to_string_pretty(&v)))
             }
             FileFormat::Mp3
             | FileFormat::Wav
@@ -251,20 +262,20 @@ fn cmd_inspect_deep(args: &[String]) -> ExitCode {
             | FileFormat::M4a
             | FileFormat::Aiff
             | FileFormat::Caf => {
-                inspect_audio(&path).map(|v| serde_json::to_string_pretty(&v).unwrap())
+                inspect_audio(&path).map(|v| pretty(serde_json::to_string_pretty(&v)))
             }
             FileFormat::Mp4
             | FileFormat::M4v
             | FileFormat::Mov
             | FileFormat::Mkv
             | FileFormat::Webm => {
-                inspect_video_container(&path).map(|v| serde_json::to_string_pretty(&v).unwrap())
+                inspect_video_container(&path).map(|v| pretty(serde_json::to_string_pretty(&v)))
             }
             FileFormat::Epub => {
-                inspect_epub(&path).map(|v| serde_json::to_string_pretty(&v).unwrap())
+                inspect_epub(&path).map(|v| pretty(serde_json::to_string_pretty(&v)))
             }
             FileFormat::Xlsx | FileFormat::Xls | FileFormat::Ods => {
-                list_spreadsheet_sheets(&path).map(|v| serde_json::to_string_pretty(&v).unwrap())
+                list_spreadsheet_sheets(&path).map(|v| pretty(serde_json::to_string_pretty(&v)))
             }
             FileFormat::Zip
             | FileFormat::Cbz
@@ -276,7 +287,7 @@ fn cmd_inspect_deep(args: &[String]) -> ExitCode {
             | FileFormat::TarGz
             | FileFormat::TarXz
             | FileFormat::TarBz2 => list_archive_entries(&path, entry.detected_format)
-                .map(|v| serde_json::to_string_pretty(&v).unwrap()),
+                .map(|v| pretty(serde_json::to_string_pretty(&v))),
             FileFormat::Stl
             | FileFormat::Obj
             | FileFormat::Off
@@ -284,15 +295,15 @@ fn cmd_inspect_deep(args: &[String]) -> ExitCode {
             | FileFormat::Gltf
             | FileFormat::Glb
             | FileFormat::ThreeMf => inspect_mesh(&path, entry.detected_format)
-                .map(|v| serde_json::to_string_pretty(&v).unwrap()),
+                .map(|v| pretty(serde_json::to_string_pretty(&v))),
             FileFormat::GeoJson
             | FileFormat::Gpx
             | FileFormat::Kml
             | FileFormat::Kmz
             | FileFormat::Shp => inspect_gis(&path, entry.detected_format)
-                .map(|v| serde_json::to_string_pretty(&v).unwrap()),
+                .map(|v| pretty(serde_json::to_string_pretty(&v))),
             FileFormat::Ttf | FileFormat::Otf | FileFormat::Ttc | FileFormat::Woff => {
-                inspect_font(&path).map(|v| serde_json::to_string_pretty(&v).unwrap())
+                inspect_font(&path).map(|v| pretty(serde_json::to_string_pretty(&v)))
             }
             other => {
                 println!("  Capabilities: {:?}", other.capabilities());
@@ -319,7 +330,11 @@ fn cmd_convert(args: &[String]) -> ExitCode {
     let mut rotate_deg: Option<u16> = None;
     let mut flip_horizontal = false;
     let mut flip_vertical = false;
+    let mut crop: Option<[u32; 4]> = None;
+    let mut strip_metadata = false;
     let mut audio_bit_depth: Option<u16> = None;
+    let mut audio_sample_rate: Option<u32> = None;
+    let mut audio_channels: Option<u16> = None;
     let mut sheet_index: Option<usize> = None;
     let mut subtitle_shift_ms: Option<i64> = None;
     let mut subtitle_fps_scale: Option<f64> = None;
@@ -387,8 +402,61 @@ fn cmd_convert(args: &[String]) -> ExitCode {
                 flip_vertical = true;
                 i += 1;
             }
+            "--crop" => {
+                let Some(val) = args.get(i + 1) else {
+                    eprintln!("--crop requires <x,y,w,h>.");
+                    return ExitCode::FAILURE;
+                };
+                let parts: Vec<Option<u32>> = val
+                    .split(',')
+                    .map(|s| s.trim().parse::<u32>().ok())
+                    .collect();
+                if let [Some(x), Some(y), Some(w), Some(h)] = parts.as_slice()
+                    && *w > 0
+                    && *h > 0
+                {
+                    crop = Some([*x, *y, *w, *h]);
+                } else {
+                    eprintln!("Invalid --crop '{val}': expected x,y,w,h with w > 0, h > 0.");
+                    return ExitCode::FAILURE;
+                }
+                i += 2;
+            }
+            "--strip-meta" => {
+                strip_metadata = true;
+                i += 1;
+            }
             "--bit-depth" => {
                 audio_bit_depth = args.get(i + 1).and_then(|s| s.parse().ok());
+                i += 2;
+            }
+            "--sample-rate" => {
+                let Some(val) = args.get(i + 1) else {
+                    eprintln!("--sample-rate requires Hz (e.g. 44100 or 48000).");
+                    return ExitCode::FAILURE;
+                };
+                match val.parse::<u32>() {
+                    Ok(sr) if (8_000..=192_000).contains(&sr) => audio_sample_rate = Some(sr),
+                    _ => {
+                        eprintln!("Invalid --sample-rate '{val}': expected 8000..=192000.");
+                        return ExitCode::FAILURE;
+                    }
+                }
+                i += 2;
+            }
+            "--channels" => {
+                let Some(val) = args.get(i + 1) else {
+                    eprintln!("--channels requires 1 (mono) or 2 (stereo).");
+                    return ExitCode::FAILURE;
+                };
+                match val.to_ascii_lowercase().as_str() {
+                    "1" | "mono" => audio_channels = Some(1),
+                    "2" | "stereo" => audio_channels = Some(2),
+                    _ => {
+                        eprintln!("Invalid --channels '{val}': expected 1|2|mono|stereo.");
+                        return ExitCode::FAILURE;
+                    }
+                }
                 i += 2;
             }
             "--sheet" => {
@@ -448,8 +516,12 @@ fn cmd_convert(args: &[String]) -> ExitCode {
         rotate_deg,
         flip_horizontal,
         flip_vertical,
+        crop,
         background_rgb: None,
+        strip_metadata,
         audio_bit_depth,
+        audio_sample_rate,
+        audio_channels,
         sheet_index,
         subtitle_shift_ms,
         subtitle_fps_scale,
@@ -576,7 +648,10 @@ fn cmd_pdf_inspect(args: &[String]) -> ExitCode {
     };
     match inspect_pdf(&PathBuf::from(p)) {
         Ok(info) => {
-            println!("{}", serde_json::to_string_pretty(&info).unwrap());
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&info).unwrap_or_else(|_| "{}".to_string())
+            );
             ExitCode::SUCCESS
         }
         Err(err) => {
@@ -1255,4 +1330,114 @@ fn cmd_strip_meta(args: &[String]) -> ExitCode {
         }
     }
     exit
+}
+
+fn cmd_contact_sheet(args: &[String]) -> ExitCode {
+    let mut out: Option<PathBuf> = None;
+    let mut cols: u32 = 4;
+    let mut thumb: u32 = 240;
+    let mut files = Vec::new();
+    let mut i = 0;
+    while i < args.len() {
+        match args[i].as_str() {
+            "--out" => {
+                out = args.get(i + 1).map(PathBuf::from);
+                i += 2;
+            }
+            "--cols" => {
+                cols = args
+                    .get(i + 1)
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(4)
+                    .max(1);
+                i += 2;
+            }
+            "--thumb" => {
+                thumb = args
+                    .get(i + 1)
+                    .and_then(|s| s.parse().ok())
+                    .unwrap_or(240)
+                    .max(16);
+                i += 2;
+            }
+            p => {
+                files.push(PathBuf::from(p));
+                i += 1;
+            }
+        }
+    }
+    let Some(out_path) = out else {
+        eprintln!(
+            "Usage: anyvert-cli contact-sheet [--cols <n>] [--thumb <px>] --out <sheet.png> <image>..."
+        );
+        return ExitCode::FAILURE;
+    };
+    if files.is_empty() {
+        eprintln!("No input images provided for contact-sheet.");
+        return ExitCode::FAILURE;
+    }
+    match create_contact_sheet(&files, &out_path, cols, thumb) {
+        Ok((w, h)) => {
+            println!("Created {w}x{h} contact sheet -> {}", out_path.display());
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("ERROR: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn cmd_tiff_split(args: &[String]) -> ExitCode {
+    let (out_dir_opt, files) = parse_out_dir_and_files(args);
+    let Some(src) = files.first() else {
+        eprintln!("Usage: anyvert-cli tiff-split [--out-dir <dir>] <image.tiff>");
+        return ExitCode::FAILURE;
+    };
+    let out_dir = out_dir_opt.unwrap_or_else(|| {
+        src.parent()
+            .map(|p| p.join("tiff_pages"))
+            .unwrap_or_else(|| PathBuf::from("tiff_pages"))
+    });
+    match split_tiff_pages(src, &out_dir) {
+        Ok(pages) => {
+            println!(
+                "Extracted {} TIFF page(s) into {}",
+                pages.len(),
+                out_dir.display()
+            );
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("ERROR: {err}");
+            ExitCode::FAILURE
+        }
+    }
+}
+
+fn cmd_font_unpack_ttc(args: &[String]) -> ExitCode {
+    let (out_dir_opt, files) = parse_out_dir_and_files(args);
+    let Some(src) = files.first() else {
+        eprintln!("Usage: anyvert-cli font-unpack-ttc [--out-dir <dir>] <font.ttc|otc>");
+        return ExitCode::FAILURE;
+    };
+    let out_dir = out_dir_opt.unwrap_or_else(|| {
+        src.parent()
+            .map(|p| p.join("unpacked_fonts"))
+            .unwrap_or_else(|| PathBuf::from("unpacked_fonts"))
+    });
+    match unpack_ttc_faces(src, &out_dir) {
+        Ok(faces) => {
+            println!(
+                "Unpacked {} font face(s) into {}",
+                faces.len(),
+                out_dir.display()
+            );
+            ExitCode::SUCCESS
+        }
+        Err(err) => {
+            eprintln!("ERROR: {err}");
+            ExitCode::FAILURE
+        }
+    }
 }

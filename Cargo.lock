@@ -148,7 +148,7 @@ checksum = "2cb931c189b85683d69a5cfad41d4d418671e1ac413dd209f3f2fc31e3cfd902"
 
 [[package]]
 name = "anyvert-app"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "anyvert-core",
  "anyvert-detect",
@@ -195,7 +195,7 @@ dependencies = [
 
 [[package]]
 name = "anyvert-cli"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "anyvert-app",
  "anyvert-core",
@@ -205,7 +205,7 @@ dependencies = [
 
 [[package]]
 name = "anyvert-core"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "serde",
  "serde_json",
@@ -215,7 +215,7 @@ dependencies = [
 
 [[package]]
 name = "anyvert-detect"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "anyvert-core",
  "jiff",
@@ -224,7 +224,7 @@ dependencies = [
 
 [[package]]
 name = "anyvert-registry"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "anyvert-core",
  "serde",
@@ -232,7 +232,7 @@ dependencies = [
 
 [[package]]
 name = "anyvert-ui"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "anyvert-app",
  "anyvert-core",
@@ -244,7 +244,7 @@ dependencies = [
 
 [[package]]
 name = "anyvert-win"
-version = "1.0.0"
+version = "1.0.1"
 dependencies = [
  "windows-sys 0.61.2",
 ]

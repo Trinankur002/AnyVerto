@@ -1,4 +1,4 @@
-//! Home overview dashboard — quick-start actions, live workspace KPIs, saved presets,
+//! Home overview dashboard — quick-start actions, saved presets,
 //! popular Toolbox shortcuts, and recent local conversion activity.
 
 use crate::components::{
@@ -14,11 +14,6 @@ use gpui::{Context, FontWeight, IntoElement, SharedString, div, prelude::*, px};
 use std::path::PathBuf;
 
 pub fn render_home_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> impl IntoElement {
-    let matrix = app.service.registry().compatibility_matrix();
-    let engine_count = app.service.engine_descriptors().len();
-    let queue_count = app.entries.len();
-    let selected_count = app.entries.iter().filter(|e| e.selected).count();
-    let hist_count = app.store.history.len();
     let c_style = theme::card_style();
 
     div()
@@ -95,8 +90,8 @@ pub fn render_home_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> impl 
                                 .child(
                                     secondary_btn("home-palette", "Quick Actions", Some(icons::SEARCH))
                                         .child(kbd_chip("Ctrl+K"))
-                                        .on_click(cx.listener(|this, _, _, cx| {
-                                            this.open_command_palette(cx);
+                                        .on_click(cx.listener(|this, _, window, cx| {
+                                            this.open_command_palette(window, cx);
                                         })),
                                 )
                                 .child(
@@ -114,39 +109,6 @@ pub fn render_home_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> impl 
                                 ),
                         ),
                 )
-                // KPI summary strip
-                .child(
-                    div()
-                        .flex()
-                        .flex_row()
-                        .flex_wrap()
-                        .gap_3()
-                        .child(kpi_card(
-                            "Built-in Coverage",
-                            format!("{engine_count} Engines"),
-                            format!(
-                                "{} formats · {} conversion paths",
-                                matrix.total_formats, matrix.total_convert_edges
-                            ),
-                            icons::CPU,
-                        ))
-                        .child(kpi_card(
-                            "Current Queue",
-                            format!("{queue_count} Files"),
-                            if selected_count > 0 {
-                                format!("{selected_count} selected for batch")
-                            } else {
-                                "Drop files or click Add Files".to_string()
-                            },
-                            icons::FILES,
-                        ))
-                        .child(kpi_card(
-                            "Local History",
-                            format!("{hist_count} Logged"),
-                            format!("{} presets saved", app.store.settings.presets.len()),
-                            icons::CLOCK,
-                        )),
-                )
                 // Quick-launch tools grid
                 .child(
                     div()
@@ -161,7 +123,14 @@ pub fn render_home_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> impl 
                                 .justify_between()
                                 .child(section_label("Featured Toolbox Utilities"))
                                 .child(
-                                    ghost_btn("home-all-tools", "Browse all 22 tools", Some(icons::ARROW_RIGHT))
+                                    ghost_btn(
+                                        "home-all-tools",
+                                        format!(
+                                            "Browse all {} tools",
+                                            crate::ui_state::TOOLBOX_TOOLS.len()
+                                        ),
+                                        Some(icons::ARROW_RIGHT),
+                                    )
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.page = ActivePage::Toolbox;
                                             cx.notify();
@@ -267,7 +236,7 @@ pub fn render_home_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> impl 
                                 .items_center()
                                 .justify_between()
                                 .child(section_label("Recent Activity"))
-                                .children((hist_count > 0).then(|| {
+                                .children((!app.store.history.is_empty()).then(|| {
                                     ghost_btn("home-view-hist", "View full history", Some(icons::ARROW_RIGHT))
                                         .on_click(cx.listener(|this, _, _, cx| {
                                             this.page = ActivePage::History;
@@ -379,42 +348,5 @@ pub fn render_home_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> impl 
                                 .into_any_element()
                         }),
                 ),
-        )
-}
-
-fn kpi_card(label: &'static str, value: String, detail: String, ico: &'static [u8]) -> gpui::Div {
-    surface_card()
-        .flex_1()
-        .min_w(px(210.0))
-        .p_4()
-        .gap_1p5()
-        .child(
-            div()
-                .flex()
-                .flex_row()
-                .items_center()
-                .justify_between()
-                .child(
-                    div()
-                        .text_xs()
-                        .text_color(colors::text_muted())
-                        .child(label),
-                )
-                .child(icons::icon(ico, metrics::ICON_SM, colors::accent_text())),
-        )
-        .child(
-            div()
-                .font_family(theme::typography().display_family)
-                .text_xl()
-                .font_weight(FontWeight::SEMIBOLD)
-                .text_color(colors::text_primary())
-                .child(value),
-        )
-        .child(
-            div()
-                .text_xs()
-                .text_color(colors::text_secondary())
-                .truncate()
-                .child(detail),
         )
 }

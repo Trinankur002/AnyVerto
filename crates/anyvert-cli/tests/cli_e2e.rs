@@ -169,4 +169,173 @@ fn cli_inspect_and_error_exit_codes() {
         .output()
         .unwrap();
     assert!(!bad_conv.status.success());
+
+    // Invalid crop / sample-rate / channels flags must fail cleanly
+    for bad_args in [
+        vec![
+            "convert",
+            "--to",
+            "png",
+            "--crop",
+            "bad",
+            json.to_str().unwrap(),
+        ],
+        vec![
+            "convert",
+            "--to",
+            "flac",
+            "--sample-rate",
+            "999",
+            json.to_str().unwrap(),
+        ],
+        vec![
+            "convert",
+            "--to",
+            "flac",
+            "--channels",
+            "9",
+            json.to_str().unwrap(),
+        ],
+    ] {
+        let out = Command::new(cli_exe()).args(&bad_args).output().unwrap();
+        assert!(!out.status.success(), "expected failure for {bad_args:?}");
+    }
+}
+
+#[test]
+fn cli_supports_crop_strip_meta_audio_flags_contact_sheet_and_tiff_split() {
+    let dir = tempfile::tempdir().unwrap();
+    let out_dir = dir.path().join("out");
+
+    // 4x4 PPM image -> TIFF + cropped/stripped PNG + contact sheet + tiff-split
+    let ppm = dir.path().join("img.ppm");
+    let mut ppm_bytes = b"P6\n4 4\n255\n".to_vec();
+    ppm_bytes.extend_from_slice(&[200u8; 4 * 4 * 3]);
+    fs::write(&ppm, &ppm_bytes).unwrap();
+
+    let conv_png = Command::new(cli_exe())
+        .args([
+            "convert",
+            "--to",
+            "png",
+            "--crop",
+            "1,1,2,2",
+            "--strip-meta",
+            "--out-dir",
+            out_dir.to_str().unwrap(),
+            ppm.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        conv_png.status.success(),
+        "crop convert failed: {}",
+        String::from_utf8_lossy(&conv_png.stderr)
+    );
+    let cropped_png = out_dir.join("img.png");
+    assert!(cropped_png.exists());
+
+    let sheet = out_dir.join("sheet.png");
+    assert!(
+        Command::new(cli_exe())
+            .args([
+                "contact-sheet",
+                "--cols",
+                "2",
+                "--thumb",
+                "16",
+                "--out",
+                sheet.to_str().unwrap(),
+                cropped_png.to_str().unwrap(),
+                cropped_png.to_str().unwrap(),
+            ])
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert!(sheet.exists());
+
+    assert!(
+        Command::new(cli_exe())
+            .args([
+                "convert",
+                "--to",
+                "tiff",
+                "--out-dir",
+                out_dir.to_str().unwrap(),
+                ppm.to_str().unwrap(),
+            ])
+            .status()
+            .unwrap()
+            .success()
+    );
+    let tiff_path = out_dir.join("img.tiff");
+    let split_dir = out_dir.join("split_pages");
+    assert!(
+        Command::new(cli_exe())
+            .args([
+                "tiff-split",
+                "--out-dir",
+                split_dir.to_str().unwrap(),
+                tiff_path.to_str().unwrap(),
+            ])
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert!(split_dir.join("img_page_001.png").exists());
+
+    // Stereo 44.1kHz WAV -> Mono 22.05kHz FLAC via --sample-rate & --channels
+    let wav = dir.path().join("tone.wav");
+    let num_frames: u32 = 2048;
+    let data_len: u32 = num_frames * 4;
+    let mut wav_bytes = Vec::with_capacity(44 + data_len as usize);
+    wav_bytes.extend_from_slice(b"RIFF");
+    wav_bytes.extend_from_slice(&(36 + data_len).to_le_bytes());
+    wav_bytes.extend_from_slice(b"WAVEfmt ");
+    wav_bytes.extend_from_slice(&16u32.to_le_bytes());
+    wav_bytes.extend_from_slice(&1u16.to_le_bytes());
+    wav_bytes.extend_from_slice(&2u16.to_le_bytes());
+    wav_bytes.extend_from_slice(&44_100u32.to_le_bytes());
+    wav_bytes.extend_from_slice(&176_400u32.to_le_bytes());
+    wav_bytes.extend_from_slice(&4u16.to_le_bytes());
+    wav_bytes.extend_from_slice(&16u16.to_le_bytes());
+    wav_bytes.extend_from_slice(b"data");
+    wav_bytes.extend_from_slice(&data_len.to_le_bytes());
+    for i in 0..(num_frames * 2) {
+        let s = ((i * 53) % 4000) as i16;
+        wav_bytes.extend_from_slice(&s.to_le_bytes());
+    }
+    fs::write(&wav, &wav_bytes).unwrap();
+
+    let conv_flac = Command::new(cli_exe())
+        .args([
+            "convert",
+            "--to",
+            "flac",
+            "--sample-rate",
+            "22050",
+            "--channels",
+            "mono",
+            "--out-dir",
+            out_dir.to_str().unwrap(),
+            wav.to_str().unwrap(),
+        ])
+        .output()
+        .unwrap();
+    assert!(
+        conv_flac.status.success(),
+        "audio convert failed: {}",
+        String::from_utf8_lossy(&conv_flac.stderr)
+    );
+    let flac_out = out_dir.join("tone.flac");
+    assert!(flac_out.exists());
+
+    let deep = Command::new(cli_exe())
+        .args(["inspect-deep", flac_out.to_str().unwrap()])
+        .output()
+        .unwrap();
+    assert!(deep.status.success());
+    let deep_txt = String::from_utf8_lossy(&deep.stdout);
+    assert!(deep_txt.contains("22050"));
 }

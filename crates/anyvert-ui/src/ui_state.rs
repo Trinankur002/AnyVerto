@@ -240,6 +240,14 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         is_multi_file: false,
     },
     ToolboxToolSpec {
+        id: "img-merge-pdf",
+        title: "Combine Images into PDF",
+        subtitle: "Assemble multiple raster images into a single clean PDF document.",
+        category: ToolboxCategory::Images,
+        accepted_hint: "2+ PNG/JPEG/WebP images",
+        is_multi_file: true,
+    },
+    ToolboxToolSpec {
         id: "audio-inspect",
         title: "Audio & Waveform Inspector",
         subtitle: "Inspect codec, sample rate, channels, tags (lofty), and waveform peaks.",
@@ -296,6 +304,30 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         is_multi_file: false,
     },
     ToolboxToolSpec {
+        id: "pdf-merge",
+        title: "Merge PDF Documents",
+        subtitle: "Combine multiple PDFs into a single merged document.",
+        category: ToolboxCategory::Documents,
+        accepted_hint: "2+ .pdf files",
+        is_multi_file: true,
+    },
+    ToolboxToolSpec {
+        id: "pdf-strip-meta",
+        title: "Strip PDF Metadata",
+        subtitle: "Remove /Info author, producer, and XMP streams from a PDF.",
+        category: ToolboxCategory::Documents,
+        accepted_hint: ".pdf",
+        is_multi_file: false,
+    },
+    ToolboxToolSpec {
+        id: "office-extract-media",
+        title: "Extract Office / EPUB Media",
+        subtitle: "Unpack embedded images and media from DOCX, PPTX, XLSX, ODT, or EPUB.",
+        category: ToolboxCategory::Documents,
+        accepted_hint: "DOCX, PPTX, XLSX, ODT, EPUB",
+        is_multi_file: false,
+    },
+    ToolboxToolSpec {
         id: "archive-list",
         title: "List Archive Entries",
         subtitle: "Browse archived files, paths, and uncompressed/compressed sizes.",
@@ -318,6 +350,22 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         category: ToolboxCategory::Archives,
         accepted_hint: "ZIP, 7Z, TAR, TAR.GZ, TAR.XZ, TAR.BZ2, RAR",
         is_multi_file: false,
+    },
+    ToolboxToolSpec {
+        id: "archive-create",
+        title: "Create ZIP Archive",
+        subtitle: "Package one or more selected files cleanly into a compressed ZIP archive.",
+        category: ToolboxCategory::Archives,
+        accepted_hint: "Any files",
+        is_multi_file: true,
+    },
+    ToolboxToolSpec {
+        id: "cbz-create",
+        title: "Create Comic Book Archive (CBZ)",
+        subtitle: "Bundle sorted images into a standard .cbz comic archive.",
+        category: ToolboxCategory::Archives,
+        accepted_hint: "2+ PNG/JPEG/WebP images",
+        is_multi_file: true,
     },
     ToolboxToolSpec {
         id: "epub-inspect",
@@ -373,6 +421,30 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         subtitle: "Reassemble .part001, .part002… chunks back into the original file.",
         category: ToolboxCategory::FileUtilities,
         accepted_hint: "Select all .partXXX files",
+        is_multi_file: true,
+    },
+    ToolboxToolSpec {
+        id: "data-merge-csv",
+        title: "Merge CSV Files",
+        subtitle: "Concatenate CSV tables while deduplicating matching header rows.",
+        category: ToolboxCategory::FileUtilities,
+        accepted_hint: "2+ .csv files",
+        is_multi_file: true,
+    },
+    ToolboxToolSpec {
+        id: "data-merge-text",
+        title: "Merge Text Files",
+        subtitle: "Stream-concatenate plain text or log files cleanly into one file.",
+        category: ToolboxCategory::FileUtilities,
+        accepted_hint: "2+ text files",
+        is_multi_file: true,
+    },
+    ToolboxToolSpec {
+        id: "file-dedup",
+        title: "Find SHA-256 Duplicates",
+        subtitle: "Scan selected files and report exact byte-identical duplicates without deleting anything.",
+        category: ToolboxCategory::FileUtilities,
+        accepted_hint: "2+ files",
         is_multi_file: true,
     },
 ];
@@ -487,5 +559,11 @@ mod tests {
         assert!(supports_deep_inspection(FileFormat::GeoJson));
         assert!(supports_deep_inspection(FileFormat::Ttf));
         assert!(!supports_deep_inspection(FileFormat::Csv));
+
+        let mut seen = std::collections::HashSet::new();
+        for tool in TOOLBOX_TOOLS {
+            assert!(seen.insert(tool.id), "duplicate toolbox id: {}", tool.id);
+        }
+        assert!(TOOLBOX_TOOLS.len() >= 30);
     }
 }

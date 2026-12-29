@@ -24,8 +24,8 @@
   - [x] Atomic JSON persistence (`%LOCALAPPDATA%\Anyvert\history.json` & `settings.json`, pluggable for SQLite later).
   - [x] **History** tab with reveal buttons & clear; **Settings** tab with output folder reset & conflict toggle.
   - [x] Two-phase **Sequential Rename** with Windows collision safety & **Undo Rename**.
-  - [x] **SHA-256 Duplicate Finder** & **EXIF/XMP/TIFF Metadata Stripping** (`little_exif`).
-  - [ ] SQLite backend (`rusqlite`), metadata inspection viewer, conversion presets.
+  - [x] **SHA-256 Duplicate Finder**, **EXIF/XMP/TIFF Metadata Stripping** (`little_exif`), **Deep Metadata Inspection Viewer**, and **Saved Conversion Presets** (`settings.json`).
+  - [ ] SQLite backend (`rusqlite`) — deferred pending measurable JSON persistence bottleneck (tracked in [`docs/NEXT_PHASE_ROADMAP.md`](docs/NEXT_PHASE_ROADMAP.md)).
 - [x] **Phase 6 — Conversion Ecosystem Audit & Expansion (v0.4.0, Phases 1–3)**
   - [x] Audited 15 format domains (`docs/CONVERSION_COVERAGE.md`) and built directed-edge compatibility engine (`ConversionEdgeDescriptor`, `OperationSemantic`, `ConversionFidelity`, `FormatCapabilities`).
   - [x] Fixed 10 phantom registry pairs, `Base64 → Base64`, `.m4a`/`.xls` detection, magic-byte metadata stripping, XML entity decoding, media collision safety, and CLI parity.
@@ -54,17 +54,20 @@
   - [x] **Output Destination Modes (Settings):** Added **`Ask every time`**, **`Default output folder`**, and **`Same folder as source`** (`OutputMode`).
   - [x] **Navigation Cleanup & About Page:** Removed the dedicated **`Engines`** sidebar page and **`100% Offline`** sidebar card; moved engine inventory, offline architecture info, version, edition, license, and credits into **`About`**.
   - [ ] **Installer Format Upgrade:** Optional native `.msi` or standalone setup `.exe` wrapper (currently PowerShell installer inside `.zip`).
-  - [ ] **Searchable Toolbox & Deep Inspectors:** Expand navigation (`ActivePage`) beyond `Workspace`, `History`, `Settings`, `About` into `Home`, `Toolbox`, `Conversion`, `Queue`, `History`, `Automation`, `Settings`, and `About`; wire all deep inspectors (PDF, EXIF, audio tags, archive entries, EPUB DRM, 3D mesh, GIS, font tables) into the GPUI UI; add favorites, recent tools, and `Ctrl+K` command palette.
-  - [ ] **Presets, Recipes, Previews & Storage:** Named conversion presets, multi-step recipes, before/after previews with labeled size estimates, opt-in watch folders, and SQLite persistence (`rusqlite`).
-- [ ] **Phase 6 — Multi-Theme Design System & Release Hardening**
-  - [x] **Selectable Visual Themes / Design Languages:** Live-switching themes implemented in `theme.rs`:
+  - [x] **Searchable Toolbox & Deep Inspectors (`v0.7.0–v1.0.1`):** Expanded navigation to `Home`, `Queue`, `Toolbox`, `History`, `Settings`, `About`; wired all deep inspectors (PDF, EXIF, audio waveform + `lofty` tags, video container, archive entries, EPUB DRM, 3D mesh bounds, GIS CRS/bounds, font tables) + 31 Toolbox tools and `Ctrl+K` Command Palette.
+  - [ ] **Recipes, Previews & Watch Folders (`v1.3.0+`):** Multi-step conversion recipes, before/after previews with labeled size estimates, opt-in watch folders, and benchmark-gated SQLite persistence (`rusqlite`).
+- [x] **Phase 6 — Multi-Theme Design System & Baseline Release (`v0.6.0–v1.0.1`)**
+  - [x] **Selectable Visual Themes / Design Languages:** Live-switching themes implemented in `crates/anyvert-ui/src/theme/`:
     - **Obsidian Dark** (signature dark slate & indigo)
     - **Native Windows** (Fluent / WinUI-inspired)
     - **Android Jetpack Material 3 You** (tonal surfaces & expressive violet accent)
-    - **Apple Glassmorphism** (translucent layered frosted surfaces)
-    - **Minimalist** (clean light paper & ink layout)
-  - [ ] **Appearance Polarity:** Independent Dark / Light / System polarity toggle per theme.
-  - [ ] **Hardening & Release:** Compiled `IExplorerCommand` COM DLL (`anyvert_shell_ext.dll`) for native Win11 top-level menu, property/fuzz tests for parsers/archives, binary size & startup benchmarks, and code-signed release builds.
+    - **Apple Glassmorphism** (five-tier frosted glass materials + native blur-behind)
+    - **Minimalist** (clean paper & ink layout)
+  - [x] **Appearance Polarity:** Independent **Light / Dark / System** polarity toggle per theme tracking Windows appearance live.
+  - [x] **Baseline Benchmarks & Corpus Tests (`v0.8.0–v1.0.0`):** Multi-domain valid/malformed corpus (`conversion_corpus.rs`), CLI E2E suite (`cli_e2e.rs`), and Windows x64 benchmarks (`docs/BENCHMARKS.md`).
+- [ ] **Post-`v1.0` Hardening, Formats & Shell Integration (`v1.1.0–v1.4.0`)**
+  - [ ] Quality & Reliability suite (`Q1`–`Q7`: crash recovery, >600 MiB stress, parser fuzzing, GUI state tests, parity matrix, installer E2E).
+  - [ ] Compiled `IExplorerCommand` COM DLL (`anyvert_shell_ext.dll`) + code-signed release builds (`v1.4.0`).
 - [ ] **Phase 7 — Product Showcase & Download Website (`website/`)**
   - [ ] Create a simple, professional, modern, polished marketing website in a dedicated separate folder (`website/`) to advertise AnyVert.
   - [ ] Highlight core value proposition (100% offline, zero external apps, 10 native engines, 96 formats, 657 directed conversion edges, per-file settings, 5 visual themes, optional CLI).

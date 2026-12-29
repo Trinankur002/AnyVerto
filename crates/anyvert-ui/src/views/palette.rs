@@ -53,10 +53,14 @@ pub fn render_command_palette(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) ->
         .absolute()
         .inset_0()
         .bg(rgba(0x00000058))
+        .occlude()
         .flex()
         .flex_col()
         .items_center()
         .pt(px(86.0))
+        .on_scroll(|_, _, cx| {
+            cx.stop_propagation();
+        })
         .on_click(cx.listener(|this, _, _, cx| {
             this.palette_open = false;
             cx.notify();
@@ -94,7 +98,16 @@ pub fn render_command_palette(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) ->
                                     app.palette_query.clone()
                                 }),
                         )
-                        .child(kbd_chip("Esc")),
+                        .child(
+                            div()
+                                .id("palette-esc-btn")
+                                .cursor_pointer()
+                                .child(kbd_chip("Esc"))
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.palette_open = false;
+                                    cx.notify();
+                                })),
+                        ),
                 )
                 // Results list
                 .child(
