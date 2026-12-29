@@ -2,6 +2,16 @@
 
 All notable changes to Anyvert will be documented in this file.
 
+## [0.6.1] - 2026-12-29 (Unified In-App CLI Management & Deduplicated Release Assets)
+
+### Added
+- **In-App CLI Install / Remove / PATH Controls (Both Portable & Setup)**: Any GUI build can now click **`Install CLI`** in **Settings → Optional CLI Tool** to download `AnyVert-CLI-v<version>-win64.exe` into `%LOCALAPPDATA%\Anyvert\bin\anyvert-cli.exe` (PE-header verified, non-blocking background thread, no Admin/UAC required), toggle **`Add to PATH`** / **`Remove from PATH`**, and click **`Remove CLI`** to uninstall cleanly.
+- **Self-Explanatory, Zero-Duplicate Release Assets**: Release workflows now publish exactly 3 distinct files plus checksums:
+  - `AnyVert-v<version>-Portable-win64.zip` (GUI only)
+  - `AnyVert-v<version>-Setup-win64.zip` (Windows installer; optionally downloads the CLI instead of bundling a duplicate copy)
+  - `AnyVert-CLI-v<version>-win64.exe` (optional standalone CLI)
+  - `SHA256SUMS.txt`
+
 ## [0.6.0] - 2026-12-29 (Multi-Theme Design System Reconstruction, Light/Dark/System Polarity & Apple Liquid Glass)
 
 ### Added

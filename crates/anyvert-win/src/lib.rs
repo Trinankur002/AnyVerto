@@ -109,6 +109,7 @@ pub fn launch_uninstall(
     #[cfg(windows)]
     {
         let _ = remove_context_menu_entries();
+        let _ = set_dir_in_user_path(&managed_cli_dir(), false);
         match kind {
             InstallKind::Installed => {
                 if let Some(dir) = exe_path.parent() {
@@ -150,6 +151,110 @@ pub fn launch_uninstall(
         let _ = (kind, exe_path, data_dir);
         Ok(())
     }
+}
+
+/// Default per-user directory where the optional `anyvert-cli.exe` is installed
+/// (shared cleanly across both Portable and Installed GUI builds — no Admin required).
+pub fn managed_cli_dir() -> PathBuf {
+    std::env::var_os("LOCALAPPDATA")
+        .map(PathBuf::from)
+        .unwrap_or_else(|| PathBuf::from("."))
+        .join("Anyvert")
+        .join("bin")
+}
+
+/// Finds an installed `anyvert-cli.exe` either in `%LOCALAPPDATA%\Anyvert\bin`
+/// or alongside the running GUI executable.
+pub fn find_installed_cli(gui_exe_path: Option<&Path>) -> Option<PathBuf> {
+    let managed = managed_cli_dir().join("anyvert-cli.exe");
+    if managed.exists() {
+        return Some(managed);
+    }
+    if let Some(dir) = gui_exe_path.and_then(|p| p.parent()) {
+        let sibling = dir.join("anyvert-cli.exe");
+        if sibling.exists() {
+            return Some(sibling);
+        }
+    }
+    None
+}
+
+/// Downloads the optional `AnyVert-CLI-v{version}-win64.exe` from GitHub Releases into
+/// `%LOCALAPPDATA%\Anyvert\bin\anyvert-cli.exe` (no Admin required), verifies its PE header,
+/// and optionally adds its folder to the user's `PATH`.
+pub fn download_cli_from_github(version: &str, add_to_path: bool) -> std::io::Result<PathBuf> {
+    #[cfg(windows)]
+    {
+        let bin_dir = managed_cli_dir();
+        std::fs::create_dir_all(&bin_dir)?;
+        let final_path = bin_dir.join("anyvert-cli.exe");
+        let part_path = bin_dir.join("anyvert-cli.exe.part");
+        let url_exact = format!(
+            "https://github.com/Trinankur002/AnyVert/releases/download/v{version}/AnyVert-CLI-v{version}-win64.exe"
+        );
+        let url_fallback = format!(
+            "https://github.com/Trinankur002/AnyVert/releases/download/v{version}/anyvert-cli.exe"
+        );
+        let part_esc = part_path.to_string_lossy().replace('\'', "''");
+        let script = format!(
+            "$ErrorActionPreference = 'Stop'; \
+             [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12; \
+             try {{ Invoke-WebRequest -UseBasicParsing -Uri '{url_exact}' -OutFile '{part_esc}' }} \
+             catch {{ Invoke-WebRequest -UseBasicParsing -Uri '{url_fallback}' -OutFile '{part_esc}' }}"
+        );
+        let status = std::process::Command::new("powershell.exe")
+            .args(["-NoProfile", "-WindowStyle", "Hidden", "-Command", &script])
+            .status()?;
+        if !status.success() {
+            let _ = std::fs::remove_file(&part_path);
+            return Err(std::io::Error::other(format!(
+                "Download failed (exit code {:?}). Check your internet connection or release v{version}.",
+                status.code()
+            )));
+        }
+
+        // Verify downloaded file is a non-empty Windows PE executable ("MZ" header).
+        let header = std::fs::read(&part_path)?;
+        if header.len() < 1024 || !header.starts_with(b"MZ") {
+            let _ = std::fs::remove_file(&part_path);
+            return Err(std::io::Error::new(
+                std::io::ErrorKind::InvalidData,
+                "Downloaded file is not a valid Windows executable.",
+            ));
+        }
+
+        if final_path.exists() {
+            let _ = std::fs::remove_file(&final_path);
+        }
+        std::fs::rename(&part_path, &final_path)?;
+
+        if add_to_path {
+            let _ = set_dir_in_user_path(&bin_dir, true);
+        }
+        Ok(final_path)
+    }
+    #[cfg(not(windows))]
+    {
+        let _ = (version, add_to_path);
+        Err(std::io::Error::new(
+            std::io::ErrorKind::Unsupported,
+            "CLI download is only implemented on Windows.",
+        ))
+    }
+}
+
+/// Removes an installed `anyvert-cli.exe` and cleans its directory out of user `PATH`.
+pub fn remove_installed_cli(cli_path: &Path) -> std::io::Result<()> {
+    if let Some(dir) = cli_path.parent() {
+        let managed = managed_cli_dir();
+        if dir == managed || dir.join("anyvert-cli.exe").exists() {
+            let _ = set_dir_in_user_path(dir, false);
+        }
+    }
+    if cli_path.exists() {
+        std::fs::remove_file(cli_path)?;
+    }
+    Ok(())
 }
 
 /// Checks whether `dir` is currently present in the user's persistent `PATH` environment variable.

@@ -57,33 +57,31 @@ jobs:
       - name: Build release binaries
         run: cargo build --release --workspace
 
-      - name: Package portable (GUI-only) & installer (optional CLI/PATH) zips
+      - name: Package Portable, Setup & standalone CLI (zero duplicates)
         shell: pwsh
         run: |
           $tag = "${{ github.ref_name }}".TrimStart('v')
           .\scripts\build-portable.ps1 -Version $tag
           .\scripts\build-installer.ps1 -Version $tag
+          Copy-Item "target/release/anyvert-cli.exe" "dist/AnyVert-CLI-v$tag-win64.exe" -Force
 
       - name: Generate SHA-256 checksums
         shell: pwsh
         run: |
-          $files = @(
-            "target/release/anyvert-ui.exe",
-            "target/release/anyvert-cli.exe"
-          ) + (Get-ChildItem -Path "dist/*.zip" | ForEach-Object { $_.FullName })
+          $files = Get-ChildItem -Path "dist" -File | Sort-Object Name | ForEach-Object { $_.FullName }
           $lines = foreach ($f in $files) {
             $h = Get-FileHash -Path $f -Algorithm SHA256
             $name = Split-Path -Path $f -Leaf
             "$($h.Hash)  $name"
           }
-          $lines | Set-Content -Path "SHA256SUMS.txt" -Encoding utf8
+          $lines | Set-Content -Path "dist/SHA256SUMS.txt" -Encoding utf8
 
-      - name: Upload binaries & packages to GitHub Release
+      - name: Upload unique release assets to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
-            target/release/anyvert-ui.exe
-            target/release/anyvert-cli.exe
-            dist/*.zip
-            SHA256SUMS.txt
+            dist/AnyVert-v*-Portable-win64.zip
+            dist/AnyVert-v*-Setup-win64.zip
+            dist/AnyVert-CLI-v*-win64.exe
+            dist/SHA256SUMS.txt
           generate_release_notes: false

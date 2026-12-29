@@ -84,15 +84,16 @@ Every theme defines its own typography, corner radii, borders, elevation, naviga
 
 ## Downloads
 
-Choose whichever distribution fits you best on the [Releases](https://github.com/Trinankur002/AnyVert/releases) page (Windows 11 x64):
+Three clean, self-explanatory assets — **zero duplicates** — on the [Releases](https://github.com/Trinankur002/AnyVert/releases) page (Windows 11 x64):
 
-- **`AnyVert-v0.6.0-portable-win64.zip`** — Portable GUI-only bundle (no installer, no CLI required)
-- **`AnyVert-v0.6.0-installer-win64.zip`** — Includes `Install-AnyVert.ps1` with optional **`Convert to...`** Explorer context menu (Admin/UAC), optional **`anyvert-cli.exe`**, and optional user **`PATH`** setup
-- **`anyvert-ui.exe`** — Standalone portable desktop executable
-- **`anyvert-cli.exe`** — Optional standalone command-line utility
-- **`SHA256SUMS.txt`** — Verification checksums for all release artifacts
+| File | Description |
+| :--- | :--- |
+| **`AnyVert-v0.6.1-Portable-win64.zip`** | **Portable desktop app (GUI only)** — unzip and run `anyvert-ui.exe` with no installation. |
+| **`AnyVert-v0.6.1-Setup-win64.zip`** | **Windows installer package** — Start Menu shortcut, Add/Remove Programs uninstall entry, optional Explorer **`Convert to...`** right-click menu (Admin/UAC), and optional CLI setup. |
+| **`AnyVert-CLI-v0.6.1-win64.exe`** | **Optional standalone CLI tool** — run directly in a terminal, or install/remove automatically from inside **Settings → Optional CLI Tool** on *either* Portable or Installed builds. |
+| **`SHA256SUMS.txt`** | SHA-256 verification checksums for all three files above. |
 
-Both portable and installed editions include a version-aware **Remove / Uninstall** button under **Settings → Edition & Uninstall**.
+No matter which GUI edition you choose (Portable or Setup), you can click **Install CLI**, **Add / Remove from PATH**, or **Remove CLI** anytime inside **Settings**. Both editions also include a version-aware **Remove / Uninstall AnyVert** button under **Settings → Edition & Uninstall**.
 
 ---
 

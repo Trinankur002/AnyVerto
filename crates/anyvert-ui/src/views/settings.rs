@@ -553,49 +553,81 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
                         ),
                         setting_row(
                             "Optional CLI Tool (anyvert-cli.exe)",
-                            if app.cli_available {
-                                if app.cli_in_path {
-                                    "anyvert-cli.exe is present and its folder is on your user PATH."
-                                } else {
-                                    "anyvert-cli.exe is present next to this app (not yet added to user PATH)."
+                            &match &app.cli_path {
+                                Some(path) if app.cli_in_path => format!(
+                                    "Installed at {} and added to your user PATH.",
+                                    path.display()
+                                ),
+                                Some(path) => format!(
+                                    "Installed at {} (not yet on your user PATH).",
+                                    path.display()
+                                ),
+                                None if app.cli_installing => {
+                                    "Downloading AnyVert CLI from GitHub Releases into %LOCALAPPDATA%\\Anyvert\\bin…".to_string()
                                 }
-                            } else {
-                                "Not installed alongside this GUI build. Download optional anyvert-cli.exe or run installer with -IncludeCli."
+                                None => {
+                                    "Not installed. Install the optional headless CLI for terminal/scripting workflows (works on both Portable and Installed builds).".to_string()
+                                }
                             },
-                            if app.cli_available {
-                                if app.cli_in_path {
-                                    secondary_btn(
-                                        "set-cli-path-rm",
-                                        "Remove from PATH",
-                                        Some(icons::TRASH),
-                                    )
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.toggle_cli_in_path(cx);
-                                    }))
-                                    .into_any_element()
-                                } else {
-                                    primary_btn(
-                                        "set-cli-path-add",
-                                        "Add to PATH",
-                                        Some(icons::PLUS),
-                                    )
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.toggle_cli_in_path(cx);
-                                    }))
-                                    .into_any_element()
-                                }
-                            } else {
+                            if app.cli_path.is_some() {
                                 div()
-                                    .px_2p5()
-                                    .py(px(4.0))
-                                    .rounded(metrics::radius_pill())
-                                    .bg(colors::bg_control())
-                                    .border_1()
-                                    .border_color(colors::border_subtle())
-                                    .text_xs()
-                                    .text_color(colors::text_muted())
-                                    .child("Optional (Not bundled)")
+                                    .flex()
+                                    .flex_row()
+                                    .items_center()
+                                    .gap_2()
+                                    .child(if app.cli_in_path {
+                                        secondary_btn(
+                                            "set-cli-path-rm",
+                                            "Remove from PATH",
+                                            None,
+                                        )
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.toggle_cli_in_path(cx);
+                                        }))
+                                        .into_any_element()
+                                    } else {
+                                        primary_btn(
+                                            "set-cli-path-add",
+                                            "Add to PATH",
+                                            Some(icons::PLUS),
+                                        )
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.toggle_cli_in_path(cx);
+                                        }))
+                                        .into_any_element()
+                                    })
+                                    .child(
+                                        secondary_btn(
+                                            "set-cli-uninstall",
+                                            "Remove CLI",
+                                            Some(icons::TRASH),
+                                        )
+                                        .on_click(cx.listener(|this, _, _, cx| {
+                                            this.remove_cli(cx);
+                                        })),
+                                    )
                                     .into_any_element()
+                            } else if app.cli_installing {
+                                div()
+                                    .px_3()
+                                    .py_1p5()
+                                    .rounded(metrics::radius_pill())
+                                    .bg(colors::accent_soft())
+                                    .text_xs()
+                                    .font_weight(FontWeight::MEDIUM)
+                                    .text_color(colors::accent_text())
+                                    .child("Installing…")
+                                    .into_any_element()
+                            } else {
+                                primary_btn(
+                                    "set-cli-install",
+                                    "Install CLI",
+                                    Some(icons::PLUS),
+                                )
+                                .on_click(cx.listener(|this, _, _, cx| {
+                                    this.install_cli(cx);
+                                }))
+                                .into_any_element()
                             },
                             false,
                         ),

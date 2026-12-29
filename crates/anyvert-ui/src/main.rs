@@ -15,8 +15,9 @@ use anyvert_core::{
     OutputPolicy, ProgressEvent, model::format_bytes, plan_output_path,
 };
 use anyvert_win::{
-    InstallKind, detect_install_kind, install_context_menu_elevated, is_dir_in_user_path,
-    launch_uninstall, remove_context_menu_entries, set_dir_in_user_path, start_ipc_server,
+    InstallKind, detect_install_kind, download_cli_from_github, find_installed_cli,
+    install_context_menu_elevated, is_dir_in_user_path, launch_uninstall,
+    remove_context_menu_entries, remove_installed_cli, set_dir_in_user_path, start_ipc_server,
     try_forward_to_running_instance,
 };
 use components::{
@@ -70,8 +71,9 @@ pub struct AnyvertApp {
     pub install_kind: InstallKind,
     pub show_first_run_prompt: bool,
     pub confirm_uninstall: bool,
-    pub cli_available: bool,
+    pub cli_path: Option<PathBuf>,
     pub cli_in_path: bool,
+    pub cli_installing: bool,
     pub collision: CollisionPolicy,
     pub quality: u8,
     pub resize_idx: usize,
@@ -116,19 +118,12 @@ impl AnyvertApp {
         let install_kind = std::env::current_exe()
             .map(|p| detect_install_kind(&p))
             .unwrap_or(InstallKind::Portable);
-        let (cli_available, cli_in_path) = std::env::current_exe()
-            .ok()
-            .and_then(|p| p.parent().map(|d| d.to_path_buf()))
-            .map(|dir| {
-                let present = dir.join("anyvert-cli.exe").exists();
-                let in_path = if present {
-                    is_dir_in_user_path(&dir)
-                } else {
-                    false
-                };
-                (present, in_path)
-            })
-            .unwrap_or((false, false));
+        let exe_opt = std::env::current_exe().ok();
+        let cli_path = find_installed_cli(exe_opt.as_deref());
+        let cli_in_path = cli_path
+            .as_deref()
+            .and_then(|p| p.parent())
+            .is_some_and(is_dir_in_user_path);
         let show_first_run_prompt = !store.settings.first_run_context_menu_prompted;
 
         let mut app = Self {
@@ -141,8 +136,9 @@ impl AnyvertApp {
             install_kind,
             show_first_run_prompt,
             confirm_uninstall: false,
-            cli_available,
+            cli_path,
             cli_in_path,
+            cli_installing: false,
             collision: store.settings.collision,
             store,
             entries: Vec::new(),
@@ -287,8 +283,9 @@ impl AnyvertApp {
     }
 
     pub fn toggle_cli_in_path(&mut self, cx: &mut Context<Self>) {
-        let Some(dir) = std::env::current_exe()
-            .ok()
+        let Some(dir) = self
+            .cli_path
+            .as_deref()
             .and_then(|p| p.parent().map(|d| d.to_path_buf()))
         else {
             return;
@@ -312,6 +309,82 @@ impl AnyvertApp {
                 format!("Failed to update user PATH: {err}"),
                 cx,
             ),
+        }
+        cx.notify();
+    }
+
+    pub fn install_cli(&mut self, cx: &mut Context<Self>) {
+        if self.cli_installing {
+            return;
+        }
+        self.cli_installing = true;
+        self.push_toast(
+            ToastKind::Info,
+            format!("Downloading AnyVert CLI v{}…", views::about::APP_VERSION),
+            cx,
+        );
+        cx.notify();
+
+        let version = views::about::APP_VERSION;
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let res = download_cli_from_github(version, true);
+            let _ = tx.send(res);
+        });
+
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(120))
+                    .await;
+                if let Ok(result) = rx.try_recv() {
+                    let _ = this.update(cx, |app, cx| {
+                        app.cli_installing = false;
+                        match result {
+                            Ok(path) => {
+                                app.cli_in_path =
+                                    path.parent().is_some_and(is_dir_in_user_path);
+                                app.cli_path = Some(path);
+                                app.push_toast(
+                                    ToastKind::Success,
+                                    "Installed AnyVert CLI and added it to your user PATH (open a new terminal to run anyvert-cli).",
+                                    cx,
+                                );
+                            }
+                            Err(err) => {
+                                app.push_toast(
+                                    ToastKind::Error,
+                                    format!("Failed to install CLI: {err}"),
+                                    cx,
+                                );
+                            }
+                        }
+                        cx.notify();
+                    });
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    pub fn remove_cli(&mut self, cx: &mut Context<Self>) {
+        let Some(path) = self.cli_path.clone() else {
+            return;
+        };
+        match remove_installed_cli(&path) {
+            Ok(()) => {
+                self.cli_path = None;
+                self.cli_in_path = false;
+                self.push_toast(
+                    ToastKind::Success,
+                    "Removed AnyVert CLI and cleaned it from your user PATH.",
+                    cx,
+                );
+            }
+            Err(err) => {
+                self.push_toast(ToastKind::Error, format!("Failed to remove CLI: {err}"), cx)
+            }
         }
         cx.notify();
     }
