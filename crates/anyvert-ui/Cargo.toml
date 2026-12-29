@@ -4,6 +4,10 @@ version.workspace = true
 edition = "2024"
 license = "PolyForm-Noncommercial-1.0.0"
 
+[[bin]]
+name = "anyverto-ui"
+path = "src/main.rs"
+
 [dependencies]
 anyvert-app = { path = "../anyvert-app" }
 anyvert-core = { path = "../anyvert-core" }

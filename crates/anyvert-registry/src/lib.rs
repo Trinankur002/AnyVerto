@@ -131,7 +131,7 @@ impl CompatibilityMatrix {
         let mut out = String::new();
         out.push_str("# AnyVerto Format Compatibility Matrix\n\n");
         out.push_str(
-            "> Generated directly from `EngineRegistry` via `anyvert-cli matrix --markdown`.\n",
+            "> Generated directly from `EngineRegistry` via `anyverto-cli matrix --markdown`.\n",
         );
         out.push_str("> Every conversion edge listed here corresponds to a compiled, self-contained native engine path.\n\n");
         out.push_str("## Summary\n\n");

@@ -2,7 +2,7 @@ use std::fs;
 use std::process::Command;
 
 fn cli_exe() -> &'static str {
-    env!("CARGO_BIN_EXE_anyvert-cli")
+    env!("CARGO_BIN_EXE_anyverto-cli")
 }
 
 #[test]

@@ -799,7 +799,7 @@ impl AnyvertApp {
                                 app.push_toast(
                                     ToastKind::Success,
                                     if add {
-                                        "Added AnyVerto CLI folder to user PATH (open a new terminal to use anyvert-cli)."
+                                        "Added AnyVerto CLI folder to user PATH (open a new terminal to use anyverto-cli)."
                                     } else {
                                         "Removed AnyVerto CLI folder from user PATH."
                                     },
@@ -855,7 +855,7 @@ impl AnyvertApp {
                                 app.cli_path = Some(path);
                                 app.push_toast(
                                     ToastKind::Success,
-                                    "Installed AnyVerto CLI and added it to your user PATH (open a new terminal to run anyvert-cli).",
+                                    "Installed AnyVerto CLI and added it to your user PATH (open a new terminal to run anyverto-cli).",
                                     cx,
                                 );
                             }
@@ -3635,7 +3635,7 @@ fn collect_folder_files(dir: &Path, out: &mut Vec<PathBuf>, limit: usize) {
 }
 
 fn main() {
-    install_panic_hook("anyvert-ui");
+    install_panic_hook("anyverto-ui");
     log_info(
         "startup",
         &format!("AnyVerto UI v{} starting", env!("CARGO_PKG_VERSION")),

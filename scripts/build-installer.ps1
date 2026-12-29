@@ -1,9 +1,9 @@
 <#
 .SYNOPSIS
     Packages the Windows x64 Setup (installer) bundle for AnyVerto.
-    Does not bundle a duplicate copy of anyvert-cli.exe — if the user opts in,
+    Does not bundle a duplicate copy of anyverto-cli.exe — if the user opts in,
     Install-AnyVerto.ps1 downloads AnyVerto-CLI-v<version>-win64.exe from GitHub Releases
-    into %LOCALAPPDATA%\Anyvert\bin\anyvert-cli.exe (also manageable inside Settings).
+    into %LOCALAPPDATA%\Anyvert\bin\anyverto-cli.exe (also manageable inside Settings).
 #>
 param(
     [string]$Version
@@ -19,7 +19,7 @@ if (-not $Version) {
         throw 'Could not determine workspace version from Cargo.toml; pass -Version explicitly.'
     }
 }
-$uiExe = Join-Path $root 'target\release\anyvert-ui.exe'
+$uiExe = Join-Path $root 'target\release\anyverto-ui.exe'
 if (-not (Test-Path $uiExe)) {
     throw 'Run cargo build --release --workspace first.'
 }
@@ -64,7 +64,7 @@ if (-not `$NonInteractive) {
     }
 }
 
-Copy-Item (Join-Path `$PSScriptRoot 'anyvert-ui.exe') -Destination `$installDir -Force
+Copy-Item (Join-Path `$PSScriptRoot 'anyverto-ui.exe') -Destination `$installDir -Force
 Copy-Item (Join-Path `$PSScriptRoot 'scripts\*.ps1') -Destination (Join-Path `$installDir 'scripts') -Force
 Copy-Item (Join-Path `$PSScriptRoot 'uninstall.ps1') -Destination `$installDir -Force
 
@@ -73,9 +73,9 @@ if (`$IncludeCli) {
     `$assetName = 'AnyVerto-CLI-v$Version-win64.exe'
     `$cliUrl = "https://github.com/Trinankur002/AnyVerto/releases/download/v$Version/`$assetName"
     `$sumsUrl = 'https://github.com/Trinankur002/AnyVerto/releases/download/v$Version/SHA256SUMS.txt'
-    `$cliPart = Join-Path `$cliBinDir 'anyvert-cli.exe.part'
+    `$cliPart = Join-Path `$cliBinDir 'anyverto-cli.exe.part'
     `$sumsPart = Join-Path `$cliBinDir 'SHA256SUMS.txt.part'
-    `$cliDest = Join-Path `$cliBinDir 'anyvert-cli.exe'
+    `$cliDest = Join-Path `$cliBinDir 'anyverto-cli.exe'
     Write-Host "Downloading checksums and AnyVerto CLI from `$cliUrl ..." -ForegroundColor Cyan
     [Net.ServicePointManager]::SecurityProtocol = [Net.SecurityProtocolType]::Tls12
     Invoke-WebRequest -UseBasicParsing -Uri `$sumsUrl -OutFile `$sumsPart
@@ -117,7 +117,7 @@ if (Test-Path -LiteralPath `$legacyStartMenu) { Remove-Item -LiteralPath `$legac
 `$startMenu = Join-Path `$env:APPDATA 'Microsoft\Windows\Start Menu\Programs\AnyVerto.lnk'
 `$ws = New-Object -ComObject WScript.Shell
 `$sc = `$ws.CreateShortcut(`$startMenu)
-`$sc.TargetPath = Join-Path `$installDir 'anyvert-ui.exe'
+`$sc.TargetPath = Join-Path `$installDir 'anyverto-ui.exe'
 `$sc.WorkingDirectory = `$installDir
 `$sc.Description = 'AnyVerto - An all-in-one, offline-first Windows file utility toolkit'
 `$sc.Save()
@@ -129,13 +129,13 @@ Set-ItemProperty -Path `$unKey -Name 'DisplayName' -Value 'AnyVerto'
 Set-ItemProperty -Path `$unKey -Name 'DisplayVersion' -Value '$Version'
 Set-ItemProperty -Path `$unKey -Name 'Publisher' -Value 'Trinankur002'
 Set-ItemProperty -Path `$unKey -Name 'InstallLocation' -Value `$installDir
-Set-ItemProperty -Path `$unKey -Name 'DisplayIcon' -Value (Join-Path `$installDir 'anyvert-ui.exe')
+Set-ItemProperty -Path `$unKey -Name 'DisplayIcon' -Value (Join-Path `$installDir 'anyverto-ui.exe')
 Set-ItemProperty -Path `$unKey -Name 'UninstallString' -Value "powershell.exe -NoProfile -ExecutionPolicy Bypass -File `"`$installDir\uninstall.ps1`""
 Set-ItemProperty -Path `$unKey -Name 'NoModify' -Value 1 -Type DWord
 Set-ItemProperty -Path `$unKey -Name 'NoRepair' -Value 1 -Type DWord
 
 if (`$AddContextMenu) {
-    & (Join-Path `$installDir 'scripts\install-context-menu.ps1') -Mode ElevatedRegistry -ExePath (Join-Path `$installDir 'anyvert-ui.exe')
+    & (Join-Path `$installDir 'scripts\install-context-menu.ps1') -Mode ElevatedRegistry -ExePath (Join-Path `$installDir 'anyverto-ui.exe')
 }
 Write-Host "Installed AnyVerto v$Version to `$installDir" -ForegroundColor Green
 "@
@@ -163,8 +163,13 @@ if ($cur) {
     }
     [Environment]::SetEnvironmentVariable('Path', ($parts -join ';'), 'User')
 }
-if ($RemoveCli -and (Test-Path -LiteralPath (Join-Path $cliBinDir 'anyvert-cli.exe'))) {
-    Remove-Item -LiteralPath (Join-Path $cliBinDir 'anyvert-cli.exe') -Force
+if ($RemoveCli) {
+    foreach ($cliName in @('anyverto-cli.exe', 'anyvert-cli.exe')) {
+        $cliFile = Join-Path $cliBinDir $cliName
+        if (Test-Path -LiteralPath $cliFile) {
+            Remove-Item -LiteralPath $cliFile -Force
+        }
+    }
 }
 if ($RemoveUserData -and (Test-Path -LiteralPath $dataDir)) {
     Get-ChildItem -LiteralPath $dataDir -Force | Where-Object { $_.Name -ne 'bin' } | Remove-Item -Recurse -Force

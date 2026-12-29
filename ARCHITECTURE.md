@@ -13,7 +13,7 @@ anyvert-app       Orchestration, parallel worker pool, Smart Actions, 10 native 
                   SHA-256 dedup, sequential rename, local JSON store
 anyvert-win       Per-user single-instance mutex + hardened DACL named-pipe IPC,
                   SHA-256-verified CLI install/PATH helpers & Reveal in Explorer
-anyvert-cli       Headless CLI (anyvert-cli.exe) for scripting and verification
+anyvert-cli       Headless CLI (anyverto-cli.exe) for scripting and verification
 anyvert-ui        GPUI 0.3.0 multi-theme desktop interface (Home, Queue, Toolbox,
                   History, Settings, About, Ctrl+K Command Palette)
 ```

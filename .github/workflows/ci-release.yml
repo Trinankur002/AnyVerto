@@ -63,7 +63,7 @@ jobs:
           $tag = "${{ github.ref_name }}".TrimStart('v')
           .\scripts\build-portable.ps1 -Version $tag
           .\scripts\build-installer.ps1 -Version $tag
-          Copy-Item "target/release/anyvert-cli.exe" "dist/AnyVerto-CLI-v$tag-win64.exe" -Force
+          Copy-Item "target/release/anyverto-cli.exe" "dist/AnyVerto-CLI-v$tag-win64.exe" -Force
 
       - name: Generate SHA-256 checksums
         shell: pwsh

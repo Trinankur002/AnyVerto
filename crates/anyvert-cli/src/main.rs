@@ -20,7 +20,7 @@ use std::process::ExitCode;
 use std::sync::atomic::AtomicBool;
 
 fn main() -> ExitCode {
-    install_panic_hook("anyvert-cli");
+    install_panic_hook("anyverto-cli");
     let args: Vec<String> = env::args().skip(1).collect();
     if args.is_empty() || matches!(args[0].as_str(), "-h" | "--help" | "help") {
         print_help();
@@ -71,36 +71,36 @@ fn print_help() {
     println!(
         "AnyVerto CLI (100% self-contained offline-first Windows file utility toolkit)\n\n\
          USAGE:\n  \
-           anyvert-cli engines\n  \
-           anyvert-cli matrix [--json | --markdown] [--out <file>]\n  \
-           anyvert-cli inspect <file>...\n  \
-           anyvert-cli inspect-deep <file>...\n  \
-           anyvert-cli convert --to <format> [--out-dir <dir>] [--quality <1-100>] [--width <px>] [--height <px>] [--rotate <90|180|270>] [--flip-h] [--flip-v] [--crop <x,y,w,h>] [--strip-meta] [--bit-depth <16|24>] [--sample-rate <hz>] [--channels <1|2>] [--sheet <idx>] [--shift-ms <n>] [--fps-scale <f>] [--jobs <1-8>] [--skip-existing | --overwrite] <file>...\n  \
-           anyvert-cli merge-pdf --out <output.pdf> [--quality <1-100>] <image>...\n  \
-           anyvert-cli pdf-inspect <file.pdf>\n  \
-           anyvert-cli pdf-merge --out <output.pdf> <file.pdf>...\n  \
-           anyvert-cli pdf-split --out-dir <dir> <file.pdf>\n  \
-           anyvert-cli pdf-rotate --deg <90|180|270> --out <output.pdf> <file.pdf>\n  \
-           anyvert-cli pdf-strip-meta --out <output.pdf> <file.pdf>\n  \
-           anyvert-cli pdf-extract-images --out-dir <dir> <file.pdf>\n  \
-           anyvert-cli pdf-extract-text <file.pdf>\n  \
-           anyvert-cli office-extract-media --out-dir <dir> <docx|pptx|xlsx|odt>\n  \
-           anyvert-cli merge-csv --out <output.csv> [--keep-headers] <file.csv>...\n  \
-           anyvert-cli merge-text --out <output.txt> <file>...\n  \
-           anyvert-cli rename --prefix <name> [--start <n>] [--apply] <file>...\n  \
-           anyvert-cli dedup <file-or-dir>...\n  \
-           anyvert-cli archive-create --out <archive.zip|7z|tar|tar.gz|tar.xz> <file>...\n  \
-           anyvert-cli archive-extract --out-dir <dir> <archive.zip|cbz|7z|tar|cbt|tar.gz|tar.xz>\n  \
-           anyvert-cli archive-list <archive>\n  \
-           anyvert-cli archive-verify <archive>\n  \
-           anyvert-cli cbz-create --out <comic.cbz> <image>...\n  \
-           anyvert-cli chunk-split --out-dir <dir> --size <bytes> <file>\n  \
-           anyvert-cli chunk-join --out <file> <part>...\n  \
-           anyvert-cli contact-sheet [--cols <n>] [--thumb <px>] --out <sheet.png> <image>...\n  \
-           anyvert-cli tiff-split --out-dir <dir> <image.tiff>\n  \
-           anyvert-cli font-unpack-ttc --out-dir <dir> <font.ttc|otc>\n  \
-           anyvert-cli optimize-png [--out-dir <dir>] <image.png>...\n  \
-           anyvert-cli strip-meta [--out-dir <dir>] <image.jpg|png|webp|tiff>..."
+           anyverto-cli engines\n  \
+           anyverto-cli matrix [--json | --markdown] [--out <file>]\n  \
+           anyverto-cli inspect <file>...\n  \
+           anyverto-cli inspect-deep <file>...\n  \
+           anyverto-cli convert --to <format> [--out-dir <dir>] [--quality <1-100>] [--width <px>] [--height <px>] [--rotate <90|180|270>] [--flip-h] [--flip-v] [--crop <x,y,w,h>] [--strip-meta] [--bit-depth <16|24>] [--sample-rate <hz>] [--channels <1|2>] [--sheet <idx>] [--shift-ms <n>] [--fps-scale <f>] [--jobs <1-8>] [--skip-existing | --overwrite] <file>...\n  \
+           anyverto-cli merge-pdf --out <output.pdf> [--quality <1-100>] <image>...\n  \
+           anyverto-cli pdf-inspect <file.pdf>\n  \
+           anyverto-cli pdf-merge --out <output.pdf> <file.pdf>...\n  \
+           anyverto-cli pdf-split --out-dir <dir> <file.pdf>\n  \
+           anyverto-cli pdf-rotate --deg <90|180|270> --out <output.pdf> <file.pdf>\n  \
+           anyverto-cli pdf-strip-meta --out <output.pdf> <file.pdf>\n  \
+           anyverto-cli pdf-extract-images --out-dir <dir> <file.pdf>\n  \
+           anyverto-cli pdf-extract-text <file.pdf>\n  \
+           anyverto-cli office-extract-media --out-dir <dir> <docx|pptx|xlsx|odt>\n  \
+           anyverto-cli merge-csv --out <output.csv> [--keep-headers] <file.csv>...\n  \
+           anyverto-cli merge-text --out <output.txt> <file>...\n  \
+           anyverto-cli rename --prefix <name> [--start <n>] [--apply] <file>...\n  \
+           anyverto-cli dedup <file-or-dir>...\n  \
+           anyverto-cli archive-create --out <archive.zip|7z|tar|tar.gz|tar.xz> <file>...\n  \
+           anyverto-cli archive-extract --out-dir <dir> <archive.zip|cbz|7z|tar|cbt|tar.gz|tar.xz>\n  \
+           anyverto-cli archive-list <archive>\n  \
+           anyverto-cli archive-verify <archive>\n  \
+           anyverto-cli cbz-create --out <comic.cbz> <image>...\n  \
+           anyverto-cli chunk-split --out-dir <dir> --size <bytes> <file>\n  \
+           anyverto-cli chunk-join --out <file> <part>...\n  \
+           anyverto-cli contact-sheet [--cols <n>] [--thumb <px>] --out <sheet.png> <image>...\n  \
+           anyverto-cli tiff-split --out-dir <dir> <image.tiff>\n  \
+           anyverto-cli font-unpack-ttc --out-dir <dir> <font.ttc|otc>\n  \
+           anyverto-cli optimize-png [--out-dir <dir>] <image.png>...\n  \
+           anyverto-cli strip-meta [--out-dir <dir>] <image.jpg|png|webp|tiff>..."
     );
 }
 
@@ -643,7 +643,7 @@ fn cmd_merge_pdf(args: &[String]) -> ExitCode {
 
 fn cmd_pdf_inspect(args: &[String]) -> ExitCode {
     let Some(p) = args.first() else {
-        eprintln!("Usage: anyvert-cli pdf-inspect <file.pdf>");
+        eprintln!("Usage: anyverto-cli pdf-inspect <file.pdf>");
         return ExitCode::FAILURE;
     };
     match inspect_pdf(&PathBuf::from(p)) {
@@ -664,7 +664,7 @@ fn cmd_pdf_inspect(args: &[String]) -> ExitCode {
 fn cmd_pdf_merge(args: &[String]) -> ExitCode {
     let (out, inputs) = parse_out_and_files(args);
     let Some(out_path) = out else {
-        eprintln!("Usage: anyvert-cli pdf-merge --out <output.pdf> <file.pdf>...");
+        eprintln!("Usage: anyverto-cli pdf-merge --out <output.pdf> <file.pdf>...");
         return ExitCode::FAILURE;
     };
     match merge_pdfs(&inputs, &out_path, false) {
@@ -687,7 +687,7 @@ fn cmd_pdf_merge(args: &[String]) -> ExitCode {
 fn cmd_pdf_split(args: &[String]) -> ExitCode {
     let (out_dir, files) = parse_out_dir_and_files(args);
     let (Some(out_dir), Some(pdf)) = (out_dir, files.first()) else {
-        eprintln!("Usage: anyvert-cli pdf-split --out-dir <dir> <file.pdf>");
+        eprintln!("Usage: anyverto-cli pdf-split --out-dir <dir> <file.pdf>");
         return ExitCode::FAILURE;
     };
     match split_pdf_pages(pdf, &out_dir) {
@@ -728,7 +728,9 @@ fn cmd_pdf_rotate(args: &[String]) -> ExitCode {
         }
     }
     let (Some(src), Some(dest)) = (input, out) else {
-        eprintln!("Usage: anyvert-cli pdf-rotate --deg <90|180|270> --out <output.pdf> <file.pdf>");
+        eprintln!(
+            "Usage: anyverto-cli pdf-rotate --deg <90|180|270> --out <output.pdf> <file.pdf>"
+        );
         return ExitCode::FAILURE;
     };
     match rotate_pdf_pages(&src, &dest, deg, false) {
@@ -751,7 +753,7 @@ fn cmd_pdf_rotate(args: &[String]) -> ExitCode {
 fn cmd_pdf_strip_meta(args: &[String]) -> ExitCode {
     let (out, files) = parse_out_and_files(args);
     let (Some(dest), Some(src)) = (out, files.first()) else {
-        eprintln!("Usage: anyvert-cli pdf-strip-meta --out <output.pdf> <file.pdf>");
+        eprintln!("Usage: anyverto-cli pdf-strip-meta --out <output.pdf> <file.pdf>");
         return ExitCode::FAILURE;
     };
     match strip_pdf_metadata(src, &dest, false) {
@@ -773,7 +775,7 @@ fn cmd_pdf_strip_meta(args: &[String]) -> ExitCode {
 fn cmd_pdf_extract_images(args: &[String]) -> ExitCode {
     let (out_dir, files) = parse_out_dir_and_files(args);
     let (Some(out_dir), Some(src)) = (out_dir, files.first()) else {
-        eprintln!("Usage: anyvert-cli pdf-extract-images --out-dir <dir> <file.pdf>");
+        eprintln!("Usage: anyverto-cli pdf-extract-images --out-dir <dir> <file.pdf>");
         return ExitCode::FAILURE;
     };
     match extract_pdf_images(src, &out_dir) {
@@ -794,7 +796,7 @@ fn cmd_pdf_extract_images(args: &[String]) -> ExitCode {
 
 fn cmd_pdf_extract_text(args: &[String]) -> ExitCode {
     let Some(src) = args.first() else {
-        eprintln!("Usage: anyvert-cli pdf-extract-text <file.pdf>");
+        eprintln!("Usage: anyverto-cli pdf-extract-text <file.pdf>");
         return ExitCode::FAILURE;
     };
     match extract_pdf_text(&PathBuf::from(src)) {
@@ -812,7 +814,7 @@ fn cmd_pdf_extract_text(args: &[String]) -> ExitCode {
 fn cmd_office_extract_media(args: &[String]) -> ExitCode {
     let (out_dir, files) = parse_out_dir_and_files(args);
     let (Some(out_dir), Some(src)) = (out_dir, files.first()) else {
-        eprintln!("Usage: anyvert-cli office-extract-media --out-dir <dir> <docx|pptx|xlsx|odt>");
+        eprintln!("Usage: anyverto-cli office-extract-media --out-dir <dir> <docx|pptx|xlsx|odt>");
         return ExitCode::FAILURE;
     };
     match extract_container_media(src, &out_dir) {
@@ -1043,7 +1045,7 @@ fn cmd_archive_extract(args: &[String]) -> ExitCode {
     let (out_dir, files) = parse_out_dir_and_files(args);
     let (Some(out_dir), Some(archive)) = (out_dir, files.first()) else {
         eprintln!(
-            "Usage: anyvert-cli archive-extract --out-dir <dir> <archive.zip|cbz|7z|tar|cbt|tar.gz|tar.xz>"
+            "Usage: anyverto-cli archive-extract --out-dir <dir> <archive.zip|cbz|7z|tar|cbt|tar.gz|tar.xz>"
         );
         return ExitCode::FAILURE;
     };
@@ -1080,7 +1082,7 @@ fn cmd_archive_extract(args: &[String]) -> ExitCode {
 
 fn cmd_archive_list(args: &[String]) -> ExitCode {
     let Some(raw) = args.first() else {
-        eprintln!("Usage: anyvert-cli archive-list <archive>");
+        eprintln!("Usage: anyverto-cli archive-list <archive>");
         return ExitCode::FAILURE;
     };
     let path = PathBuf::from(raw);
@@ -1107,7 +1109,7 @@ fn cmd_archive_list(args: &[String]) -> ExitCode {
 
 fn cmd_archive_verify(args: &[String]) -> ExitCode {
     let Some(raw) = args.first() else {
-        eprintln!("Usage: anyvert-cli archive-verify <archive>");
+        eprintln!("Usage: anyverto-cli archive-verify <archive>");
         return ExitCode::FAILURE;
     };
     let path = PathBuf::from(raw);
@@ -1135,7 +1137,7 @@ fn cmd_archive_verify(args: &[String]) -> ExitCode {
 fn cmd_cbz_create(args: &[String]) -> ExitCode {
     let (out, images) = parse_out_and_files(args);
     let Some(dest) = out else {
-        eprintln!("Usage: anyvert-cli cbz-create --out <comic.cbz> <image>...");
+        eprintln!("Usage: anyverto-cli cbz-create --out <comic.cbz> <image>...");
         return ExitCode::FAILURE;
     };
     match create_cbz(&images, &dest) {
@@ -1175,7 +1177,7 @@ fn cmd_chunk_split(args: &[String]) -> ExitCode {
         }
     }
     let (Some(out_dir), Some(src)) = (out_dir, file) else {
-        eprintln!("Usage: anyvert-cli chunk-split --out-dir <dir> --size <bytes> <file>");
+        eprintln!("Usage: anyverto-cli chunk-split --out-dir <dir> --size <bytes> <file>");
         return ExitCode::FAILURE;
     };
     match split_file_chunks(&src, &out_dir, size_bytes) {
@@ -1197,7 +1199,7 @@ fn cmd_chunk_split(args: &[String]) -> ExitCode {
 fn cmd_chunk_join(args: &[String]) -> ExitCode {
     let (out, mut parts) = parse_out_and_files(args);
     let Some(dest) = out else {
-        eprintln!("Usage: anyvert-cli chunk-join --out <file> <part>...");
+        eprintln!("Usage: anyverto-cli chunk-join --out <file> <part>...");
         return ExitCode::FAILURE;
     };
     parts.sort();
@@ -1253,7 +1255,7 @@ fn parse_out_and_files(args: &[String]) -> (Option<PathBuf>, Vec<PathBuf>) {
 fn cmd_optimize_png(args: &[String]) -> ExitCode {
     let (out_dir, files) = parse_out_dir_and_files(args);
     if files.is_empty() {
-        eprintln!("Usage: anyvert-cli optimize-png [--out-dir <dir>] <image.png>...");
+        eprintln!("Usage: anyverto-cli optimize-png [--out-dir <dir>] <image.png>...");
         return ExitCode::FAILURE;
     }
     let policy = OutputPolicy {
@@ -1293,7 +1295,7 @@ fn cmd_optimize_png(args: &[String]) -> ExitCode {
 fn cmd_strip_meta(args: &[String]) -> ExitCode {
     let (out_dir, files) = parse_out_dir_and_files(args);
     if files.is_empty() {
-        eprintln!("Usage: anyvert-cli strip-meta [--out-dir <dir>] <image.jpg|png|webp|tiff>...");
+        eprintln!("Usage: anyverto-cli strip-meta [--out-dir <dir>] <image.jpg|png|webp|tiff>...");
         return ExitCode::FAILURE;
     }
     let policy = OutputPolicy {
@@ -1368,7 +1370,7 @@ fn cmd_contact_sheet(args: &[String]) -> ExitCode {
     }
     let Some(out_path) = out else {
         eprintln!(
-            "Usage: anyvert-cli contact-sheet [--cols <n>] [--thumb <px>] --out <sheet.png> <image>..."
+            "Usage: anyverto-cli contact-sheet [--cols <n>] [--thumb <px>] --out <sheet.png> <image>..."
         );
         return ExitCode::FAILURE;
     };
@@ -1391,7 +1393,7 @@ fn cmd_contact_sheet(args: &[String]) -> ExitCode {
 fn cmd_tiff_split(args: &[String]) -> ExitCode {
     let (out_dir_opt, files) = parse_out_dir_and_files(args);
     let Some(src) = files.first() else {
-        eprintln!("Usage: anyvert-cli tiff-split [--out-dir <dir>] <image.tiff>");
+        eprintln!("Usage: anyverto-cli tiff-split [--out-dir <dir>] <image.tiff>");
         return ExitCode::FAILURE;
     };
     let out_dir = out_dir_opt.unwrap_or_else(|| {
@@ -1418,7 +1420,7 @@ fn cmd_tiff_split(args: &[String]) -> ExitCode {
 fn cmd_font_unpack_ttc(args: &[String]) -> ExitCode {
     let (out_dir_opt, files) = parse_out_dir_and_files(args);
     let Some(src) = files.first() else {
-        eprintln!("Usage: anyvert-cli font-unpack-ttc [--out-dir <dir>] <font.ttc|otc>");
+        eprintln!("Usage: anyverto-cli font-unpack-ttc [--out-dir <dir>] <font.ttc|otc>");
         return ExitCode::FAILURE;
     };
     let out_dir = out_dir_opt.unwrap_or_else(|| {

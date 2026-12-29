@@ -552,7 +552,7 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
                             true,
                         ),
                         setting_row(
-                            "Optional CLI Tool (anyvert-cli.exe)",
+                            "Optional CLI Tool (anyverto-cli.exe)",
                             &match &app.cli_path {
                                 Some(path) if app.cli_in_path => format!(
                                     "Installed at {} and added to your user PATH.",

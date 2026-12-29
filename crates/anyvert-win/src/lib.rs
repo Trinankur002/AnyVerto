@@ -279,7 +279,7 @@ pub fn launch_uninstall(
     }
 }
 
-/// Default per-user directory where the optional `anyvert-cli.exe` is installed
+/// Default per-user directory where the optional `anyverto-cli.exe` is installed
 /// (shared cleanly across both Portable and Installed GUI builds — no Admin required).
 pub fn managed_cli_dir() -> PathBuf {
     std::env::var_os("LOCALAPPDATA")
@@ -289,24 +289,29 @@ pub fn managed_cli_dir() -> PathBuf {
         .join("bin")
 }
 
-/// Finds an installed `anyvert-cli.exe` either in `%LOCALAPPDATA%\Anyvert\bin`
-/// or alongside the running GUI executable.
+/// Finds an installed `anyverto-cli.exe` (or legacy `anyvert-cli.exe`) either in
+/// `%LOCALAPPDATA%\Anyvert\bin` or alongside the running GUI executable.
 pub fn find_installed_cli(gui_exe_path: Option<&Path>) -> Option<PathBuf> {
-    let managed = managed_cli_dir().join("anyvert-cli.exe");
-    if managed.exists() {
-        return Some(managed);
+    let managed_dir = managed_cli_dir();
+    for name in ["anyverto-cli.exe", "anyvert-cli.exe"] {
+        let managed = managed_dir.join(name);
+        if managed.exists() {
+            return Some(managed);
+        }
     }
     if let Some(dir) = gui_exe_path.and_then(|p| p.parent()) {
-        let sibling = dir.join("anyvert-cli.exe");
-        if sibling.exists() {
-            return Some(sibling);
+        for name in ["anyverto-cli.exe", "anyvert-cli.exe"] {
+            let sibling = dir.join(name);
+            if sibling.exists() {
+                return Some(sibling);
+            }
         }
     }
     None
 }
 
 /// Downloads the optional `AnyVerto-CLI-v{version}-win64.exe` from GitHub Releases into
-/// `%LOCALAPPDATA%\Anyvert\bin\anyvert-cli.exe` (no Admin required), verifies both its
+/// `%LOCALAPPDATA%\Anyvert\bin\anyverto-cli.exe` (no Admin required), verifies both its
 /// SHA-256 digest against `SHA256SUMS.txt` and its PE header, and optionally adds its
 /// folder to the user's `PATH`.
 pub fn download_cli_from_github(version: &str, add_to_path: bool) -> std::io::Result<PathBuf> {
@@ -314,8 +319,8 @@ pub fn download_cli_from_github(version: &str, add_to_path: bool) -> std::io::Re
     {
         let bin_dir = managed_cli_dir();
         std::fs::create_dir_all(&bin_dir)?;
-        let final_path = bin_dir.join("anyvert-cli.exe");
-        let part_path = bin_dir.join("anyvert-cli.exe.part");
+        let final_path = bin_dir.join("anyverto-cli.exe");
+        let part_path = bin_dir.join("anyverto-cli.exe.part");
         let sums_path = bin_dir.join("SHA256SUMS.txt.part");
         let asset_name = format!("AnyVerto-CLI-v{version}-win64.exe");
         let url_exact = format!(
@@ -353,8 +358,10 @@ pub fn download_cli_from_github(version: &str, add_to_path: bool) -> std::io::Re
 
         let sums_text = std::fs::read_to_string(&sums_path).unwrap_or_default();
         let _ = std::fs::remove_file(&sums_path);
-        let Some(expected_hash) = parse_sha256_sums(&sums_text, &[&asset_name, "anyvert-cli.exe"])
-        else {
+        let Some(expected_hash) = parse_sha256_sums(
+            &sums_text,
+            &[&asset_name, "anyverto-cli.exe", "anyvert-cli.exe"],
+        ) else {
             let _ = std::fs::remove_file(&part_path);
             return Err(std::io::Error::new(
                 std::io::ErrorKind::InvalidData,
@@ -413,11 +420,14 @@ pub fn download_cli_from_github(version: &str, add_to_path: bool) -> std::io::Re
     }
 }
 
-/// Removes an installed `anyvert-cli.exe` and cleans its directory out of user `PATH`.
+/// Removes an installed `anyverto-cli.exe` (or legacy `anyvert-cli.exe`) and cleans its directory out of user `PATH`.
 pub fn remove_installed_cli(cli_path: &Path) -> std::io::Result<()> {
     if let Some(dir) = cli_path.parent() {
         let managed = managed_cli_dir();
-        if dir == managed || dir.join("anyvert-cli.exe").exists() {
+        if dir == managed
+            || dir.join("anyverto-cli.exe").exists()
+            || dir.join("anyvert-cli.exe").exists()
+        {
             let _ = set_dir_in_user_path(dir, false);
         }
     }

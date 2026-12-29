@@ -7,7 +7,7 @@
     LegacyRegistry   Adds per-user HKCU "Convert to..." verb (no admin).
     ElevatedRegistry Adds system-wide HKLM "Convert to..." verb with MultiSelectModel=Player (requires Admin / UAC).
 .PARAMETER ExePath
-    Path to anyvert-ui.exe (defaults to .\target\release\anyvert-ui.exe or .\target\debug\anyvert-ui.exe).
+    Path to anyverto-ui.exe (defaults to .\target\release\anyverto-ui.exe or .\target\debug\anyverto-ui.exe).
 #>
 [CmdletBinding(SupportsShouldProcess)]
 param(
@@ -20,9 +20,9 @@ $ErrorActionPreference = 'Stop'
 $repoRoot = Split-Path -Parent $PSScriptRoot
 
 if (-not $ExePath) {
-    $rel = Join-Path $repoRoot 'target\release\anyvert-ui.exe'
-    $dbg = Join-Path $repoRoot 'target\debug\anyvert-ui.exe'
-    $ExePath = if (Test-Path $rel) { $rel } elseif (Test-Path $dbg) { $dbg } else { throw 'Build anyvert-ui.exe first.' }
+    $rel = Join-Path $repoRoot 'target\release\anyverto-ui.exe'
+    $dbg = Join-Path $repoRoot 'target\debug\anyverto-ui.exe'
+    $ExePath = if (Test-Path $rel) { $rel } elseif (Test-Path $dbg) { $dbg } else { throw 'Build anyverto-ui.exe first.' }
 }
 
 $ExePath = (Resolve-Path $ExePath).Path

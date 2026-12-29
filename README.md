@@ -52,7 +52,7 @@ Every theme defines its own typography, corner radii, borders, elevation, naviga
 - **Magic-Byte Detection** — Identifies real file formats by content signature rather than trusting extensions alone, flagging mismatches explicitly.
 - **31-Tool Searchable Toolbox & Deep Inspectors** — Inspect EXIF tags, audio waveforms + `lofty` metadata, video container boxes, PDF pages, archive entries, EPUB DRM, 3D mesh bounds, GIS CRS/bounds, and OpenType font tables in `Home`, `Queue`, or `Toolbox`.
 - **Modular Multi-Theme Design System** — Switch live between **Native Windows (Fluent & Mica)**, **Obsidian Dark**, **Material 3 You**, **Apple Liquid Glass**, and **Minimalist** with independent **Light / Dark / System** polarity, per-file inspector presets, crop/sample-rate/channel controls, and `Ctrl+K` Command Palette.
-- **Optional Headless CLI** — Automate conversions, merges, deduplication, renaming, contact sheets, TIFF splitting, TTC unpacking, and archives with `anyvert-cli.exe` (with full GUI flag parity and optional `PATH` setup in Settings).
+- **Optional Headless CLI** — Automate conversions, merges, deduplication, renaming, contact sheets, TIFF splitting, TTC unpacking, and archives with `anyverto-cli.exe` (with full GUI flag parity and optional `PATH` setup in Settings).
 - **Dual Distribution** — Download either the **Portable (GUI-only)** zip or the **Installer** zip (with optional CLI, optional `PATH`, first-run Explorer `"Convert to..."` setup, and version-aware uninstall).
 
 ---
@@ -88,7 +88,7 @@ Three clean, self-explanatory assets — **zero duplicates** — on the [Release
 
 | File | Description |
 | :--- | :--- |
-| **`AnyVerto-v1.1.0-Portable-win64.zip`** | **Portable desktop app (GUI only)** — unzip and run `anyvert-ui.exe` with no installation. |
+| **`AnyVerto-v1.1.0-Portable-win64.zip`** | **Portable desktop app (GUI only)** — unzip and run `anyverto-ui.exe` with no installation. |
 | **`AnyVerto-v1.1.0-Setup-win64.zip`** | **Windows installer package** — Start Menu shortcut, Add/Remove Programs uninstall entry, optional Explorer **`Convert to...`** right-click menu (Admin/UAC), and optional CLI setup. |
 | **`AnyVerto-CLI-v1.1.0-win64.exe`** | **Optional standalone CLI tool** — run directly in a terminal, or install/remove automatically from inside **Settings → Optional CLI Tool** on *either* Portable or Installed builds. |
 | **`SHA256SUMS.txt`** | SHA-256 verification checksums for all three files above. |
@@ -101,34 +101,34 @@ No matter which GUI edition you choose (Portable or Setup), you can click **Inst
 
 ```powershell
 # List all built-in engines and capability matrices
-.\anyvert-cli.exe engines
+.\anyverto-cli.exe engines
 
 # Inspect files via magic bytes
-.\anyvert-cli.exe inspect path\to\file1 path\to\file2
+.\anyverto-cli.exe inspect path\to\file1 path\to\file2
 
 # Batch convert in parallel
-.\anyvert-cli.exe convert --to webp --jobs 4 --out-dir output img1.png img2.jpg
-.\anyvert-cli.exe convert --to jpg --quality 85 --width 1920 --crop 0,0,1280,720 --strip-meta photo.png
-.\anyvert-cli.exe convert --to flac --sample-rate 48000 --channels stereo track.mp3
-.\anyvert-cli.exe convert --to xlsx report.csv
-.\anyvert-cli.exe contact-sheet --cols 4 --thumb 240 --out sheet.png *.jpg
-.\anyvert-cli.exe tiff-split --out-dir pages scan.tiff
-.\anyvert-cli.exe font-unpack-ttc --out-dir fonts family.ttc
+.\anyverto-cli.exe convert --to webp --jobs 4 --out-dir output img1.png img2.jpg
+.\anyverto-cli.exe convert --to jpg --quality 85 --width 1920 --crop 0,0,1280,720 --strip-meta photo.png
+.\anyverto-cli.exe convert --to flac --sample-rate 48000 --channels stereo track.mp3
+.\anyverto-cli.exe convert --to xlsx report.csv
+.\anyverto-cli.exe contact-sheet --cols 4 --thumb 240 --out sheet.png *.jpg
+.\anyverto-cli.exe tiff-split --out-dir pages scan.tiff
+.\anyverto-cli.exe font-unpack-ttc --out-dir fonts family.ttc
 
 # Archives (.zip, .7z, .tar, .tar.gz)
-.\anyvert-cli.exe archive-create --out bundle.7z file1.txt file2.png
-.\anyvert-cli.exe archive-extract --out-dir extracted bundle.7z
+.\anyverto-cli.exe archive-create --out bundle.7z file1.txt file2.png
+.\anyverto-cli.exe archive-extract --out-dir extracted bundle.7z
 
 # Optimization & privacy
-.\anyvert-cli.exe optimize-png --out-dir optimized img1.png img2.png
-.\anyvert-cli.exe strip-meta --out-dir clean photo.jpg icon.png
+.\anyverto-cli.exe optimize-png --out-dir optimized img1.png img2.png
+.\anyverto-cli.exe strip-meta --out-dir clean photo.jpg icon.png
 
 # Merge, deduplicate, and rename
-.\anyvert-cli.exe merge-pdf --out combined.pdf img1.png img2.png
-.\anyvert-cli.exe merge-csv --out merged.csv part1.csv part2.csv
-.\anyvert-cli.exe merge-text --out merged.txt a.txt b.txt
-.\anyvert-cli.exe dedup path\to\folder
-.\anyvert-cli.exe rename --prefix photo --start 1 --apply *.jpg
+.\anyverto-cli.exe merge-pdf --out combined.pdf img1.png img2.png
+.\anyverto-cli.exe merge-csv --out merged.csv part1.csv part2.csv
+.\anyverto-cli.exe merge-text --out merged.txt a.txt b.txt
+.\anyverto-cli.exe dedup path\to\folder
+.\anyverto-cli.exe rename --prefix photo --start 1 --apply *.jpg
 ```
 
 ---
@@ -199,8 +199,8 @@ AnyVerto/
 │   ├── anyvert-registry  # Dynamic capability registry & compatibility queries
 │   ├── anyvert-app       # Orchestration, native engines, dedup, rename, history
 │   ├── anyvert-win       # Single-instance named-pipe IPC & Reveal in Explorer
-│   ├── anyvert-cli       # Headless CLI binary (anyvert-cli.exe)
-│   └── anyvert-ui        # GPUI 0.3.0 multi-theme desktop app (anyvert-ui.exe)
+│   ├── anyvert-cli       # Headless CLI binary (anyverto-cli.exe)
+│   └── anyvert-ui        # GPUI 0.3.0 multi-theme desktop app (anyverto-ui.exe)
 │       └── src/theme/    # Modular design system (tokens + 5 design languages)
 ├── docs/
 │   ├── DESIGN_SYSTEM.md

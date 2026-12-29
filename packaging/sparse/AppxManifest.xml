@@ -36,7 +36,7 @@
   </Resources>
 
   <Applications>
-    <Application Id="AnyvertApp" Executable="anyvert-ui.exe" uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="win32App">
+    <Application Id="AnyvertApp" Executable="anyverto-ui.exe" uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="win32App">
       <uap:VisualElements
         DisplayName="AnyVerto"
         Description="An all-in-one, offline-first Windows file utility toolkit"

@@ -18,7 +18,7 @@ if (-not $Version) {
         throw 'Could not determine workspace version from Cargo.toml; pass -Version explicitly.'
     }
 }
-$uiExe = Join-Path $root 'target\release\anyvert-ui.exe'
+$uiExe = Join-Path $root 'target\release\anyverto-ui.exe'
 if (-not (Test-Path $uiExe)) {
     throw 'Run cargo build --release --workspace first.'
 }
