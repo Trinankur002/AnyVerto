@@ -76,11 +76,19 @@ pub fn apply_rename_plan(plan: &[RenameItem]) -> Result<Vec<RenameItem>> {
             .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or_else(|| Path::new("."));
         let tmp = parent.join(format!(".anyvert-ren-{}-{i}.tmp", std::process::id()));
-        fs::rename(
+        if let Err(err) = fs::rename(
             to_extended_length_path(&item.original),
             to_extended_length_path(&tmp),
-        )
-        .map_err(|e| AnyvertError::io(&item.original, e))?;
+        ) {
+            // Roll back any already-staged items back to their original paths.
+            for (prev_orig, prev_tmp, _) in staged.into_iter().rev() {
+                let _ = fs::rename(
+                    to_extended_length_path(&prev_tmp),
+                    to_extended_length_path(&prev_orig),
+                );
+            }
+            return Err(AnyvertError::io(&item.original, err));
+        }
         staged.push((item.original.clone(), tmp, item.target.clone()));
     }
 

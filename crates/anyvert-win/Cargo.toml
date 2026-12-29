@@ -6,3 +6,6 @@ license = "PolyForm-Noncommercial-1.0.0"
 
 [target.'cfg(windows)'.dependencies]
 windows-sys = { workspace = true }
+
+[dev-dependencies]
+tempfile = { workspace = true }

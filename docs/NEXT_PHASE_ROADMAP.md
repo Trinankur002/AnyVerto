@@ -5,7 +5,7 @@
 **Phase 2 Status:** **Implemented & Unit-Tested (`v0.7.0`)** — integrated into `v1.0.0`.  
 **Phase 3 Status:** **Completed & Benchmarked (`v0.8.0`)** — verified against release binaries ([BENCHMARKS.md](file:///c:/Users/Trinankur/Projects/myOwnProjects/AnyVert/docs/BENCHMARKS.md)).  
 **Phase 4 Status:** **Completed (`v1.0.0`)** — Published on GitHub ([RELEASE_CHECKLIST.md](file:///c:/Users/Trinankur/Projects/myOwnProjects/AnyVert/docs/RELEASE_CHECKLIST.md)).  
-**Post-`v1.0` Status:** **`v1.0.1` Verified & Ready** — **`v1.1.0` Quality Suite (`Q1`–`Q7`) & Website (`WEB-1`–`WEB-5`) Next**.
+**Post-`v1.0` Status:** **`v1.0.1` Shipped · `v1.1.0` Quality Suite (`Q1`–`Q7`) & Website (`WEB-1`–`WEB-4`) Implemented/Verified** — **`v1.2.0` High-ROI Formats Next**.
 
 ## Governance Definitions
 
@@ -108,7 +108,9 @@
 
 **Authoritative Detail:** See [implementation_plan.md](file:///C:/Users/Trinankur/.gemini/antigravity/brain/392cc81c-e411-44f0-8999-6f118a1e1044/implementation_plan.md) for the full task breakdown, complexity ratings, and technical risk register.
 
-- **`v1.1.0` (In Progress) — Dedicated Quality Gate (`Q1`–`Q7`) & First-Class Website (`website/`):** Crash recovery, `>= 600 MiB` stress tests, parser fuzzing, 4-archive safety matrix, GUI keyboard/theme state regressions, CLI-GUI parity matrix check, PowerShell installer/uninstall E2E harness + Multi-theme `website/` with live GitHub Releases download & SHA-256 verification portal.
+- **`v1.1.0` (Completed) — Dedicated Quality Gate (`Q1`–`Q7`) & First-Class Website (`website/`):**
+  - `Q1`–`Q7` Verified (`crates/anyvert-app/tests/reliability_security.rs`, `crates/anyvert-cli/tests/cli_e2e.rs`, `crates/anyvert-ui/src/theme/mod.rs` + `ui_state.rs`, `crates/anyvert-win/tests/installer_e2e.rs`). Note: `q2_stress_streams_600mib_csv_to_tsv_in_bounded_ram` is `#[ignore]` for opt-in heavy disk runs.
+  - `WEB-1`–`WEB-4` Implemented & HTTP/API Verified (`website/index.html`, `styles.css`, `app.js`, `data/format_matrix.json`, `assets/screenshots/`, `.github/workflows/pages.yml`); `WEB-5` interactive Chrome DevTools mobile/desktop visual audit pending `chrome://inspect/#remote-debugging` host enablement.
 - **`v1.2.0` — High-ROI Format & Metadata Upgrades:** Full multi-page TIFF (`tiff` crate), EXIF/ICC preservation, audio trim/split/merge + tag write-back, PDF page reorder + `DXF -> PNG`, archive passwords/subfolder batch extract + `SAMI`, `.shx`/`.dbf` GIS import (each with 4-part format test contract).
 - **`v1.3.0` — Desktop Workflows:** Multi-step Conversion Recipes, before/after Inspector preview/size estimates, opt-in Watch Folders, benchmark-gated `LocalStore` evaluation.
 - **`v1.4.0` — Native Win11 Integration:** Compiled `IExplorerCommand` COM DLL + Sparse Package, `.msi` / WiX installer evaluation, Authenticode CI signing.

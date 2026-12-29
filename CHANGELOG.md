@@ -2,6 +2,22 @@
 
 All notable changes to Anyvert will be documented in this file.
 
+## [1.1.0] - 2026-12-29 (Quality Gate `Q1`–`Q7` & Official Product Website)
+
+### Added
+- **Dedicated Reliability & Security Suite (`Q1`–`Q7`)**:
+  - `crates/anyvert-app/tests/reliability_security.rs`: Crash recovery (`AtomicStage` drop cleanup, truncated/BOM `settings.json`/`history.json`/`session.json` backup, interrupted sequential rename rollback, mid-batch parallel cancellation), `> 512 MiB` bounded read rejection + `1,000`-item `HashSet` collision stress (`+ #[ignore]` `600 MiB` CSV stream stress), `1,200`-iteration deterministic mutator fuzzing across parsers/codecs, and `ZIP`/`TAR`/`7Z` Zip-Slip + 260+ char Windows long-path extraction checks.
+  - `crates/anyvert-ui/src/theme/mod.rs` & `ui_state.rs`: Multi-theme WCAG AA contrast (`>= 4.5`) and `FileFormat::ALL` capability invariants (`Q5`).
+  - `crates/anyvert-cli/tests/cli_e2e.rs`: Automated CLI ↔ GUI Toolbox/Inspector parity guard (`Q6`).
+  - `crates/anyvert-win/tests/installer_e2e.rs`: PowerShell AST parser validation across all packaging/context-menu scripts, Portable vs Installed marker coexistence, PE header & SHA-256 tamper verification (`Q7`).
+- **Official Product Showcase & Live Download Portal (`website/`)**:
+  - Zero-dependency static site (`website/index.html`, `styles.css`, `app.js`, `data/format_matrix.json`, `assets/screenshots/`) mirroring all 5 AnyVert design languages × Light/Dark polarity, interactive screenshot switcher, searchable 96-format explorer, verified benchmark metrics, live GitHub Releases API download picker with `SHA256SUMS.txt` copy helper, and `.github/workflows/pages.yml` GitHub Pages deployment workflow.
+
+### Fixed
+- **Font Parser Fuzz Guard (`mesh_gis_font_engine.rs`)**: Pre-validated SFNT directory offset/length bounds before `ttf_parser::Face::parse` (plus `catch_unwind` guard) so malformed fonts never trigger integer-overflow assertions in `ttf-parser`.
+- **Two-Phase Rename Rollback (`rename.rs`)**: Added Phase 1 failure rollback so missing/locked files restore already-staged items cleanly with zero `.anyvert-ren-*.tmp` leftovers.
+- **Extended-Length Path Slash Normalization & Archive Creation (`safety.rs`, `archive_engine.rs`)**: Normalized `/` -> `\` when prepending `\\?\` and routed `create_dir_all`/`File::create` in `ZIP`/`TAR`/`7Z` extractors through `to_extended_length_path` for >= 260-char Windows nested paths; collapsed `..` runs cleanly after trailing-dot trimming in `sanitize_filename_stem`.
+
 ## [1.0.1] - 2026-12-29 (UI Polish & CLI–GUI Parity)
 
 ### Fixed

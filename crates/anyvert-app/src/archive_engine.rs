@@ -1146,12 +1146,15 @@ pub fn extract_zip_safe_cancellable(
             .into_owned();
         let target = safe_join_entry(out_dir, &entry_name)?;
         if entry.is_dir() {
-            fs::create_dir_all(&target).map_err(|e| AnyvertError::io(&target, e))?;
+            fs::create_dir_all(to_extended_length_path(&target))
+                .map_err(|e| AnyvertError::io(&target, e))?;
         } else {
             if let Some(parent) = target.parent() {
-                fs::create_dir_all(parent).map_err(|e| AnyvertError::io(parent, e))?;
+                fs::create_dir_all(to_extended_length_path(parent))
+                    .map_err(|e| AnyvertError::io(parent, e))?;
             }
-            let mut out = File::create(&target).map_err(|e| AnyvertError::io(&target, e))?;
+            let mut out = File::create(to_extended_length_path(&target))
+                .map_err(|e| AnyvertError::io(&target, e))?;
             copy_bounded_cancellable(
                 &mut entry,
                 &mut out,
@@ -1405,12 +1408,12 @@ pub fn extract_7z_safe_cancellable(
                 }
             };
             if entry.is_directory() {
-                fs::create_dir_all(&target)?;
+                fs::create_dir_all(to_extended_length_path(&target))?;
             } else {
                 if let Some(parent) = target.parent() {
-                    fs::create_dir_all(parent)?;
+                    fs::create_dir_all(to_extended_length_path(parent))?;
                 }
-                let mut out = File::create(&target)?;
+                let mut out = File::create(to_extended_length_path(&target))?;
                 if let Err(err) = copy_bounded_cancellable(
                     reader,
                     &mut out,
@@ -1478,12 +1481,15 @@ pub fn extract_tar_safe_cancellable(
             .into_owned();
         let target = safe_join_entry(out_dir, &rel)?;
         if entry.header().entry_type().is_dir() {
-            fs::create_dir_all(&target).map_err(|e| AnyvertError::io(&target, e))?;
+            fs::create_dir_all(to_extended_length_path(&target))
+                .map_err(|e| AnyvertError::io(&target, e))?;
         } else {
             if let Some(parent) = target.parent() {
-                fs::create_dir_all(parent).map_err(|e| AnyvertError::io(parent, e))?;
+                fs::create_dir_all(to_extended_length_path(parent))
+                    .map_err(|e| AnyvertError::io(parent, e))?;
             }
-            let mut out = File::create(&target).map_err(|e| AnyvertError::io(&target, e))?;
+            let mut out = File::create(to_extended_length_path(&target))
+                .map_err(|e| AnyvertError::io(&target, e))?;
             copy_bounded_cancellable(
                 &mut entry,
                 &mut out,

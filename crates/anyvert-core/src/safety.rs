@@ -43,6 +43,10 @@ pub fn sanitize_filename_stem(raw: &str) -> String {
         cleaned.pop();
     }
 
+    while cleaned.contains("..") {
+        cleaned = cleaned.replace("..", "_");
+    }
+
     if cleaned.is_empty() {
         cleaned = "output".to_string();
     }
@@ -59,15 +63,16 @@ pub fn sanitize_filename_stem(raw: &str) -> String {
 pub fn to_extended_length_path(path: &Path) -> PathBuf {
     #[cfg(windows)]
     {
-        let s = path.as_os_str().to_string_lossy();
-        if s.starts_with(r"\\?\") {
-            return path.to_path_buf();
+        let raw = path.as_os_str().to_string_lossy();
+        let normalized = raw.replace('/', "\\");
+        if normalized.starts_with(r"\\?\") {
+            return PathBuf::from(normalized);
         }
-        if path.is_absolute() && s.len() >= 240 {
-            if let Some(unc) = s.strip_prefix(r"\\") {
+        if path.is_absolute() && normalized.len() >= 240 {
+            if let Some(unc) = normalized.strip_prefix(r"\\") {
                 return PathBuf::from(format!(r"\\?\UNC\{unc}"));
             }
-            return PathBuf::from(format!(r"\\?\{s}"));
+            return PathBuf::from(format!(r"\\?\{normalized}"));
         }
     }
     path.to_path_buf()

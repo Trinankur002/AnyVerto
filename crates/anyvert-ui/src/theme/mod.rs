@@ -622,4 +622,57 @@ mod tests {
         // Reset default slot
         set_active_theme(ThemePreset::default(), true);
     }
+
+    fn rel_luminance(c: Rgba) -> f32 {
+        let lin = |ch: f32| {
+            if ch <= 0.03928 {
+                ch / 12.92
+            } else {
+                ((ch + 0.055) / 1.055).powf(2.4)
+            }
+        };
+        0.2126 * lin(c.r) + 0.7152 * lin(c.g) + 0.0722 * lin(c.b)
+    }
+
+    fn wcag_contrast(fg: Rgba, bg: Rgba) -> f32 {
+        let l1 = rel_luminance(fg);
+        let l2 = rel_luminance(bg);
+        let (hi, lo) = if l1 > l2 { (l1, l2) } else { (l2, l1) };
+        (hi + 0.05) / (lo + 0.05)
+    }
+
+    fn blend_over(fg: Rgba, bg: Rgba) -> Rgba {
+        let a = fg.a;
+        Rgba {
+            r: fg.r * a + bg.r * (1.0 - a),
+            g: fg.g * a + bg.g * (1.0 - a),
+            b: fg.b * a + bg.b * (1.0 - a),
+            a: 1.0,
+        }
+    }
+
+    #[test]
+    fn q5_all_themes_maintain_accessible_text_contrast_and_polarity_separation() {
+        for preset in ThemePreset::ALL {
+            set_active_theme(*preset, false);
+            let light = palette();
+            set_active_theme(*preset, true);
+            let dark = palette();
+
+            let light_bg = blend_over(light.bg_canvas, light.bg_window);
+            let dark_bg = blend_over(dark.bg_canvas, dark.bg_window);
+            assert!(
+                rel_luminance(light_bg) > rel_luminance(dark_bg),
+                "{preset:?}: Light background must be brighter than Dark background"
+            );
+            for (mode, pal, eff_bg) in [("Light", light, light_bg), ("Dark", dark, dark_bg)] {
+                let ratio = wcag_contrast(pal.text_primary, eff_bg);
+                assert!(
+                    ratio >= 4.5,
+                    "{preset:?} {mode} primary text contrast too low: {ratio:.2}"
+                );
+            }
+        }
+        set_active_theme(ThemePreset::default(), true);
+    }
 }

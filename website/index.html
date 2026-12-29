@@ -1,0 +1,255 @@
+<!DOCTYPE html>
+<html lang="en" data-theme="apple_glass" data-mode="dark">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1.0">
+  <title>AnyVert — Self-Contained Pure-Rust File Conversion Utility for Windows 11</title>
+  <meta name="description" content="Convert, inspect, optimize, split, merge, and verify 96+ file formats 100% offline in native Rust & GPUI on Windows 11. Zero external executables or cloud uploads.">
+  <link rel="stylesheet" href="./styles.css">
+</head>
+<body>
+  <header class="topbar">
+    <div class="container topbar-inner">
+      <a href="#top" class="brand">
+        <span class="brand-mark" aria-hidden="true">
+          <svg viewBox="0 0 24 24" fill="none" stroke="currentColor" stroke-width="2" stroke-linecap="round" stroke-linejoin="round">
+            <polygon points="12 2 2 7 12 12 22 7 12 2"></polygon>
+            <polyline points="2 17 12 22 22 17"></polyline>
+            <polyline points="2 12 12 17 22 12"></polyline>
+          </svg>
+        </span>
+        <span>AnyVert</span>
+      </a>
+
+      <nav class="nav-links" aria-label="Primary">
+        <a href="#downloads">Downloads</a>
+        <a href="#benchmarks">Performance</a>
+        <a href="#formats">96 Formats</a>
+        <a href="#themes">5 Themes</a>
+        <a href="https://github.com/Trinankur002/AnyVert" target="_blank" rel="noopener">GitHub</a>
+      </nav>
+
+      <div class="theme-bar" aria-label="Live Theme Preview Switcher">
+        <label for="theme-select" class="sr-only" style="position:absolute;left:-9999px">Theme</label>
+        <select id="theme-select" class="select-pill" aria-label="Design Language">
+          <option value="apple_glass">Apple Glass</option>
+          <option value="native_windows">Native Windows</option>
+          <option value="obsidian">Obsidian Dark</option>
+          <option value="material3_you">Material 3 You</option>
+          <option value="minimalist">Minimalist</option>
+        </select>
+        <button id="mode-toggle" class="btn-pill" type="button" aria-label="Toggle Light or Dark mode">Dark</button>
+      </div>
+    </div>
+  </header>
+
+  <main id="top">
+    <section class="hero container">
+      <div class="hero-head">
+        <span class="eyebrow">100% Pure Rust · Zero External Apps · Zero Telemetry</span>
+        <h1>Universal offline file conversion, built for Windows 11.</h1>
+        <p class="hero-sub">
+          Powered by a native GPU interface (<strong>GPUI 0.3.0</strong>) and <strong>10 built-in engines</strong>
+          covering <strong>96 formats</strong> and <strong>657 directed conversion edges</strong>. No FFmpeg, 7-Zip, LibreOffice, or cloud uploads ever leave your machine.
+        </p>
+        <div class="hero-ctas">
+          <a id="hero-primary-dl" class="btn-primary" href="#downloads">Download Latest Release</a>
+          <a class="btn-secondary" href="#formats">Explore 96 Formats</a>
+          <a class="btn-secondary" href="https://github.com/Trinankur002/AnyVert" target="_blank" rel="noopener">View Source</a>
+        </div>
+      </div>
+
+      <div class="showcase-tabs" role="tablist" aria-label="AnyVert Desktop Views">
+        <button class="tab-btn active" type="button" data-shot="./assets/screenshots/apple-glass-dark.png" data-alt="AnyVert Queue & Audio Waveform Inspector">Queue &amp; Waveform</button>
+        <button class="tab-btn" type="button" data-shot="./assets/screenshots/apple-glass-light.png" data-alt="AnyVert Light Mode Queue & Image Crop Inspector">Image Crop (Light)</button>
+        <button class="tab-btn" type="button" data-shot="./assets/screenshots/home-apple-glass-dark.png" data-alt="AnyVert Home Dashboard & Presets">Home &amp; Presets</button>
+        <button class="tab-btn" type="button" data-shot="./assets/screenshots/toolbox-dark.png" data-alt="AnyVert Searchable 31-Tool Toolbox">31-Tool Toolbox</button>
+        <button class="tab-btn" type="button" data-shot="./assets/screenshots/command-palette-dark.png" data-alt="AnyVert Ctrl+K Command Palette">Ctrl+K Palette</button>
+        <button class="tab-btn" type="button" data-shot="./assets/screenshots/apple-glass-settings.png" data-alt="AnyVert Settings & 5-Theme Gallery">Settings &amp; Themes</button>
+      </div>
+
+      <div class="card hero-frame">
+        <img id="hero-screenshot" src="./assets/screenshots/apple-glass-dark.png" alt="AnyVert Queue & Audio Waveform Inspector" width="1280" height="760">
+      </div>
+    </section>
+
+    <section id="downloads" class="container">
+      <div class="section-header">
+        <div>
+          <h2>Downloads for Windows 11 x64</h2>
+          <p class="section-desc" id="release-status">Fetching latest verified assets from GitHub Releases (Trinankur002/AnyVert)…</p>
+        </div>
+        <a id="all-releases-link" class="btn-secondary" href="https://github.com/Trinankur002/AnyVert/releases" target="_blank" rel="noopener">All Releases &amp; Notes</a>
+      </div>
+
+      <div class="downloads-grid" id="downloads-grid">
+        <article class="card dl-card">
+          <div class="dl-top">
+            <h3 class="dl-title">Portable Edition (GUI)</h3>
+            <span class="badge" data-role="ver-badge">Latest</span>
+          </div>
+          <p class="dl-desc">Zero installation or registry changes. Unzip and launch <code>anyvert-ui.exe</code> directly from any folder or USB drive.</p>
+          <div class="dl-meta" id="dl-portable-meta">AnyVert-Portable-win64.zip</div>
+          <a id="dl-portable-btn" class="btn-primary" href="https://github.com/Trinankur002/AnyVert/releases/latest" target="_blank" rel="noopener">Download Portable ZIP</a>
+        </article>
+
+        <article class="card dl-card">
+          <div class="dl-top">
+            <h3 class="dl-title">Windows Setup</h3>
+            <span class="badge" data-role="ver-badge">Recommended</span>
+          </div>
+          <p class="dl-desc">Per-user install into <code>%LOCALAPPDATA%\Programs\AnyVert</code> with Start Menu shortcut, Add/Remove Programs, optional context menu, and optional CLI setup.</p>
+          <div class="dl-meta" id="dl-setup-meta">AnyVert-Setup-win64.zip</div>
+          <a id="dl-setup-btn" class="btn-primary" href="https://github.com/Trinankur002/AnyVert/releases/latest" target="_blank" rel="noopener">Download Setup ZIP</a>
+        </article>
+
+        <article class="card dl-card">
+          <div class="dl-top">
+            <h3 class="dl-title">Standalone CLI</h3>
+            <span class="badge">Automation</span>
+          </div>
+          <p class="dl-desc">Scriptable terminal binary with full GUI conversion flag parity (<code>--crop</code>, <code>--sample-rate</code>, <code>--channels</code>, <code>--strip-meta</code>) and 30 utilities.</p>
+          <div class="dl-meta" id="dl-cli-meta">AnyVert-CLI-win64.exe</div>
+          <a id="dl-cli-btn" class="btn-secondary" href="https://github.com/Trinankur002/AnyVert/releases/latest" target="_blank" rel="noopener">Download CLI EXE</a>
+        </article>
+      </div>
+
+      <div class="card checksum-box">
+        <div>
+          <strong>Verify Release Integrity (`SHA256SUMS.txt`)</strong>
+          <div class="checksum-cmd" id="checksum-preview">Get-FileHash .\AnyVert-*-win64.zip -Algorithm SHA256</div>
+        </div>
+        <div style="display:flex;gap:0.6rem;flex-wrap:wrap;">
+          <a id="dl-sums-btn" class="btn-pill" href="https://github.com/Trinankur002/AnyVert/releases/latest" target="_blank" rel="noopener">Open SHA256SUMS.txt</a>
+          <button id="copy-verify-btn" class="btn-pill" type="button">Copy PowerShell Check</button>
+        </div>
+      </div>
+    </section>
+
+    <section id="benchmarks" class="container">
+      <div class="section-header">
+        <div>
+          <h2>Built for Real-World Speed &amp; Safety</h2>
+          <p class="section-desc">Measured directly against stripped Windows 11 x64 release binaries (`docs/BENCHMARKS.md`) with zero background daemons or telemetry.</p>
+        </div>
+      </div>
+
+      <div class="metrics-grid">
+        <div class="card metric-card">
+          <div class="metric-val">36.4 MiB</div>
+          <div class="metric-lbl">Self-Contained GUI Binary</div>
+          <div class="metric-sub">360 ms cold start · ~90 MiB idle RAM</div>
+        </div>
+        <div class="card metric-card">
+          <div class="metric-val">411 ms</div>
+          <div class="metric-lbl">100 PNG → WebP Batch</div>
+          <div class="metric-sub">Parallel Rayon workers · Atomic staging</div>
+        </div>
+        <div class="card metric-card">
+          <div class="metric-val">1.33 s</div>
+          <div class="metric-lbl">112 MiB CSV → TSV Stream</div>
+          <div class="metric-sub">1.45M rows in bounded O(row) RAM</div>
+        </div>
+        <div class="card metric-card">
+          <div class="metric-val">529 ms</div>
+          <div class="metric-lbl">500 MiB Guarded ZIP Extract</div>
+          <div class="metric-sub">Zip-Slip &amp; 200:1 bomb protection</div>
+        </div>
+        <div class="card metric-card">
+          <div class="metric-val">857 ms</div>
+          <div class="metric-lbl">100 MiB WAV → Lossless FLAC</div>
+          <div class="metric-sub">Pure-Rust Symphonia + flacenc</div>
+        </div>
+      </div>
+    </section>
+
+    <section id="formats" class="container">
+      <div class="section-header">
+        <div>
+          <h2>Format &amp; Engine Compatibility Explorer</h2>
+          <p class="section-desc" id="matrix-summary">96 formats · 657 directed conversion paths across 10 pure-Rust engines.</p>
+        </div>
+      </div>
+
+      <div class="matrix-controls">
+        <div class="showcase-tabs" id="cat-filters" role="group" aria-label="Filter formats by category">
+          <button class="tab-btn active" type="button" data-cat="All">All</button>
+          <button class="tab-btn" type="button" data-cat="Image &amp; Vector">Images &amp; Vector</button>
+          <button class="tab-btn" type="button" data-cat="Audio">Audio</button>
+          <button class="tab-btn" type="button" data-cat="Video">Video</button>
+          <button class="tab-btn" type="button" data-cat="Document &amp; E-book">Documents &amp; eBooks</button>
+          <button class="tab-btn" type="button" data-cat="Archive &amp; Compression">Archives</button>
+          <button class="tab-btn" type="button" data-cat="Data, Dev &amp; Specialized">Data, 3D, GIS &amp; Fonts</button>
+        </div>
+        <input id="format-search" class="search-input" type="search" placeholder="Filter formats (e.g. jxl, flac, glb, geojson, woff)…" aria-label="Search formats">
+      </div>
+
+      <div class="formats-grid" id="formats-grid"></div>
+    </section>
+
+    <section id="themes" class="container">
+      <div class="section-header">
+        <div>
+          <h2>Five Design Languages, Light &amp; Dark</h2>
+          <p class="section-desc">Click any screenshot card below to preview that design language across this entire page.</p>
+        </div>
+      </div>
+
+      <div class="themes-grid">
+        <div class="card theme-gallery-card" data-pick-theme="apple_glass" data-pick-mode="dark" tabindex="0">
+          <img src="./assets/screenshots/apple-glass-dark.png" alt="Apple Liquid Glass Dark" loading="lazy">
+          <div>
+            <strong>Apple Liquid Glass</strong>
+            <div class="fmt-cat">Five-tier frosted translucent materials + specular rim highlights</div>
+          </div>
+        </div>
+        <div class="card theme-gallery-card" data-pick-theme="native_windows" data-pick-mode="dark" tabindex="0">
+          <img src="./assets/screenshots/windows-dark.png" alt="Native Windows Fluent Dark" loading="lazy">
+          <div>
+            <strong>Native Windows (Fluent &amp; Mica)</strong>
+            <div class="fmt-cat">WinUI 3 surfaces, Sky Blue accents, native Mica backdrop hint</div>
+          </div>
+        </div>
+        <div class="card theme-gallery-card" data-pick-theme="obsidian" data-pick-mode="dark" tabindex="0">
+          <img src="./assets/screenshots/obsidian-dark.png" alt="Obsidian Dark" loading="lazy">
+          <div>
+            <strong>Obsidian Dark</strong>
+            <div class="fmt-cat">Linear-inspired crisp slate layers &amp; restrained indigo focus</div>
+          </div>
+        </div>
+        <div class="card theme-gallery-card" data-pick-theme="material3_you" data-pick-mode="dark" tabindex="0">
+          <img src="./assets/screenshots/material3-dark.png" alt="Material 3 You Dark" loading="lazy">
+          <div>
+            <strong>Material 3 You</strong>
+            <div class="fmt-cat">Tonal purple-tinted containers, pill controls &amp; playful geometry</div>
+          </div>
+        </div>
+        <div class="card theme-gallery-card" data-pick-theme="minimalist" data-pick-mode="light" tabindex="0">
+          <img src="./assets/screenshots/minimalist-light.png" alt="Minimalist Light" loading="lazy">
+          <div>
+            <strong>Minimalist (Light &amp; Dark)</strong>
+            <div class="fmt-cat">High-contrast paper, crisp ink hairlines &amp; zero visual noise</div>
+          </div>
+        </div>
+      </div>
+    </section>
+  </main>
+
+  <footer>
+    <div class="container footer-inner">
+      <div>
+        <strong>AnyVert</strong> · Licensed under <code>PolyForm-Noncommercial-1.0.0</code><br>
+        Requirements: Windows 11 x64 (Windows 10 x64 1809+ untested). Pure-Rust local processing — zero network required at runtime.
+      </div>
+      <div class="footer-links">
+        <a href="https://github.com/Trinankur002/AnyVert/blob/main/docs/KNOWN_LIMITATIONS.md" target="_blank" rel="noopener">Known Limitations</a>
+        <a href="https://github.com/Trinankur002/AnyVert/blob/main/docs/TROUBLESHOOTING.md" target="_blank" rel="noopener">Troubleshooting</a>
+        <a href="https://github.com/Trinankur002/AnyVert/blob/main/docs/BENCHMARKS.md" target="_blank" rel="noopener">Benchmarks</a>
+        <a href="https://github.com/Trinankur002/AnyVert/blob/main/THIRD_PARTY_LICENSES.md" target="_blank" rel="noopener">Licenses (690 Crates)</a>
+      </div>
+    </div>
+  </footer>
+
+  <script src="./app.js"></script>
+</body>
+</html>

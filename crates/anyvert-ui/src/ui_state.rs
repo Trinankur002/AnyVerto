@@ -566,4 +566,32 @@ mod tests {
         }
         assert!(TOOLBOX_TOOLS.len() >= 30);
     }
+
+    #[test]
+    fn q5_inspector_controls_and_palette_filters_behave_consistently_across_all_formats() {
+        for fmt in FileFormat::ALL {
+            let is_img = matches!(fmt.category(), FormatCategory::Image);
+            assert_eq!(supports_image_controls(*fmt), is_img);
+            if matches!(fmt, FileFormat::Svg | FileFormat::Svgz) {
+                assert!(!supports_crop_controls(*fmt));
+            }
+        }
+
+        let cmds = vec![
+            PaletteCommand {
+                id: "t1".into(),
+                title: "Switch Theme: Apple Glass".into(),
+                group: "Theme".into(),
+                shortcut: None,
+            },
+            PaletteCommand {
+                id: "t2".into(),
+                title: "Open Local Diagnostic Logs Folder".into(),
+                group: "Diagnostics".into(),
+                shortcut: None,
+            },
+        ];
+        assert_eq!(filter_palette_commands(&cmds, "  GLASS ").len(), 1);
+        assert!(filter_palette_commands(&cmds, "nonexistent-cmd-xyz").is_empty());
+    }
 }

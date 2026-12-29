@@ -88,9 +88,9 @@ Three clean, self-explanatory assets — **zero duplicates** — on the [Release
 
 | File | Description |
 | :--- | :--- |
-| **`AnyVert-v1.0.1-Portable-win64.zip`** | **Portable desktop app (GUI only)** — unzip and run `anyvert-ui.exe` with no installation. |
-| **`AnyVert-v1.0.1-Setup-win64.zip`** | **Windows installer package** — Start Menu shortcut, Add/Remove Programs uninstall entry, optional Explorer **`Convert to...`** right-click menu (Admin/UAC), and optional CLI setup. |
-| **`AnyVert-CLI-v1.0.1-win64.exe`** | **Optional standalone CLI tool** — run directly in a terminal, or install/remove automatically from inside **Settings → Optional CLI Tool** on *either* Portable or Installed builds. |
+| **`AnyVert-v1.1.0-Portable-win64.zip`** | **Portable desktop app (GUI only)** — unzip and run `anyvert-ui.exe` with no installation. |
+| **`AnyVert-v1.1.0-Setup-win64.zip`** | **Windows installer package** — Start Menu shortcut, Add/Remove Programs uninstall entry, optional Explorer **`Convert to...`** right-click menu (Admin/UAC), and optional CLI setup. |
+| **`AnyVert-CLI-v1.1.0-win64.exe`** | **Optional standalone CLI tool** — run directly in a terminal, or install/remove automatically from inside **Settings → Optional CLI Tool** on *either* Portable or Installed builds. |
 | **`SHA256SUMS.txt`** | SHA-256 verification checksums for all three files above. |
 
 No matter which GUI edition you choose (Portable or Setup), you can click **Install CLI**, **Add / Remove from PATH**, or **Remove CLI** anytime inside **Settings**. Both editions also include a version-aware **Remove / Uninstall AnyVert** button under **Settings → Edition & Uninstall**.
@@ -207,6 +207,7 @@ AnyVert/
 │   └── screenshots/      # Actual desktop screenshots across all 5 themes
 ├── packaging/            # Sparse package manifest template
 ├── scripts/              # Dev shell, packaging, and opt-in context menu scripts
+├── website/              # Multi-theme product website & GitHub Releases portal
 ├── ARCHITECTURE.md
 ├── CHANGELOG.md
 ├── ROADMAP.md

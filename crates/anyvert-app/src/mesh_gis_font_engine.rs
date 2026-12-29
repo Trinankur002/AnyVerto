@@ -1920,48 +1920,108 @@ pub struct FontInfo {
 /// Inspects TrueType, OpenType, and Font Collection metadata without modifying the font.
 pub fn inspect_font(path: &Path) -> Result<FontInfo> {
     let data = read_file_bounded(path, DEFAULT_MAX_MEMORY_FILE_BYTES, "Font file")?;
-    let face_count = ttf_parser::fonts_in_collection(&data).unwrap_or(1);
-    let face = ttf_parser::Face::parse(&data, 0).map_err(|e| AnyvertError::ImageError {
-        path: path.to_path_buf(),
-        message: format!("invalid font file: {e}"),
-    })?;
-
-    let read_name = |id: u16| -> Option<String> {
-        face.names()
-            .into_iter()
-            .find(|n| n.name_id == id && n.is_unicode())
-            .and_then(|n| n.to_string())
-    };
-
-    let mut tables = Vec::new();
-    for tag in [
-        "head", "hhea", "maxp", "OS/2", "hmtx", "cmap", "loca", "glyf", "CFF ", "CFF2", "name",
-        "post", "GDEF", "GPOS", "GSUB", "fvar", "COLR", "CPAL",
-    ] {
-        let mut b = [0u8; 4];
-        b.copy_from_slice(tag.as_bytes());
-        if face
-            .raw_face()
-            .table(ttf_parser::Tag::from_bytes(&b))
-            .is_some()
-        {
-            tables.push(tag.trim().to_string());
+    // Pre-validate SFNT table bounds so malformed offset+length fields never trigger `ttf-parser` overflow assertions.
+    let check_sfnt = |base: usize| -> Result<()> {
+        if base + 12 > data.len() {
+            return Err(AnyvertError::ImageError {
+                path: path.to_path_buf(),
+                message: "truncated SFNT header".to_string(),
+            });
         }
+        let num_tables = u16::from_be_bytes([data[base + 4], data[base + 5]]) as usize;
+        let dir_end = base
+            .checked_add(12)
+            .and_then(|v| v.checked_add(num_tables.saturating_mul(16)))
+            .ok_or_else(|| AnyvertError::ImageError {
+                path: path.to_path_buf(),
+                message: "SFNT directory overflow".to_string(),
+            })?;
+        if dir_end > data.len() {
+            return Err(AnyvertError::ImageError {
+                path: path.to_path_buf(),
+                message: "truncated SFNT table directory".to_string(),
+            });
+        }
+        for i in 0..num_tables {
+            let e = base + 12 + i * 16;
+            let (Some(off), Some(len)) = (read_u32_be(&data, e + 8), read_u32_be(&data, e + 12))
+            else {
+                return Err(AnyvertError::ImageError {
+                    path: path.to_path_buf(),
+                    message: "corrupt SFNT table record".to_string(),
+                });
+            };
+            if (off as u64)
+                .checked_add(len as u64)
+                .is_none_or(|end| end > data.len() as u64)
+            {
+                return Err(AnyvertError::ImageError {
+                    path: path.to_path_buf(),
+                    message: "SFNT table offset/length exceeds file size".to_string(),
+                });
+            }
+        }
+        Ok(())
+    };
+    if data.len() >= 12 && &data[0..4] == b"ttcf" {
+        let first_off = read_u32_be(&data, 12).unwrap_or(0) as usize;
+        check_sfnt(first_off)?;
+    } else if data.len() >= 12 {
+        check_sfnt(0)?;
     }
+    let path_owned = path.to_path_buf();
+    let parsed =
+        std::panic::catch_unwind(std::panic::AssertUnwindSafe(move || -> Result<FontInfo> {
+            let face_count = ttf_parser::fonts_in_collection(&data).unwrap_or(1);
+            let face = ttf_parser::Face::parse(&data, 0).map_err(|e| AnyvertError::ImageError {
+                path: path_owned.clone(),
+                message: format!("invalid font file: {e}"),
+            })?;
 
-    Ok(FontInfo {
-        face_count,
-        family: read_name(ttf_parser::name_id::FAMILY),
-        subfamily: read_name(ttf_parser::name_id::SUBFAMILY),
-        full_name: read_name(ttf_parser::name_id::FULL_NAME),
-        postscript_name: read_name(ttf_parser::name_id::POST_SCRIPT_NAME),
-        version: read_name(ttf_parser::name_id::VERSION),
-        copyright: read_name(ttf_parser::name_id::COPYRIGHT_NOTICE),
-        glyph_count: face.number_of_glyphs(),
-        units_per_em: face.units_per_em(),
-        is_variable: face.is_variable(),
-        tables,
-    })
+            let read_name = |id: u16| -> Option<String> {
+                face.names()
+                    .into_iter()
+                    .find(|n| n.name_id == id && n.is_unicode())
+                    .and_then(|n| n.to_string())
+            };
+
+            let mut tables = Vec::new();
+            for tag in [
+                "head", "hhea", "maxp", "OS/2", "hmtx", "cmap", "loca", "glyf", "CFF ", "CFF2",
+                "name", "post", "GDEF", "GPOS", "GSUB", "fvar", "COLR", "CPAL",
+            ] {
+                let mut b = [0u8; 4];
+                b.copy_from_slice(tag.as_bytes());
+                if face
+                    .raw_face()
+                    .table(ttf_parser::Tag::from_bytes(&b))
+                    .is_some()
+                {
+                    tables.push(tag.trim().to_string());
+                }
+            }
+
+            Ok(FontInfo {
+                face_count,
+                family: read_name(ttf_parser::name_id::FAMILY),
+                subfamily: read_name(ttf_parser::name_id::SUBFAMILY),
+                full_name: read_name(ttf_parser::name_id::FULL_NAME),
+                postscript_name: read_name(ttf_parser::name_id::POST_SCRIPT_NAME),
+                version: read_name(ttf_parser::name_id::VERSION),
+                copyright: read_name(ttf_parser::name_id::COPYRIGHT_NOTICE),
+                glyph_count: face.number_of_glyphs(),
+                units_per_em: face.units_per_em(),
+                is_variable: face.is_variable(),
+                tables,
+            })
+        }));
+    match parsed {
+        Ok(res) => res,
+        Err(_) => Err(AnyvertError::ImageError {
+            path: path.to_path_buf(),
+            message: "corrupt or malformed font tables".to_string(),
+        }),
+    }
 }
 
 fn read_u32_le(slice: &[u8], off: usize) -> Option<u32> {

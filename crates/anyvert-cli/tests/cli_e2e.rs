@@ -339,3 +339,71 @@ fn cli_supports_crop_strip_meta_audio_flags_contact_sheet_and_tiff_split() {
     let deep_txt = String::from_utf8_lossy(&deep.stdout);
     assert!(deep_txt.contains("22050"));
 }
+
+#[test]
+fn q6_cli_and_gui_toolbox_maintain_conversion_and_utility_parity() {
+    let manifest_dir = std::path::Path::new(env!("CARGO_MANIFEST_DIR"));
+    let cli_src = fs::read_to_string(manifest_dir.join("src/main.rs")).unwrap();
+    let ui_state_src =
+        fs::read_to_string(manifest_dir.join("../anyvert-ui/src/ui_state.rs")).unwrap();
+
+    // Every Inspector conversion override must have a CLI `convert` flag
+    for flag in [
+        "--quality",
+        "--width",
+        "--height",
+        "--rotate",
+        "--flip-h",
+        "--flip-v",
+        "--crop",
+        "--strip-meta",
+        "--bit-depth",
+        "--sample-rate",
+        "--channels",
+        "--sheet",
+        "--shift-ms",
+        "--fps-scale",
+    ] {
+        assert!(
+            cli_src.contains(flag),
+            "CLI convert missing Inspector parity flag: {flag}"
+        );
+    }
+
+    // Every standalone utility must appear in both CLI commands and GUI Toolbox
+    for (cli_cmd, toolbox_id) in [
+        ("contact-sheet", "img-contact-sheet"),
+        ("tiff-split", "img-tiff-split"),
+        ("optimize-png", "img-optimize-png"),
+        ("strip-meta", "img-strip-meta"),
+        ("merge-pdf", "img-merge-pdf"),
+        ("pdf-inspect", "pdf-inspect"),
+        ("pdf-extract-text", "pdf-extract-text"),
+        ("pdf-rotate", "pdf-rotate"),
+        ("pdf-split", "pdf-split"),
+        ("pdf-extract-images", "pdf-extract-images"),
+        ("pdf-merge", "pdf-merge"),
+        ("pdf-strip-meta", "pdf-strip-meta"),
+        ("office-extract-media", "office-extract-media"),
+        ("archive-list", "archive-list"),
+        ("archive-verify", "archive-verify"),
+        ("archive-extract", "archive-extract"),
+        ("archive-create", "archive-create"),
+        ("cbz-create", "cbz-create"),
+        ("font-unpack-ttc", "font-unpack-ttc"),
+        ("chunk-split", "file-split-chunks"),
+        ("chunk-join", "file-rejoin-chunks"),
+        ("merge-csv", "data-merge-csv"),
+        ("merge-text", "data-merge-text"),
+        ("dedup", "file-dedup"),
+    ] {
+        assert!(
+            cli_src.contains(&format!("\"{cli_cmd}\"")),
+            "CLI missing command: {cli_cmd}"
+        );
+        assert!(
+            ui_state_src.contains(&format!("\"{toolbox_id}\"")),
+            "GUI Toolbox missing utility: {toolbox_id}"
+        );
+    }
+}
