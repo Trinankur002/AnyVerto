@@ -90,7 +90,7 @@ pub fn render_settings_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> i
                                 .text_xs()
                                 .text_color(colors::text_secondary())
                                 .child(
-                                    "Stored locally in %LOCALAPPDATA%\\Anyvert\\settings.json · zero cloud sync.",
+                                    "Stored locally in %LOCALAPPDATA%\\Anyvert\\settings.json.",
                                 ),
                         ),
                 )

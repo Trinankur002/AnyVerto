@@ -117,25 +117,6 @@ pub fn render_about_view(app: &AnyvertApp, _cx: &mut Context<AnyvertApp>) -> imp
                                                 ),
                                         ),
                                 ),
-                        )
-                        .child(
-                            div()
-                                .px_2p5()
-                                .py(px(4.0))
-                                .flex()
-                                .flex_row()
-                                .items_center()
-                                .gap_1p5()
-                                .rounded(metrics::radius_pill())
-                                .bg(colors::success_soft())
-                                .when(c_style != CardStyle::Tonal, |d| {
-                                    d.border_1().border_color(colors::success_border())
-                                })
-                                .text_xs()
-                                .font_weight(FontWeight::SEMIBOLD)
-                                .text_color(colors::success_text())
-                                .child(div().size(px(7.0)).rounded(px(4.0)).bg(colors::success()))
-                                .child("100% Offline"),
                         ),
                 )
                 // Summary stats banner
