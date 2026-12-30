@@ -86,17 +86,42 @@ pub fn render_command_palette(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) ->
                         .child(
                             div()
                                 .flex_1()
-                                .text_sm()
-                                .text_color(if app.palette_query.is_empty() {
-                                    colors::text_muted()
-                                } else {
-                                    colors::text_primary()
-                                })
-                                .child(if app.palette_query.is_empty() {
-                                    "Type a command, page, theme, or tool…".to_string()
-                                } else {
-                                    app.palette_query.clone()
-                                }),
+                                .min_w_0()
+                                .flex()
+                                .flex_row()
+                                .items_center()
+                                .overflow_hidden()
+                                .children(app.palette_query.is_empty().then(|| {
+                                    div()
+                                        .w(px(1.5))
+                                        .h(px(15.0))
+                                        .mr(px(2.0))
+                                        .flex_none()
+                                        .bg(colors::accent())
+                                }))
+                                .child(
+                                    div()
+                                        .text_sm()
+                                        .text_color(if app.palette_query.is_empty() {
+                                            colors::text_muted()
+                                        } else {
+                                            colors::text_primary()
+                                        })
+                                        .truncate()
+                                        .child(if app.palette_query.is_empty() {
+                                            "Type a command, page, theme, or tool…".to_string()
+                                        } else {
+                                            app.palette_query.clone()
+                                        }),
+                                )
+                                .children((!app.palette_query.is_empty()).then(|| {
+                                    div()
+                                        .w(px(1.5))
+                                        .h(px(15.0))
+                                        .ml(px(1.0))
+                                        .flex_none()
+                                        .bg(colors::accent())
+                                })),
                         )
                         .child(
                             div()

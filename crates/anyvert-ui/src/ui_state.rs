@@ -196,6 +196,7 @@ pub struct ToolboxToolSpec {
     pub category: ToolboxCategory,
     pub accepted_hint: &'static str,
     pub is_multi_file: bool,
+    pub keywords: &'static [&'static str],
 }
 
 pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
@@ -206,6 +207,26 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         category: ToolboxCategory::Images,
         accepted_hint: "PNG, JPEG, WebP, TIFF, JXL, GIF, BMP…",
         is_multi_file: false,
+        keywords: &[
+            "exif",
+            "meta",
+            "metadata",
+            "tags",
+            "jpg",
+            "photo",
+            "picture",
+            "dimensions",
+            "resolution",
+            "size",
+            "info",
+            "probe",
+            "hdr",
+            "exr",
+            "qoi",
+            "tga",
+            "dds",
+            "ico",
+        ],
     },
     ToolboxToolSpec {
         id: "img-contact-sheet",
@@ -214,6 +235,22 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         category: ToolboxCategory::Images,
         accepted_hint: "2+ raster images",
         is_multi_file: true,
+        keywords: &[
+            "grid",
+            "collage",
+            "mosaic",
+            "tile",
+            "thumbnails",
+            "thumb",
+            "proof",
+            "sheet",
+            "gallery",
+            "combine",
+            "photos",
+            "jpg",
+            "png",
+            "webp",
+        ],
     },
     ToolboxToolSpec {
         id: "img-tiff-split",
@@ -222,6 +259,18 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         category: ToolboxCategory::Images,
         accepted_hint: ".tif / .tiff",
         is_multi_file: false,
+        keywords: &[
+            "tif",
+            "multipage",
+            "multi-page",
+            "frames",
+            "extract",
+            "separate",
+            "burst",
+            "scan",
+            "png",
+            "pages",
+        ],
     },
     ToolboxToolSpec {
         id: "img-optimize-png",
@@ -230,6 +279,19 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         category: ToolboxCategory::Images,
         accepted_hint: ".png",
         is_multi_file: false,
+        keywords: &[
+            "compress",
+            "compression",
+            "shrink",
+            "smaller",
+            "oxipng",
+            "minify",
+            "reduce",
+            "size",
+            "lossless",
+            "optimize",
+            "optimise",
+        ],
     },
     ToolboxToolSpec {
         id: "img-strip-meta",
@@ -238,6 +300,10 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         category: ToolboxCategory::Images,
         accepted_hint: "JPEG, PNG, WebP, TIFF",
         is_multi_file: false,
+        keywords: &[
+            "exif", "xmp", "iptc", "privacy", "clean", "sanitize", "scrub", "remove", "delete",
+            "gps", "location", "camera", "jpg", "photo", "tif",
+        ],
     },
     ToolboxToolSpec {
         id: "img-merge-pdf",
@@ -246,6 +312,10 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         category: ToolboxCategory::Images,
         accepted_hint: "2+ PNG/JPEG/WebP images",
         is_multi_file: true,
+        keywords: &[
+            "join", "merge", "pack", "bundle", "photos", "scan", "jpg", "png", "webp", "pdf",
+            "combine", "create", "make",
+        ],
     },
     ToolboxToolSpec {
         id: "audio-inspect",
@@ -254,6 +324,10 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         category: ToolboxCategory::Audio,
         accepted_hint: "MP3, WAV, FLAC, OGG, M4A, AIFF, CAF",
         is_multi_file: false,
+        keywords: &[
+            "sound", "music", "track", "song", "id3", "lofty", "vorbis", "metadata", "bitrate",
+            "duration", "alac", "aac", "hz", "stereo", "mono", "probe", "peaks", "waveform",
+        ],
     },
     ToolboxToolSpec {
         id: "video-inspect",
@@ -262,6 +336,21 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         category: ToolboxCategory::Video,
         accepted_hint: "MP4, M4V, MOV, MKV, WebM",
         is_multi_file: false,
+        keywords: &[
+            "movie",
+            "clip",
+            "codec",
+            "atoms",
+            "boxes",
+            "streams",
+            "metadata",
+            "duration",
+            "container",
+            "info",
+            "probe",
+            "matroska",
+            "quicktime",
+        ],
     },
     ToolboxToolSpec {
         id: "pdf-inspect",
@@ -270,6 +359,19 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         category: ToolboxCategory::Documents,
         accepted_hint: ".pdf",
         is_multi_file: false,
+        keywords: &[
+            "doc",
+            "document",
+            "info",
+            "metadata",
+            "pages",
+            "count",
+            "encrypted",
+            "password",
+            "author",
+            "title",
+            "probe",
+        ],
     },
     ToolboxToolSpec {
         id: "pdf-extract-text",
@@ -278,6 +380,9 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         category: ToolboxCategory::Documents,
         accepted_hint: ".pdf",
         is_multi_file: false,
+        keywords: &[
+            "txt", "ocr", "copy", "dump", "read", "content", "plain", "words", "lopdf", "pdf",
+        ],
     },
     ToolboxToolSpec {
         id: "pdf-rotate",
@@ -286,6 +391,17 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         category: ToolboxCategory::Documents,
         accepted_hint: ".pdf",
         is_multi_file: false,
+        keywords: &[
+            "turn",
+            "orientation",
+            "clockwise",
+            "90",
+            "landscape",
+            "portrait",
+            "fix",
+            "sideways",
+            "rotate",
+        ],
     },
     ToolboxToolSpec {
         id: "pdf-split",
@@ -294,6 +410,9 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         category: ToolboxCategory::Documents,
         accepted_hint: ".pdf",
         is_multi_file: false,
+        keywords: &[
+            "separate", "extract", "burst", "unmerge", "pages", "single", "divide", "cut", "pdf",
+        ],
     },
     ToolboxToolSpec {
         id: "pdf-extract-images",
@@ -302,6 +421,10 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         category: ToolboxCategory::Documents,
         accepted_hint: ".pdf",
         is_multi_file: false,
+        keywords: &[
+            "jpg", "jpeg", "pictures", "photos", "rip", "unpack", "save", "embedded", "xobject",
+            "images",
+        ],
     },
     ToolboxToolSpec {
         id: "pdf-merge",
@@ -310,6 +433,9 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         category: ToolboxCategory::Documents,
         accepted_hint: "2+ .pdf files",
         is_multi_file: true,
+        keywords: &[
+            "combine", "join", "concat", "append", "bind", "stitch", "unite", "pdf", "merge",
+        ],
     },
     ToolboxToolSpec {
         id: "pdf-strip-meta",
@@ -318,6 +444,10 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         category: ToolboxCategory::Documents,
         accepted_hint: ".pdf",
         is_multi_file: false,
+        keywords: &[
+            "clean", "privacy", "sanitize", "scrub", "remove", "delete", "xmp", "author",
+            "producer", "exif", "info", "pdf",
+        ],
     },
     ToolboxToolSpec {
         id: "office-extract-media",
@@ -326,6 +456,20 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         category: ToolboxCategory::Documents,
         accepted_hint: "DOCX, PPTX, XLSX, ODT, EPUB",
         is_multi_file: false,
+        keywords: &[
+            "word",
+            "powerpoint",
+            "excel",
+            "images",
+            "pictures",
+            "assets",
+            "unpack",
+            "rip",
+            "ebook",
+            "doc",
+            "ppt",
+            "xls",
+        ],
     },
     ToolboxToolSpec {
         id: "archive-list",
@@ -334,6 +478,10 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         category: ToolboxCategory::Archives,
         accepted_hint: "ZIP, 7Z, TAR, TAR.GZ, TAR.XZ, TAR.BZ2, RAR",
         is_multi_file: false,
+        keywords: &[
+            "inspect", "contents", "preview", "peek", "browse", "tree", "dir", "ls", "tgz", "txz",
+            "tbz2", "gz", "xz", "bz2", "7zip", "archive",
+        ],
     },
     ToolboxToolSpec {
         id: "archive-verify",
@@ -342,14 +490,35 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         category: ToolboxCategory::Archives,
         accepted_hint: "ZIP, 7Z, TAR, TAR.GZ, TAR.XZ, TAR.BZ2, RAR",
         is_multi_file: false,
+        keywords: &[
+            "test", "check", "validate", "corrupt", "crc", "checksum", "security", "zipslip",
+            "zip-slip", "bomb", "safety", "7zip", "verify",
+        ],
     },
     ToolboxToolSpec {
         id: "archive-extract",
         title: "Extract Archive Safely",
         subtitle: "Extract archive safely into a destination folder (Zip-Slip & bomb guarded).",
         category: ToolboxCategory::Archives,
-        accepted_hint: "ZIP, 7Z, TAR, TAR.GZ, TAR.XZ, TAR.BZ2, RAR",
+        accepted_hint: "ZIP, 7Z, TAR, TAR.GZ, TAR.XZ, TAR.BZ2, RAR, KMZ",
         is_multi_file: false,
+        keywords: &[
+            "unzip",
+            "unrar",
+            "untar",
+            "unpack",
+            "decompress",
+            "expand",
+            "open",
+            "unarchive",
+            "7zip",
+            "cbz",
+            "cbr",
+            "kmz",
+            "tgz",
+            "txz",
+            "tbz2",
+        ],
     },
     ToolboxToolSpec {
         id: "archive-create",
@@ -358,6 +527,9 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         category: ToolboxCategory::Archives,
         accepted_hint: "Any files",
         is_multi_file: true,
+        keywords: &[
+            "compress", "zip", "pack", "bundle", "archive", "make", "create", "folder", "files",
+        ],
     },
     ToolboxToolSpec {
         id: "cbz-create",
@@ -366,6 +538,10 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         category: ToolboxCategory::Archives,
         accepted_hint: "2+ PNG/JPEG/WebP images",
         is_multi_file: true,
+        keywords: &[
+            "manga", "comic", "cbr", "book", "zip", "images", "pack", "bundle", "cbz", "jpg",
+            "png", "webp",
+        ],
     },
     ToolboxToolSpec {
         id: "epub-inspect",
@@ -374,6 +550,10 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         category: ToolboxCategory::Ebooks,
         accepted_hint: ".epub",
         is_multi_file: false,
+        keywords: &[
+            "ebook", "e-book", "book", "opf", "drm", "chapters", "spine", "metadata", "author",
+            "title", "info",
+        ],
     },
     ToolboxToolSpec {
         id: "mesh-inspect",
@@ -382,6 +562,10 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         category: ToolboxCategory::ThreeD,
         accepted_hint: "STL, OBJ, OFF, PLY, GLTF, GLB, 3MF",
         is_multi_file: false,
+        keywords: &[
+            "3d", "model", "geometry", "cad", "print", "triangle", "vertex", "vertices", "bounds",
+            "bbox", "gltf", "glb", "stl", "obj", "ply", "3mf", "mesh",
+        ],
     },
     ToolboxToolSpec {
         id: "gis-inspect",
@@ -390,6 +574,25 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         category: ToolboxCategory::Gis,
         accepted_hint: "GeoJSON, GPX, KML, KMZ, SHP",
         is_multi_file: false,
+        keywords: &[
+            "map",
+            "geo",
+            "shapefile",
+            "gps",
+            "coords",
+            "coordinates",
+            "lat",
+            "lon",
+            "crs",
+            "prj",
+            "projection",
+            "earth",
+            "geojson",
+            "gpx",
+            "kml",
+            "kmz",
+            "shp",
+        ],
     },
     ToolboxToolSpec {
         id: "font-inspect",
@@ -398,6 +601,10 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         category: ToolboxCategory::Fonts,
         accepted_hint: "TTF, OTF, TTC, WOFF",
         is_multi_file: false,
+        keywords: &[
+            "typeface", "glyphs", "opentype", "truetype", "tables", "variable", "upem", "family",
+            "font", "ttf", "otf", "ttc", "woff",
+        ],
     },
     ToolboxToolSpec {
         id: "font-unpack-ttc",
@@ -406,6 +613,18 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         category: ToolboxCategory::Fonts,
         accepted_hint: ".ttc / .otc",
         is_multi_file: false,
+        keywords: &[
+            "extract",
+            "split",
+            "separate",
+            "collection",
+            "faces",
+            "ttf",
+            "otf",
+            "otc",
+            "ttc",
+            "font",
+        ],
     },
     ToolboxToolSpec {
         id: "file-split-chunks",
@@ -414,6 +633,10 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         category: ToolboxCategory::FileUtilities,
         accepted_hint: "Any file",
         is_multi_file: false,
+        keywords: &[
+            "chunk", "part", "part001", "segment", "slice", "divide", "cut", "large", "binary",
+            "split",
+        ],
     },
     ToolboxToolSpec {
         id: "file-rejoin-chunks",
@@ -422,6 +645,18 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         category: ToolboxCategory::FileUtilities,
         accepted_hint: "Select all .partXXX files",
         is_multi_file: true,
+        keywords: &[
+            "join",
+            "combine",
+            "merge",
+            "reassemble",
+            "concat",
+            "part",
+            "part001",
+            "chunk",
+            "chunks",
+            "restore",
+        ],
     },
     ToolboxToolSpec {
         id: "data-merge-csv",
@@ -430,6 +665,18 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         category: ToolboxCategory::FileUtilities,
         accepted_hint: "2+ .csv files",
         is_multi_file: true,
+        keywords: &[
+            "combine",
+            "join",
+            "concat",
+            "append",
+            "spreadsheet",
+            "table",
+            "rows",
+            "csv",
+            "merge",
+            "data",
+        ],
     },
     ToolboxToolSpec {
         id: "data-merge-text",
@@ -438,6 +685,10 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         category: ToolboxCategory::FileUtilities,
         accepted_hint: "2+ text files",
         is_multi_file: true,
+        keywords: &[
+            "combine", "join", "concat", "append", "txt", "log", "logs", "markdown", "md", "text",
+            "merge",
+        ],
     },
     ToolboxToolSpec {
         id: "file-dedup",
@@ -446,25 +697,146 @@ pub const TOOLBOX_TOOLS: &[ToolboxToolSpec] = &[
         category: ToolboxCategory::FileUtilities,
         accepted_hint: "2+ files",
         is_multi_file: true,
+        keywords: &[
+            "dedup",
+            "deduplicate",
+            "hash",
+            "checksum",
+            "sha256",
+            "sha-256",
+            "identical",
+            "clone",
+            "copies",
+            "duplicate",
+            "duplicates",
+        ],
     },
 ];
 
+fn normalize_token(raw: &str) -> String {
+    raw.trim().trim_start_matches('.').to_ascii_lowercase()
+}
+
+/// Filters and ranks Toolbox tools.
+/// When `query` is non-empty, searches across **all** categories automatically
+/// (multi-token AND matching with synonym/keyword ranking).
 pub fn filter_toolbox_tools(
     category: ToolboxCategory,
     query: &str,
 ) -> Vec<&'static ToolboxToolSpec> {
+    let trimmed = query.trim();
+    if trimmed.is_empty() {
+        return TOOLBOX_TOOLS
+            .iter()
+            .filter(|tool| category == ToolboxCategory::All || tool.category == category)
+            .collect();
+    }
+
+    let full_q = trimmed.to_ascii_lowercase();
+    let tokens: Vec<String> = trimmed
+        .split_whitespace()
+        .map(normalize_token)
+        .filter(|t| !t.is_empty())
+        .collect();
+    if tokens.is_empty() {
+        return TOOLBOX_TOOLS.iter().collect();
+    }
+
+    let mut ranked: Vec<(i32, usize, &'static ToolboxToolSpec)> = Vec::new();
+    for (idx, tool) in TOOLBOX_TOOLS.iter().enumerate() {
+        let title_l = tool.title.to_ascii_lowercase();
+        let subtitle_l = tool.subtitle.to_ascii_lowercase();
+        let cat_l = tool.category.label().to_ascii_lowercase();
+        let hint_l = tool.accepted_hint.to_ascii_lowercase();
+        let hint_norm: Vec<String> = hint_l
+            .split(|c: char| !c.is_ascii_alphanumeric())
+            .filter(|s| !s.is_empty())
+            .map(str::to_string)
+            .collect();
+        let id_l = tool.id.to_ascii_lowercase();
+
+        let mut score = 0i32;
+        if title_l == full_q {
+            score += 1000;
+        } else if title_l.starts_with(&full_q) {
+            score += 500;
+        } else if title_l.contains(&full_q) {
+            score += 300;
+        }
+
+        let mut all_matched = true;
+        for tok in &tokens {
+            let mut tok_score = 0i32;
+            if title_l
+                .split(|c: char| !c.is_ascii_alphanumeric())
+                .any(|w| !w.is_empty() && w.starts_with(tok.as_str()))
+            {
+                tok_score = tok_score.max(80);
+            } else if title_l.contains(tok.as_str()) {
+                tok_score = tok_score.max(50);
+            }
+
+            if tool
+                .keywords
+                .iter()
+                .any(|kw| kw.eq_ignore_ascii_case(tok.as_str()))
+            {
+                tok_score = tok_score.max(45);
+            } else if tool
+                .keywords
+                .iter()
+                .any(|kw| kw.to_ascii_lowercase().contains(tok.as_str()))
+            {
+                tok_score = tok_score.max(30);
+            }
+
+            if hint_norm.iter().any(|h| h == tok) {
+                tok_score = tok_score.max(35);
+            } else if hint_l.contains(tok.as_str()) {
+                tok_score = tok_score.max(25);
+            }
+
+            if id_l.contains(tok.as_str()) {
+                tok_score = tok_score.max(20);
+            }
+            if cat_l.contains(tok.as_str()) {
+                tok_score = tok_score.max(15);
+            }
+            if subtitle_l.contains(tok.as_str()) {
+                tok_score = tok_score.max(10);
+            }
+
+            if tok_score == 0 {
+                all_matched = false;
+                break;
+            }
+            score += tok_score;
+        }
+
+        if all_matched {
+            ranked.push((score, idx, tool));
+        }
+    }
+
+    ranked.sort_by(|a, b| b.0.cmp(&a.0).then_with(|| a.1.cmp(&b.1)));
+    ranked.into_iter().map(|(_, _, tool)| tool).collect()
+}
+
+/// Detects searches that look like batch format-conversion requests (handled in Queue & Inspector).
+pub fn looks_like_conversion_query(query: &str) -> bool {
     let q = query.trim().to_ascii_lowercase();
-    TOOLBOX_TOOLS
-        .iter()
-        .filter(|tool| {
-            (category == ToolboxCategory::All || tool.category == category)
-                && (q.is_empty()
-                    || tool.title.to_ascii_lowercase().contains(&q)
-                    || tool.subtitle.to_ascii_lowercase().contains(&q)
-                    || tool.category.label().to_ascii_lowercase().contains(&q)
-                    || tool.accepted_hint.to_ascii_lowercase().contains(&q))
-        })
-        .collect()
+    if q.is_empty() {
+        return false;
+    }
+    if q.contains(" to ") || q.contains("->") || q.contains('→') {
+        return true;
+    }
+    q.split_whitespace().any(|tok| {
+        matches!(
+            tok,
+            "convert" | "converter" | "transcode" | "export" | "resize" | "crop" | "rename"
+        )
+    })
 }
 
 #[derive(Debug, Clone, PartialEq, Eq)]
@@ -530,6 +902,56 @@ mod tests {
         let waveform = filter_toolbox_tools(ToolboxCategory::All, "waveform");
         assert_eq!(waveform.len(), 1);
         assert_eq!(waveform[0].id, "audio-inspect");
+        // Empty query still respects selected category.
+        let images = filter_toolbox_tools(ToolboxCategory::Images, "");
+        assert!(!images.is_empty() && images.iter().all(|t| t.category == ToolboxCategory::Images));
+    }
+
+    #[test]
+    fn toolbox_search_supports_cross_category_multi_token_synonyms_and_ranking() {
+        // Cross-category: active category is Images, yet "pdf merge" finds Documents tool.
+        let hits = filter_toolbox_tools(ToolboxCategory::Images, "pdf merge");
+        assert_eq!(hits.first().map(|t| t.id), Some("pdf-merge"));
+
+        // Order-independent multi-token matching.
+        let split = filter_toolbox_tools(ToolboxCategory::All, "tiff split");
+        assert_eq!(split.first().map(|t| t.id), Some("img-tiff-split"));
+
+        // Synonym / keyword matching.
+        assert_eq!(
+            filter_toolbox_tools(ToolboxCategory::All, "unzip")
+                .first()
+                .map(|t| t.id),
+            Some("archive-extract")
+        );
+        assert_eq!(
+            filter_toolbox_tools(ToolboxCategory::All, "sha256")
+                .first()
+                .map(|t| t.id),
+            Some("file-dedup")
+        );
+        assert_eq!(
+            filter_toolbox_tools(ToolboxCategory::All, "compress png")
+                .first()
+                .map(|t| t.id),
+            Some("img-optimize-png")
+        );
+
+        // Dot-normalized extension matching.
+        let dot_hits = filter_toolbox_tools(ToolboxCategory::All, ".tiff");
+        let plain_hits = filter_toolbox_tools(ToolboxCategory::All, "tiff");
+        assert_eq!(
+            dot_hits.iter().map(|t| t.id).collect::<Vec<_>>(),
+            plain_hits.iter().map(|t| t.id).collect::<Vec<_>>()
+        );
+
+        // Conversion-intent detection.
+        assert!(looks_like_conversion_query("png to webp"));
+        assert!(looks_like_conversion_query("mp3 -> wav"));
+        assert!(looks_like_conversion_query("convert video"));
+        assert!(looks_like_conversion_query("resize photo"));
+        assert!(!looks_like_conversion_query("exif"));
+        assert!(!looks_like_conversion_query(""));
     }
 
     #[test]

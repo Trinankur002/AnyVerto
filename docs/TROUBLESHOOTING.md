@@ -1,4 +1,4 @@
-# AnyVerto `v1.1.0` — Troubleshooting Guide
+# AnyVerto `v1.1.1` — Troubleshooting Guide
 
 ## Diagnostic Logs
 AnyVerto writes zero telemetry. Rotating local logs (`2 MiB` × 3 backups) and crash panic reports are saved to:
@@ -13,7 +13,7 @@ You can open this folder directly inside the app via **Settings -> Diagnostics &
 
 ### 1. Windows SmartScreen ("Windows protected your PC")
 Release binaries are verified by SHA-256 (`SHA256SUMS.txt`) rather than a commercial Authenticode certificate.
-- Verify the downloaded `.zip` or `.exe` hash against `SHA256SUMS.txt` using PowerShell: `Get-FileHash .\AnyVerto-v1.1.0-Portable-win64.zip -Algorithm SHA256`.
+- Verify the downloaded `.zip` or `.exe` hash against `SHA256SUMS.txt` using PowerShell: `Get-FileHash .\AnyVerto-v1.1.1-Portable-win64.zip -Algorithm SHA256`.
 - Click **More info -> Run anyway** in the SmartScreen prompt.
 
 ### 2. Settings or History Reset Notice on Startup

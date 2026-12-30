@@ -1,4 +1,4 @@
-# AnyVerto `v1.1.0` — Known Limitations
+# AnyVerto `v1.1.1` — Known Limitations
 
 AnyVerto is 100% self-contained and offline-first (no external FFmpeg, 7-Zip, LibreOffice, or Pandoc downloads). As a pure-Rust implementation, several inherent scope boundaries apply:
 

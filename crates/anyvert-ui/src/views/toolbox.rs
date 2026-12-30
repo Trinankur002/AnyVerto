@@ -1,15 +1,17 @@
 //! Searchable Toolbox exposing all built-in deep inspectors and standalone utilities
 //! (Images, Audio + Waveform, Video, PDF, Archives, eBooks, 3D Meshes, GIS, Fonts, File Chunks).
 
+use crate::ActivePage;
 use crate::AnyvertApp;
 use crate::components::{
-    chip_option, ghost_btn, page_title, primary_btn, secondary_btn, section_label, surface_card,
+    chip_option, kbd_chip, page_title, primary_btn, secondary_btn, section_label, surface_card,
     waveform_strip,
 };
 use crate::icons;
 use crate::theme::{self, CardStyle, colors, metrics};
 use crate::ui_state::{
     DeepInspectData, TOOLBOX_TOOLS, ToolboxCategory, ToolboxToolSpec, filter_toolbox_tools,
+    looks_like_conversion_query,
 };
 use anyvert_core::model::format_bytes;
 use gpui::{
@@ -18,11 +20,47 @@ use gpui::{
 };
 
 pub fn render_toolbox_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> impl IntoElement {
+    let searching = !app.toolbox_query.trim().is_empty();
     let filtered = filter_toolbox_tools(app.toolbox_category, &app.toolbox_query);
+    let shown_count = filtered.len();
+    let active_selected_id = if searching {
+        if filtered.iter().any(|t| t.id == app.toolbox_selected_tool) {
+            app.toolbox_selected_tool
+        } else {
+            filtered
+                .first()
+                .map(|t| t.id)
+                .unwrap_or(app.toolbox_selected_tool)
+        }
+    } else {
+        app.toolbox_selected_tool
+    };
     let selected_spec = TOOLBOX_TOOLS
         .iter()
-        .find(|t| t.id == app.toolbox_selected_tool)
+        .find(|t| t.id == active_selected_id)
         .unwrap_or(&TOOLBOX_TOOLS[0]);
+    let subtitle_text = if searching {
+        if shown_count == 0 {
+            format!("No tools match \"{}\".", app.toolbox_query.trim())
+        } else {
+            format!(
+                "Showing {shown_count} of {} tools across all categories.",
+                TOOLBOX_TOOLS.len()
+            )
+        }
+    } else if app.toolbox_category != ToolboxCategory::All {
+        format!(
+            "Showing {shown_count} of {} tools in {}.",
+            TOOLBOX_TOOLS.len(),
+            app.toolbox_category.label()
+        )
+    } else {
+        format!(
+            "{} built-in offline utilities & deep inspectors.",
+            TOOLBOX_TOOLS.len()
+        )
+    };
+    let is_conversion_intent = searching && looks_like_conversion_query(&app.toolbox_query);
     let focused_entry = app
         .active_entry_id
         .and_then(|id| app.entries.iter().find(|e| e.id == id));
@@ -60,18 +98,18 @@ pub fn render_toolbox_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> im
                                 .flex_col()
                                 .gap_0p5()
                                 .child(page_title("Toolbox"))
-                                .child(div().text_xs().text_color(colors::text_secondary()).child(
-                                    format!(
-                                        "{} built-in offline utilities & deep inspectors.",
-                                        TOOLBOX_TOOLS.len()
-                                    ),
-                                )),
+                                .child(
+                                    div()
+                                        .text_xs()
+                                        .text_color(colors::text_secondary())
+                                        .child(subtitle_text),
+                                ),
                         )
                         // Interactive search bar (captures keyboard input when focused/clicked)
                         .child(
                             div()
                                 .id("tb-search-box")
-                                .w(px(270.0))
+                                .w(px(320.0))
                                 .h(metrics::control_height())
                                 .px_2p5()
                                 .flex()
@@ -87,10 +125,20 @@ pub fn render_toolbox_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> im
                                     colors::border_default()
                                 })
                                 .cursor_text()
-                                .on_click(cx.listener(|this, _, _, cx| {
-                                    this.toolbox_search_focused = true;
-                                    this.preset_input_focused = false;
-                                    cx.notify();
+                                .on_mouse_down(
+                                    gpui::MouseButton::Left,
+                                    cx.listener(|this, _, window, cx| {
+                                        this.toolbox_search_focused = true;
+                                        this.preset_input_focused = false;
+                                        this.focus_handle.focus(window, cx);
+                                        cx.notify();
+                                    }),
+                                )
+                                .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                                    if this.toolbox_search_focused {
+                                        this.toolbox_search_focused = false;
+                                        cx.notify();
+                                    }
                                 }))
                                 .child(icons::icon(
                                     icons::SEARCH,
@@ -100,43 +148,103 @@ pub fn render_toolbox_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> im
                                 .child(
                                     div()
                                         .flex_1()
-                                        .text_xs()
-                                        .text_color(if app.toolbox_query.is_empty() {
-                                            colors::text_muted()
-                                        } else {
-                                            colors::text_primary()
-                                        })
-                                        .truncate()
-                                        .child(if app.toolbox_query.is_empty() {
-                                            if app.toolbox_search_focused {
-                                                "Type to filter tools…".to_string()
-                                            } else {
-                                                "Click to search tools…".to_string()
-                                            }
-                                        } else {
-                                            app.toolbox_query.clone()
-                                        }),
+                                        .min_w_0()
+                                        .flex()
+                                        .flex_row()
+                                        .items_center()
+                                        .overflow_hidden()
+                                        .children(
+                                            (app.toolbox_search_focused
+                                                && app.toolbox_query.is_empty())
+                                            .then(|| {
+                                                div()
+                                                    .w(px(1.5))
+                                                    .h(px(13.0))
+                                                    .mr(px(2.0))
+                                                    .flex_none()
+                                                    .bg(colors::accent())
+                                            }),
+                                        )
+                                        .child(
+                                            div()
+                                                .text_xs()
+                                                .text_color(if app.toolbox_query.is_empty() {
+                                                    colors::text_muted()
+                                                } else {
+                                                    colors::text_primary()
+                                                })
+                                                .truncate()
+                                                .child(if app.toolbox_query.is_empty() {
+                                                    if app.toolbox_search_focused {
+                                                        "Type to filter tools…".to_string()
+                                                    } else {
+                                                        "Search tools (pdf, unzip, exif…)".to_string()
+                                                    }
+                                                } else {
+                                                    app.toolbox_query.clone()
+                                                }),
+                                        )
+                                        .children(
+                                            (app.toolbox_search_focused
+                                                && !app.toolbox_query.is_empty())
+                                            .then(|| {
+                                                div()
+                                                    .w(px(1.5))
+                                                    .h(px(13.0))
+                                                    .ml(px(1.0))
+                                                    .flex_none()
+                                                    .bg(colors::accent())
+                                            }),
+                                        ),
                                 )
+                                .children((app.toolbox_query.is_empty()
+                                    && !app.toolbox_search_focused)
+                                    .then(|| kbd_chip("Ctrl+F")))
                                 .children((!app.toolbox_query.is_empty()).then(|| {
-                                    ghost_btn("tb-search-clear", "Clear", None).on_click(
-                                        cx.listener(|this, _, _, cx| {
+                                    div()
+                                        .id("tb-search-clear")
+                                        .size(px(20.0))
+                                        .flex_none()
+                                        .flex()
+                                        .items_center()
+                                        .justify_center()
+                                        .rounded(metrics::radius_sm())
+                                        .cursor_pointer()
+                                        .hover(|s| s.bg(colors::bg_control_hover()))
+                                        .child(icons::icon(
+                                            icons::X_CLOSE,
+                                            px(12.0),
+                                            colors::text_muted(),
+                                        ))
+                                        .on_click(cx.listener(|this, _, window, cx| {
                                             this.toolbox_query.clear();
+                                            this.toolbox_search_focused = true;
+                                            this.focus_handle.focus(window, cx);
+                                            cx.stop_propagation();
                                             cx.notify();
-                                        }),
-                                    )
+                                        }))
                                 })),
                         ),
                 )
-                // Category filter chips
+                // Category filter chips (when searching, all categories are searched automatically)
                 .child(div().flex().flex_row().flex_wrap().gap_1p5().children(
                     ToolboxCategory::ALL.iter().copied().map(|cat| {
+                        let is_active = if searching {
+                            cat == ToolboxCategory::All
+                        } else {
+                            app.toolbox_category == cat
+                        };
                         chip_option(
                             SharedString::from(format!("tb-cat-{cat:?}")),
                             cat.label(),
-                            app.toolbox_category == cat,
+                            is_active,
                         )
                         .on_click(cx.listener(move |this, _, _, cx| {
                             this.toolbox_category = cat;
+                            if !this.toolbox_query.is_empty() {
+                                this.toolbox_query.clear();
+                            }
+                            this.toolbox_search_focused = false;
                             cx.notify();
                         }))
                     }),
@@ -156,12 +264,55 @@ pub fn render_toolbox_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> im
                                 .p_6()
                                 .items_center()
                                 .justify_center()
-                                .gap_2()
+                                .gap_3()
+                                .child(
+                                    div()
+                                        .text_sm()
+                                        .font_weight(FontWeight::SEMIBOLD)
+                                        .text_color(colors::text_primary())
+                                        .child(format!(
+                                            "No tools match \"{}\"",
+                                            app.toolbox_query.trim()
+                                        )),
+                                )
                                 .child(
                                     div()
                                         .text_xs()
                                         .text_color(colors::text_muted())
-                                        .child("No tools match your search query."),
+                                        .child(if is_conversion_intent {
+                                            "Looking to convert, resize, crop, or rename files? Use the batch Queue & Inspector."
+                                        } else {
+                                            "Try shorter keywords like \"pdf\", \"unzip\", \"exif\", \"sha256\", or \"merge\"."
+                                        }),
+                                )
+                                .child(
+                                    div()
+                                        .flex()
+                                        .flex_row()
+                                        .flex_wrap()
+                                        .justify_center()
+                                        .gap_2()
+                                        .child(
+                                            secondary_btn("tb-empty-clear", "Clear search", Some(icons::X_CLOSE))
+                                                .on_click(cx.listener(|this, _, window, cx| {
+                                                    this.toolbox_query.clear();
+                                                    this.toolbox_search_focused = true;
+                                                    this.focus_handle.focus(window, cx);
+                                                    cx.notify();
+                                                })),
+                                        )
+                                        .children(is_conversion_intent.then(|| {
+                                            primary_btn(
+                                                "tb-empty-queue",
+                                                "Open Queue & Converter",
+                                                Some(icons::ARROW_RIGHT),
+                                            )
+                                            .on_click(cx.listener(|this, _, _, cx| {
+                                                this.toolbox_search_focused = false;
+                                                this.page = ActivePage::Workspace;
+                                                cx.notify();
+                                            }))
+                                        })),
                                 )
                                 .into_any_element()
                         } else {
@@ -171,7 +322,7 @@ pub fn render_toolbox_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> im
                                 .flex_wrap()
                                 .gap_2p5()
                                 .children(filtered.into_iter().map(|tool| {
-                                    let active = app.toolbox_selected_tool == tool.id;
+                                    let active = active_selected_id == tool.id;
                                     let tid = tool.id;
                                     surface_card()
                                         .id(SharedString::from(format!("tb-card-{tid}")))

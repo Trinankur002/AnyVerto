@@ -478,7 +478,7 @@
 
   function applyReleaseData(rel) {
     if (!rel || !Array.isArray(rel.assets)) return;
-    const tag = rel.tag_name || "v1.1.0";
+    const tag = rel.tag_name || "v1.1.1";
     const statusEl = document.getElementById("release-status");
     const published = rel.published_at ? new Date(rel.published_at).toLocaleDateString() : "";
     statusEl.textContent = `Latest GitHub Release: ${tag}${published ? ` · Published ${published}` : ""}`;

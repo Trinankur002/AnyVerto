@@ -2,9 +2,10 @@
 
 All notable changes to AnyVerto will be documented in this file.
 
-## [Unreleased] — Comprehensive Engineering Audit & Hardening
+## [1.1.1] - 2026-12-30 (Audit Remediation, AnyVerto Rebrand & Toolbox Search)
 
 ### Fixed
+- **Inline Text Input Focus, Key Fallback & Caret (`anyvert-ui`)**: Switched `#anyvert-root` to `.capture_key_down` with `cx.stop_propagation()` for handled keys; added `extract_typed_text` fallback (`space` / single printable `key` when Windows `key_char` is `None`); added `Ctrl+V` paste and `Ctrl+Backspace` clear; focused `this.focus_handle` on mouse-down inside `tb-search-box`, `tb-search-clear`, and `insp-preset-name`; added `on_mouse_down_out` blur and a crisp `1.5px` accent caret across Toolbox search, Command Palette, and Inspector preset input.
 - **Multi-Page TIFF Splitting (`image_engine.rs`)**: Replaced single-frame `image::codecs::tiff::TiffDecoder` read in `split_tiff_pages` with `tiff::decoder::Decoder` IFD iteration so multi-page `.tiff` files export every page atomically with collision-safe naming (and added a 3-page TIFF regression test).
 - **Image Crop-Before-Resize Order (`image_engine.rs`)**: Ordered pixel transforms as `crop` (in source coordinates) → `resize` → `rotate`/`flip` so crop rectangles match source image dimensions while preserving resize-then-rotate semantics.
 - **glTF/GLB & Mesh Parser Crash/OOM Guards (`mesh_gis_font_engine.rs`)**: Replaced unchecked `accessors[...]`/`views[...]` indexing in `extract_gltf_mesh` with bounds-checked `.get(...)` errors, and capped `Vec::with_capacity` allocations against actual buffer/line lengths across `parse_gltf_json`/`parse_glb`, `parse_off`, `parse_ply`, and `unpack_ttc_faces`.
@@ -20,6 +21,7 @@ All notable changes to AnyVerto will be documented in this file.
 
 ### Added
 - **Weekly Stress & Security Audit CI (`.github/workflows/nightly-stress-audit.yml`, `deny.toml`)**: Scheduled Monday 04:00 UTC + `workflow_dispatch` workflow running the ignored `600 MiB` streaming CSV release stress test (`q2_stress_streams_600mib_csv_to_tsv_in_bounded_ram`), `cargo-audit --deny warnings`, and `cargo-deny check advisories licenses bans sources` against a `deny.toml` allowlist matching `THIRD_PARTY_LICENSES.md` (`690` external crates).
+- **Upgraded Toolbox Search (`ui_state.rs`, `views/toolbox.rs`, `main.rs`)**: Added synonym `keywords` across all 31 tools; switched `filter_toolbox_tools` to automatic **cross-category** multi-token AND matching with dot-normalized extensions (`.tiff` ↔ `tiff`) and relevance ranking; auto-synced highlighted card and right-hand runner panel to the top match; added live result count, `Ctrl+F` focus shortcut, `Up`/`Down`/`Enter`/two-stage `Esc` keyboard navigation, compact `×` clear button, and empty-state recovery (`Clear search` + `Open Queue & Converter` on conversion-intent queries).
 
 ## [1.1.0] - 2026-12-29 (Quality Gate `Q1`–`Q7` & Official Product Website)
 

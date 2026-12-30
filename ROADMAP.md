@@ -1,6 +1,6 @@
 # AnyVerto Roadmap
 
-**Current Version:** `v1.1.0` (Workspace `Cargo.toml`)  
+**Current Version:** `v1.1.1` (Workspace `Cargo.toml`)  
 **Website:** https://trinankur002.github.io/AnyVerto/  
 **Repository:** https://github.com/Trinankur002/AnyVerto  
 **Target Milestone:** `v1.5.0`
@@ -122,7 +122,7 @@
 - [ ] Capture per-theme desktop screenshots for secondary views (Toolbox, Command Palette, Settings across all 5 themes × Light/Dark) so every carousel slide uses a native theme capture *(requires interactive Windows desktop capture of `anyverto-ui.exe`; 10 captures currently present in `docs/screenshots/` and `website/assets/screenshots/`)*.
 - [ ] Complete `WEB-5` responsive visual QA (`375px` mobile, `768px` tablet, `1440px` desktop) in live browser *(CSS responsive fixes applied and JS/asset/matrix checks passed; live Chrome QA pending remote debugging activation)*.
 - [ ] Submit `https://trinankur002.github.io/AnyVerto/sitemap.xml` to Google Search Console & Bing Webmaster Tools and add GitHub repo topics *(GitHub `homepageUrl` and `README.md` website link completed)*.
-- [ ] Confirm `v1.1.0` GitHub Release binaries (or bump/tag `v1.1.1` after manual UI smoke test) and publish release notes.
+- [x] Release `v1.1.1` tag with audit remediation, AnyVerto binary rebrand, Toolbox search overhaul, inline-input focus fixes, and weekly CI stress/audit workflow *(automated build & GitHub Release attachment via `.github/workflows/ci-release.yml`)*.
 - [x] Add periodic CI workflow (`.github/workflows/nightly-stress-audit.yml` + `deny.toml`) for the ignored `600 MiB` streaming CSV release stress test, `cargo-audit`, and `cargo-deny`.
 
 ## Phase 14 — High-ROI Format, Metadata & Media Upgrades (`v1.2.0`)

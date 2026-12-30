@@ -1,4 +1,4 @@
-# AnyVerto `v1.1.0` — Release Engineering & Verification Checklist
+# AnyVerto `v1.1.1` — Release Engineering & Verification Checklist
 
 ## 1. Windows Packaging Evaluation (Inno Setup / WiX vs Self-Contained Scripts)
 - **Evaluated Options**:

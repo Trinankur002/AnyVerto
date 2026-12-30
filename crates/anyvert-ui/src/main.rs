@@ -48,7 +48,7 @@ use std::time::Duration;
 use theme::{colors, metrics, shadows};
 use ui_state::{
     DeepInspectData, PaletteCommand, TOOLBOX_TOOLS, ToolboxCategory, filter_palette_commands,
-    supports_deep_inspection,
+    filter_toolbox_tools, supports_deep_inspection,
 };
 
 pub const RESIZE_PRESETS: &[(Option<u32>, &str, &str)] = &[
@@ -1994,7 +1994,7 @@ impl Render for AnyvertApp {
                 }
                 cx.notify();
             }))
-            .on_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
+            .capture_key_down(cx.listener(|this, event: &gpui::KeyDownEvent, window, cx| {
                 let key = event.keystroke.key.as_str();
                 let ctrl = event.keystroke.modifiers.control;
                 let shift = event.keystroke.modifiers.shift;
@@ -2006,6 +2006,7 @@ impl Render for AnyvertApp {
                     } else {
                         this.open_command_palette(window, cx);
                     }
+                    cx.stop_propagation();
                     cx.notify();
                     return;
                 }
@@ -2017,6 +2018,7 @@ impl Render for AnyvertApp {
                     match key {
                         "escape" => {
                             this.palette_open = false;
+                            cx.stop_propagation();
                             cx.notify();
                         }
                         "down" => {
@@ -2024,10 +2026,12 @@ impl Render for AnyvertApp {
                                 this.palette_selected_idx =
                                     (this.palette_selected_idx + 1).min(filtered.len() - 1);
                             }
+                            cx.stop_propagation();
                             cx.notify();
                         }
                         "up" => {
                             this.palette_selected_idx = this.palette_selected_idx.saturating_sub(1);
+                            cx.stop_propagation();
                             cx.notify();
                         }
                         "enter" => {
@@ -2038,23 +2042,51 @@ impl Render for AnyvertApp {
                                 let cid = cmd.id.clone();
                                 this.execute_palette_command(&cid, window, cx);
                             }
+                            cx.stop_propagation();
                         }
                         "backspace" => {
-                            this.palette_query.pop();
+                            if ctrl {
+                                this.palette_query.clear();
+                            } else {
+                                this.palette_query.pop();
+                            }
                             this.palette_selected_idx = 0;
+                            cx.stop_propagation();
                             cx.notify();
                         }
-                        _ if !ctrl && !alt => {
-                            if let Some(ch) = event.keystroke.key_char.as_deref()
-                                && !ch.chars().any(char::is_control)
-                            {
-                                this.palette_query.push_str(ch);
+                        _ if ctrl && !alt && key.eq_ignore_ascii_case("v") => {
+                            if let Some(text) = read_sanitized_clipboard(cx) {
+                                this.palette_query.push_str(&text);
                                 this.palette_selected_idx = 0;
+                                cx.notify();
+                            }
+                            cx.stop_propagation();
+                        }
+                        _ if !ctrl && !alt => {
+                            if let Some(ch) = extract_typed_text(event) {
+                                this.palette_query.push_str(&ch);
+                                this.palette_selected_idx = 0;
+                                cx.stop_propagation();
                                 cx.notify();
                             }
                         }
                         _ => {}
                     }
+                    return;
+                }
+
+                // Ctrl+F focuses Toolbox search directly
+                if ctrl
+                    && !alt
+                    && key.eq_ignore_ascii_case("f")
+                    && !this.palette_open
+                    && this.page == ActivePage::Toolbox
+                {
+                    this.toolbox_search_focused = true;
+                    this.preset_input_focused = false;
+                    this.focus_handle.focus(window, cx);
+                    cx.stop_propagation();
+                    cx.notify();
                     return;
                 }
 
@@ -2064,38 +2096,102 @@ impl Render for AnyvertApp {
                 {
                     match key {
                         "escape" => {
-                            this.toolbox_search_focused = false;
-                            this.preset_input_focused = false;
+                            if this.toolbox_search_focused && !this.toolbox_query.is_empty() {
+                                this.toolbox_query.clear();
+                            } else {
+                                this.toolbox_search_focused = false;
+                                this.preset_input_focused = false;
+                            }
+                            cx.stop_propagation();
+                            cx.notify();
+                            return;
+                        }
+                        "down" if this.toolbox_search_focused => {
+                            let filtered =
+                                filter_toolbox_tools(this.toolbox_category, &this.toolbox_query);
+                            if !filtered.is_empty() {
+                                let next_idx = filtered
+                                    .iter()
+                                    .position(|t| t.id == this.toolbox_selected_tool)
+                                    .map(|i| (i + 1).min(filtered.len() - 1))
+                                    .unwrap_or_else(|| 1.min(filtered.len() - 1));
+                                this.toolbox_selected_tool = filtered[next_idx].id;
+                            }
+                            cx.stop_propagation();
+                            cx.notify();
+                            return;
+                        }
+                        "up" if this.toolbox_search_focused => {
+                            let filtered =
+                                filter_toolbox_tools(this.toolbox_category, &this.toolbox_query);
+                            if !filtered.is_empty() {
+                                let prev_idx = filtered
+                                    .iter()
+                                    .position(|t| t.id == this.toolbox_selected_tool)
+                                    .map(|i| i.saturating_sub(1))
+                                    .unwrap_or(0);
+                                this.toolbox_selected_tool = filtered[prev_idx].id;
+                            }
+                            cx.stop_propagation();
                             cx.notify();
                             return;
                         }
                         "enter" => {
-                            if this.preset_input_focused {
+                            if this.toolbox_search_focused {
+                                let filtered = filter_toolbox_tools(
+                                    this.toolbox_category,
+                                    &this.toolbox_query,
+                                );
+                                if !filtered.is_empty()
+                                    && !filtered.iter().any(|t| t.id == this.toolbox_selected_tool)
+                                {
+                                    this.toolbox_selected_tool = filtered[0].id;
+                                }
+                            } else if this.preset_input_focused {
                                 this.save_active_as_preset(cx);
                             }
                             this.toolbox_search_focused = false;
                             this.preset_input_focused = false;
+                            cx.stop_propagation();
                             cx.notify();
                             return;
                         }
                         "backspace" => {
                             if this.toolbox_search_focused {
-                                this.toolbox_query.pop();
+                                if ctrl {
+                                    this.toolbox_query.clear();
+                                } else {
+                                    this.toolbox_query.pop();
+                                }
+                            } else if ctrl {
+                                this.preset_name_draft.clear();
                             } else {
                                 this.preset_name_draft.pop();
                             }
+                            cx.stop_propagation();
                             cx.notify();
                             return;
                         }
-                        _ if !ctrl && !alt => {
-                            if let Some(ch) = event.keystroke.key_char.as_deref()
-                                && !ch.chars().any(char::is_control)
-                            {
+                        _ if ctrl && !alt && key.eq_ignore_ascii_case("v") => {
+                            if let Some(text) = read_sanitized_clipboard(cx) {
                                 if this.toolbox_search_focused {
-                                    this.toolbox_query.push_str(ch);
+                                    this.toolbox_query.push_str(&text);
                                 } else {
-                                    this.preset_name_draft.push_str(ch);
+                                    this.preset_name_draft.push_str(&text);
                                 }
+                                cx.notify();
+                            }
+                            cx.stop_propagation();
+                            return;
+                        }
+                        _ if !ctrl && !alt => {
+                            if let Some(ch) = extract_typed_text(event) {
+                                if this.toolbox_search_focused {
+                                    this.toolbox_query.push_str(&ch);
+                                } else {
+                                    this.preset_name_draft.push_str(&ch);
+                                }
+                                cx.stop_propagation();
                                 cx.notify();
                                 return;
                             }
@@ -3856,6 +3952,35 @@ fn collect_folder_files(dir: &Path, out: &mut Vec<PathBuf>, limit: usize) {
     }
 }
 
+fn extract_typed_text(event: &gpui::KeyDownEvent) -> Option<String> {
+    if let Some(ch) = event.keystroke.key_char.as_deref()
+        && !ch.is_empty()
+        && !ch.chars().any(char::is_control)
+    {
+        return Some(ch.to_string());
+    }
+    let key = event.keystroke.key.as_str();
+    if key == "space" {
+        return Some(" ".to_string());
+    }
+    let mut chars = key.chars();
+    let first = chars.next()?;
+    if chars.next().is_some() || first.is_control() {
+        return None;
+    }
+    if event.keystroke.modifiers.shift {
+        Some(first.to_uppercase().collect())
+    } else {
+        Some(first.to_string())
+    }
+}
+
+fn read_sanitized_clipboard(cx: &App) -> Option<String> {
+    let raw = cx.read_from_clipboard()?.text()?;
+    let cleaned: String = raw.chars().filter(|c| !c.is_control()).collect();
+    (!cleaned.is_empty()).then_some(cleaned)
+}
+
 fn main() {
     install_panic_hook("anyverto-ui");
     log_info(
@@ -3912,4 +4037,51 @@ fn main() {
         .detach_and_log_err(cx);
         cx.activate(true);
     });
+}
+
+#[cfg(test)]
+mod tests {
+    use super::extract_typed_text;
+    use gpui::{KeyDownEvent, Keystroke, Modifiers};
+
+    fn key_event(key: &str, key_char: Option<&str>, shift: bool) -> KeyDownEvent {
+        KeyDownEvent {
+            keystroke: Keystroke {
+                modifiers: Modifiers {
+                    shift,
+                    ..Modifiers::default()
+                },
+                key: key.to_string(),
+                key_char: key_char.map(str::to_string),
+            },
+            is_held: false,
+            prefer_character_input: false,
+        }
+    }
+
+    #[test]
+    fn extracts_typed_text_from_key_char_and_key_fallbacks() {
+        assert_eq!(
+            extract_typed_text(&key_event("p", Some("p"), false)),
+            Some("p".to_string())
+        );
+        assert_eq!(
+            extract_typed_text(&key_event("p", None, false)),
+            Some("p".to_string())
+        );
+        assert_eq!(
+            extract_typed_text(&key_event("p", None, true)),
+            Some("P".to_string())
+        );
+        assert_eq!(
+            extract_typed_text(&key_event("space", None, false)),
+            Some(" ".to_string())
+        );
+        assert_eq!(extract_typed_text(&key_event("shift", None, true)), None);
+        assert_eq!(extract_typed_text(&key_event("left", None, false)), None);
+        assert_eq!(
+            extract_typed_text(&key_event("enter", Some("\r"), false)),
+            None
+        );
+    }
 }

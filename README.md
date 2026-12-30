@@ -91,9 +91,9 @@ Three clean, self-explanatory assets — **zero duplicates** — on the [Release
 
 | File | Description |
 | :--- | :--- |
-| **`AnyVerto-v1.1.0-Portable-win64.zip`** | **Portable desktop app (GUI only)** — unzip and run `anyverto-ui.exe` with no installation. |
-| **`AnyVerto-v1.1.0-Setup-win64.zip`** | **Windows installer package** — Start Menu shortcut, Add/Remove Programs uninstall entry, optional Explorer **`Convert to...`** right-click menu (Admin/UAC), and optional CLI setup. |
-| **`AnyVerto-CLI-v1.1.0-win64.exe`** | **Optional standalone CLI tool** — run directly in a terminal, or install/remove automatically from inside **Settings → Optional CLI Tool** on *either* Portable or Installed builds. |
+| **`AnyVerto-v1.1.1-Portable-win64.zip`** | **Portable desktop app (GUI only)** — unzip and run `anyverto-ui.exe` with no installation. |
+| **`AnyVerto-v1.1.1-Setup-win64.zip`** | **Windows installer package** — Start Menu shortcut, Add/Remove Programs uninstall entry, optional Explorer **`Convert to...`** right-click menu (Admin/UAC), and optional CLI setup. |
+| **`AnyVerto-CLI-v1.1.1-win64.exe`** | **Optional standalone CLI tool** — run directly in a terminal, or install/remove automatically from inside **Settings → Optional CLI Tool** on *either* Portable or Installed builds. |
 | **`SHA256SUMS.txt`** | SHA-256 verification checksums for all three files above. |
 
 No matter which GUI edition you choose (Portable or Setup), you can click **Install CLI**, **Add / Remove from PATH**, or **Remove CLI** anytime inside **Settings**. Both editions also include a version-aware **Remove / Uninstall AnyVerto** button under **Settings → Edition & Uninstall**.

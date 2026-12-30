@@ -791,6 +791,8 @@ pub fn render_inspector_panel(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) ->
                                 div()
                                     .id("insp-preset-name")
                                     .flex_1()
+                                    .min_w_0()
+                                    .overflow_hidden()
                                     .h(px(28.0))
                                     .px_2()
                                     .flex()
@@ -804,23 +806,60 @@ pub fn render_inspector_panel(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) ->
                                         colors::border_default()
                                     })
                                     .cursor_text()
-                                    .text_xs()
-                                    .text_color(if app.preset_name_draft.is_empty() {
-                                        colors::text_muted()
-                                    } else {
-                                        colors::text_primary()
-                                    })
-                                    .truncate()
-                                    .on_click(cx.listener(|this, _, _, cx| {
-                                        this.preset_input_focused = true;
-                                        this.toolbox_search_focused = false;
-                                        cx.notify();
+                                    .on_mouse_down(
+                                        gpui::MouseButton::Left,
+                                        cx.listener(|this, _, window, cx| {
+                                            this.preset_input_focused = true;
+                                            this.toolbox_search_focused = false;
+                                            this.focus_handle.focus(window, cx);
+                                            cx.notify();
+                                        }),
+                                    )
+                                    .on_mouse_down_out(cx.listener(|this, _, _, cx| {
+                                        if this.preset_input_focused {
+                                            this.preset_input_focused = false;
+                                            cx.notify();
+                                        }
                                     }))
-                                    .child(if app.preset_name_draft.is_empty() {
-                                        "Preset name…".to_string()
-                                    } else {
-                                        app.preset_name_draft.clone()
-                                    }),
+                                    .children(
+                                        (app.preset_input_focused
+                                            && app.preset_name_draft.is_empty())
+                                        .then(|| {
+                                            div()
+                                                .w(px(1.5))
+                                                .h(px(13.0))
+                                                .mr(px(2.0))
+                                                .flex_none()
+                                                .bg(colors::accent())
+                                        }),
+                                    )
+                                    .child(
+                                        div()
+                                            .text_xs()
+                                            .text_color(if app.preset_name_draft.is_empty() {
+                                                colors::text_muted()
+                                            } else {
+                                                colors::text_primary()
+                                            })
+                                            .truncate()
+                                            .child(if app.preset_name_draft.is_empty() {
+                                                "Preset name…".to_string()
+                                            } else {
+                                                app.preset_name_draft.clone()
+                                            }),
+                                    )
+                                    .children(
+                                        (app.preset_input_focused
+                                            && !app.preset_name_draft.is_empty())
+                                        .then(|| {
+                                            div()
+                                                .w(px(1.5))
+                                                .h(px(13.0))
+                                                .ml(px(1.0))
+                                                .flex_none()
+                                                .bg(colors::accent())
+                                        }),
+                                    ),
                             )
                             .child(
                                 secondary_btn("insp-save-preset", "Save", Some(icons::BOOKMARK))
