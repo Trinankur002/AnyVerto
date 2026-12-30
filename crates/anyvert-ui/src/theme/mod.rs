@@ -595,8 +595,11 @@ pub mod metrics {
 mod tests {
     use super::*;
 
+    static TEST_THEME_LOCK: std::sync::Mutex<()> = std::sync::Mutex::new(());
+
     #[test]
     fn all_five_themes_resolve_cleanly_in_light_and_dark_modes() {
+        let _guard = TEST_THEME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         for preset in ThemePreset::ALL {
             for is_dark in [false, true] {
                 set_active_theme(*preset, is_dark);
@@ -653,6 +656,7 @@ mod tests {
 
     #[test]
     fn q5_all_themes_maintain_accessible_text_contrast_and_polarity_separation() {
+        let _guard = TEST_THEME_LOCK.lock().unwrap_or_else(|e| e.into_inner());
         for preset in ThemePreset::ALL {
             set_active_theme(*preset, false);
             let light = palette();
