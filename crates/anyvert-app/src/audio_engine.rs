@@ -183,7 +183,7 @@ impl ConversionEngine for NativeAudioEngine {
         if cancel.load(Ordering::Relaxed) {
             return Err(AnyvertError::Cancelled);
         }
-        if samples.is_empty() {
+        if samples.is_empty() || channels == 0 || sample_rate == 0 {
             return Err(AnyvertError::EmptyOutput {
                 path: staging_path.to_path_buf(),
             });
@@ -413,6 +413,15 @@ pub fn decode_audio_to_i16_cancellable(
                 channels = spec.channels().count().max(1);
                 sample_rate = spec.rate();
                 append_generic_as_i16(buf, &mut samples);
+                if (samples.len() as u64).saturating_mul(2)
+                    > anyvert_core::DEFAULT_MAX_MEMORY_FILE_BYTES
+                {
+                    return Err(AnyvertError::InvalidOption {
+                        name: "audio_size".to_string(),
+                        reason: "decoded PCM audio exceeds the 512 MiB in-memory processing limit"
+                            .to_string(),
+                    });
+                }
             }
             Err(SymphoniaError::DecodeError(_)) => continue,
             Err(SymphoniaError::IoError(_)) => break,

@@ -259,59 +259,65 @@ impl ConversionEngine for RasterImageEngine {
                     DEFAULT_MAX_MEMORY_FILE_BYTES,
                     "SVG image",
                 )?;
-                rasterize_svg_bytes(
-                    &raw,
-                    &job.source_path,
-                    job.options.width,
-                    job.options.height,
-                )?
+                let has_crop = job.options.crop.is_some();
+                if has_crop {
+                    rasterize_svg_bytes(&raw, &job.source_path, None, None)?
+                } else {
+                    rasterize_svg_bytes(
+                        &raw,
+                        &job.source_path,
+                        job.options.width,
+                        job.options.height,
+                    )?
+                }
             }
             FileFormat::Svgz => {
                 let raw = decompress_svgz(&job.source_path)?;
-                rasterize_svg_bytes(
-                    &raw,
-                    &job.source_path,
-                    job.options.width,
-                    job.options.height,
-                )?
-            }
-            FileFormat::Jxl => {
-                let loaded = decode_jxl(&job.source_path)?;
-                if job.options.width.is_some() || job.options.height.is_some() {
-                    resize_image(
-                        loaded,
+                let has_crop = job.options.crop.is_some();
+                if has_crop {
+                    rasterize_svg_bytes(&raw, &job.source_path, None, None)?
+                } else {
+                    rasterize_svg_bytes(
+                        &raw,
+                        &job.source_path,
                         job.options.width,
                         job.options.height,
-                        job.options.preserve_aspect,
                     )?
-                } else {
-                    loaded
                 }
             }
+            FileFormat::Jxl => decode_jxl(&job.source_path)?,
             _ => {
                 let src_path = to_extended_length_path(&job.source_path);
-                let loaded = image::open(&src_path).map_err(|e| AnyvertError::ImageError {
+                image::open(&src_path).map_err(|e| AnyvertError::ImageError {
                     path: job.source_path.clone(),
                     message: e.to_string(),
-                })?;
-                if job.options.width.is_some() || job.options.height.is_some() {
-                    resize_image(
-                        loaded,
-                        job.options.width,
-                        job.options.height,
-                        job.options.preserve_aspect,
-                    )?
-                } else {
-                    loaded
-                }
+                })?
             }
         };
 
-        // Apply optional rotation and flips.
+        // Order: crop (in original source coordinates) -> resize -> rotate/flip.
         if cancel.load(Ordering::Relaxed) {
             return Err(AnyvertError::Cancelled);
         }
-        img = apply_transforms(img, &job.options)?;
+        img = apply_crop(img, &job.options)?;
+        if cancel.load(Ordering::Relaxed) {
+            return Err(AnyvertError::Cancelled);
+        }
+        let needs_resize = (!matches!(job.source_format, FileFormat::Svg | FileFormat::Svgz)
+            || job.options.crop.is_some())
+            && (job.options.width.is_some() || job.options.height.is_some());
+        if needs_resize {
+            img = resize_image(
+                img,
+                job.options.width,
+                job.options.height,
+                job.options.preserve_aspect,
+            )?;
+        }
+        if cancel.load(Ordering::Relaxed) {
+            return Err(AnyvertError::Cancelled);
+        }
+        img = apply_orientations(img, &job.options)?;
         if cancel.load(Ordering::Relaxed) {
             return Err(AnyvertError::Cancelled);
         }
@@ -563,7 +569,7 @@ fn transcode_gif_animated(src: &Path, dst: &Path, cancel: Option<&AtomicBool>) -
     Ok(count)
 }
 
-fn apply_transforms(
+fn apply_crop(
     mut img: DynamicImage,
     options: &anyvert_core::ConversionOptions,
 ) -> Result<DynamicImage> {
@@ -582,6 +588,13 @@ fn apply_transforms(
         let ch = h.min(img.height() - y);
         img = img.crop_imm(x, y, cw, ch);
     }
+    Ok(img)
+}
+
+fn apply_orientations(
+    mut img: DynamicImage,
+    options: &anyvert_core::ConversionOptions,
+) -> Result<DynamicImage> {
     if let Some(deg) = options.rotate_deg {
         img = match deg % 360 {
             0 => img,
@@ -792,78 +805,108 @@ pub fn decode_jxl(path: &Path) -> Result<DynamicImage> {
 }
 
 /// Splits a multi-page TIFF file into individual PNG page files inside `output_dir`.
+/// Iterates every IFD/page in the container via `tiff::decoder::Decoder`.
 pub fn split_tiff_pages(tiff_path: &Path, output_dir: &Path) -> Result<Vec<std::path::PathBuf>> {
+    use tiff::ColorType as TiffColor;
+    use tiff::decoder::{Decoder, DecodingResult};
+
     let ext = to_extended_length_path(tiff_path);
     let file = File::open(&ext).map_err(|e| AnyvertError::io(tiff_path, e))?;
-    let decoder = image::codecs::tiff::TiffDecoder::new(BufReader::new(file)).map_err(|e| {
-        AnyvertError::ImageError {
-            path: tiff_path.to_path_buf(),
-            message: format!("failed to open TIFF: {e}"),
-        }
+    let mut decoder = Decoder::new(BufReader::new(file)).map_err(|e| AnyvertError::ImageError {
+        path: tiff_path.to_path_buf(),
+        message: format!("failed to open TIFF: {e}"),
     })?;
-    fs::create_dir_all(output_dir).map_err(|e| AnyvertError::io(output_dir, e))?;
-    let stem = tiff_path
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "page".to_string());
+    fs::create_dir_all(to_extended_length_path(output_dir))
+        .map_err(|e| AnyvertError::io(output_dir, e))?;
+    let stem = anyvert_core::sanitize_filename_stem(
+        &tiff_path
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "page".to_string()),
+    );
 
     let mut outputs = Vec::new();
-    let (w, h) = image::ImageDecoder::dimensions(&decoder);
-    let color = image::ImageDecoder::color_type(&decoder);
-    let mut raw = vec![0u8; image::ImageDecoder::total_bytes(&decoder) as usize];
-    let out_path = output_dir.join(format!("{stem}_page_001.png"));
-    let img = match color {
-        ColorType::Rgb8 => {
-            image::ImageDecoder::read_image(decoder, &mut raw).map_err(|e| {
-                AnyvertError::ImageError {
+    let mut page_idx = 1usize;
+    loop {
+        let (w, h) = decoder.dimensions().map_err(|e| AnyvertError::ImageError {
+            path: tiff_path.to_path_buf(),
+            message: format!("failed to read TIFF page {page_idx} dimensions: {e}"),
+        })?;
+        let color = decoder.colortype().map_err(|e| AnyvertError::ImageError {
+            path: tiff_path.to_path_buf(),
+            message: format!("failed to read TIFF page {page_idx} color type: {e}"),
+        })?;
+        let decoded_res = decoder.read_image().map_err(|e| AnyvertError::ImageError {
+            path: tiff_path.to_path_buf(),
+            message: format!("failed to decode TIFF page {page_idx}: {e}"),
+        })?;
+        let raw_u8: Vec<u8> = match decoded_res {
+            DecodingResult::U8(v) => v,
+            DecodingResult::U16(v) => v.into_iter().map(|s| (s >> 8) as u8).collect(),
+            DecodingResult::F32(v) => v
+                .into_iter()
+                .map(|s| (s.clamp(0.0, 1.0) * 255.0).round() as u8)
+                .collect(),
+            DecodingResult::F64(v) => v
+                .into_iter()
+                .map(|s| (s.clamp(0.0, 1.0) * 255.0).round() as u8)
+                .collect(),
+            other => {
+                return Err(AnyvertError::ImageError {
                     path: tiff_path.to_path_buf(),
-                    message: format!("failed to decode TIFF page: {e}"),
-                }
-            })?;
-            image::RgbImage::from_raw(w, h, raw).map(DynamicImage::ImageRgb8)
-        }
-        ColorType::Rgba8 => {
-            image::ImageDecoder::read_image(decoder, &mut raw).map_err(|e| {
-                AnyvertError::ImageError {
+                    message: format!("unsupported TIFF page {page_idx} sample format: {other:?}"),
+                });
+            }
+        };
+
+        let img = match color {
+            TiffColor::RGB(_) => {
+                image::RgbImage::from_raw(w, h, raw_u8).map(DynamicImage::ImageRgb8)
+            }
+            TiffColor::RGBA(_) => RgbaImage::from_raw(w, h, raw_u8).map(DynamicImage::ImageRgba8),
+            TiffColor::Gray(_) => {
+                image::GrayImage::from_raw(w, h, raw_u8).map(DynamicImage::ImageLuma8)
+            }
+            TiffColor::GrayA(_) => {
+                image::GrayAlphaImage::from_raw(w, h, raw_u8).map(DynamicImage::ImageLumaA8)
+            }
+            other => {
+                return Err(AnyvertError::ImageError {
                     path: tiff_path.to_path_buf(),
-                    message: format!("failed to decode TIFF page: {e}"),
-                }
-            })?;
-            RgbaImage::from_raw(w, h, raw).map(DynamicImage::ImageRgba8)
-        }
-        ColorType::L8 => {
-            image::ImageDecoder::read_image(decoder, &mut raw).map_err(|e| {
-                AnyvertError::ImageError {
-                    path: tiff_path.to_path_buf(),
-                    message: format!("failed to decode TIFF page: {e}"),
-                }
-            })?;
-            image::GrayImage::from_raw(w, h, raw).map(DynamicImage::ImageLuma8)
-        }
-        ColorType::La8 => {
-            image::ImageDecoder::read_image(decoder, &mut raw).map_err(|e| {
-                AnyvertError::ImageError {
-                    path: tiff_path.to_path_buf(),
-                    message: format!("failed to decode TIFF page: {e}"),
-                }
-            })?;
-            image::GrayAlphaImage::from_raw(w, h, raw).map(DynamicImage::ImageLumaA8)
-        }
-        other => {
+                    message: format!("unsupported TIFF page {page_idx} color type: {other:?}"),
+                });
+            }
+        };
+        let Some(page_img) = img else {
             return Err(AnyvertError::ImageError {
                 path: tiff_path.to_path_buf(),
-                message: format!("unsupported TIFF page color type: {other:?}"),
+                message: format!("TIFF page {page_idx} buffer size mismatch ({w}x{h})"),
             });
+        };
+
+        let mut out_path = output_dir.join(format!("{stem}_page_{page_idx:03}.png"));
+        let mut suffix = 1u32;
+        while to_extended_length_path(&out_path).exists() && suffix <= 10_000 {
+            out_path = output_dir.join(format!("{stem}_page_{page_idx:03} ({suffix}).png"));
+            suffix += 1;
         }
-    };
-    if let Some(decoded) = img {
-        decoded
-            .save(&out_path)
+        let stage = anyvert_core::AtomicStage::create(&out_path)?;
+        page_img
+            .save_with_format(stage.temp_path(), image::ImageFormat::Png)
             .map_err(|e| AnyvertError::ImageError {
                 path: out_path.clone(),
                 message: format!("failed to write TIFF page PNG: {e}"),
             })?;
+        stage.commit(false)?;
         outputs.push(out_path);
+
+        if !decoder.more_images() {
+            break;
+        }
+        if decoder.next_image().is_err() {
+            break;
+        }
+        page_idx += 1;
     }
     Ok(outputs)
 }
@@ -910,4 +953,63 @@ pub fn create_contact_sheet(
             message: format!("failed to save contact sheet: {e}"),
         })?;
     Ok((sheet_w, sheet_h))
+}
+
+#[cfg(test)]
+mod tests {
+    use super::*;
+    use anyvert_core::{ConversionOptions, OutputPolicy};
+
+    #[test]
+    fn crop_applies_before_resize_using_source_coordinates() {
+        let dir = tempfile::tempdir().unwrap();
+        let src = dir.path().join("src.png");
+        let dst = dir.path().join("dst.png");
+        let img = RgbaImage::from_pixel(100, 100, image::Rgba([40, 120, 220, 255]));
+        img.save_with_format(&src, image::ImageFormat::Png).unwrap();
+
+        let job = ConversionJob {
+            file_id: 1,
+            source_path: src,
+            source_format: FileFormat::Png,
+            target_format: FileFormat::Png,
+            options: ConversionOptions {
+                // Valid in 100x100 source, would be OUT OF BOUNDS if resized to 20px width first!
+                crop: Some([40, 40, 40, 40]),
+                width: Some(20),
+                ..Default::default()
+            },
+            output_policy: OutputPolicy::default(),
+        };
+        RasterImageEngine::new()
+            .execute_to_stage(&job, &dst)
+            .unwrap();
+        let out = image::open(&dst).unwrap();
+        assert_eq!(out.width(), 20);
+        assert_eq!(out.height(), 20);
+    }
+
+    #[test]
+    fn splits_all_pages_from_multipage_tiff() {
+        let dir = tempfile::tempdir().unwrap();
+        let tiff_path = dir.path().join("multi.tiff");
+        let out_dir = dir.path().join("pages");
+        {
+            let file = File::create(&tiff_path).unwrap();
+            let mut enc = tiff::encoder::TiffEncoder::new(file).unwrap();
+            for c in [0u8, 120u8, 240u8] {
+                let pixels = vec![c; 4 * 4 * 3];
+                enc.write_image::<tiff::encoder::colortype::RGB8>(4, 4, &pixels)
+                    .unwrap();
+            }
+        }
+        let pages = split_tiff_pages(&tiff_path, &out_dir).unwrap();
+        assert_eq!(pages.len(), 3);
+        for p in &pages {
+            assert!(p.exists());
+            let decoded = image::open(p).unwrap();
+            assert_eq!(decoded.width(), 4);
+            assert_eq!(decoded.height(), 4);
+        }
+    }
 }

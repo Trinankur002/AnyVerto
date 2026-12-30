@@ -1414,7 +1414,7 @@ fn markdown_to_html(md: &str) -> String {
     let mut body = String::new();
     html::push_html(&mut body, parser);
     format!(
-        "<!DOCTYPE html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\"><title>Anyvert Export</title></head>\n<body>\n{body}</body>\n</html>\n"
+        "<!DOCTYPE html>\n<html lang=\"en\">\n<head><meta charset=\"utf-8\"><title>AnyVerto Export</title></head>\n<body>\n{body}</body>\n</html>\n"
     )
 }
 

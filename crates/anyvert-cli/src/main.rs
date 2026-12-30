@@ -94,7 +94,7 @@ fn print_help() {
            anyverto-cli archive-list <archive>\n  \
            anyverto-cli archive-verify <archive>\n  \
            anyverto-cli cbz-create --out <comic.cbz> <image>...\n  \
-           anyverto-cli chunk-split --out-dir <dir> --size <bytes> <file>\n  \
+           anyverto-cli chunk-split --out-dir <dir> [--size <bytes> | --size-mb <mb>] <file>\n  \
            anyverto-cli chunk-join --out <file> <part>...\n  \
            anyverto-cli contact-sheet [--cols <n>] [--thumb <px>] --out <sheet.png> <image>...\n  \
            anyverto-cli tiff-split --out-dir <dir> <image.tiff>\n  \
@@ -243,10 +243,6 @@ fn cmd_inspect_deep(args: &[String]) -> ExitCode {
             entry.detected_format.display_name(),
             format_bytes(entry.size_bytes)
         );
-        let to_pretty = |v: &dyn Fn() -> std::result::Result<String, serde_json::Error>| {
-            v().unwrap_or_else(|e| format!("{{\"error\":\"{e}\"}}"))
-        };
-        let _ = &to_pretty;
         let pretty = |res: std::result::Result<String, serde_json::Error>| -> String {
             res.unwrap_or_else(|e| format!("{{\"error\":\"{e}\"}}"))
         };
@@ -1120,7 +1116,10 @@ fn cmd_archive_verify(args: &[String]) -> ExitCode {
         .unwrap_or(FileFormat::Unknown);
     match verify_archive_integrity(&path, fmt) {
         Ok(rep) => {
-            println!("{}", serde_json::to_string_pretty(&rep).unwrap());
+            println!(
+                "{}",
+                serde_json::to_string_pretty(&rep).unwrap_or_else(|_| "{}".to_string())
+            );
             if rep.valid {
                 ExitCode::SUCCESS
             } else {
@@ -1164,11 +1163,36 @@ fn cmd_chunk_split(args: &[String]) -> ExitCode {
                 i += 2;
             }
             "--size" => {
-                size_bytes = args
-                    .get(i + 1)
-                    .and_then(|s| s.parse().ok())
-                    .unwrap_or(10 * 1024 * 1024);
+                let Some(raw) = args.get(i + 1) else {
+                    eprintln!("--size requires a byte count.");
+                    return ExitCode::FAILURE;
+                };
+                match raw.parse::<usize>() {
+                    Ok(n) if n >= 1024 => size_bytes = n,
+                    _ => {
+                        eprintln!("Invalid --size '{raw}': expected integer bytes >= 1024.");
+                        return ExitCode::FAILURE;
+                    }
+                }
                 i += 2;
+            }
+            "--size-mb" => {
+                let Some(raw) = args.get(i + 1) else {
+                    eprintln!("--size-mb requires a positive megabyte count.");
+                    return ExitCode::FAILURE;
+                };
+                match raw.parse::<usize>() {
+                    Ok(mb) if mb >= 1 => size_bytes = mb.saturating_mul(1024 * 1024),
+                    _ => {
+                        eprintln!("Invalid --size-mb '{raw}': expected integer MiB >= 1.");
+                        return ExitCode::FAILURE;
+                    }
+                }
+                i += 2;
+            }
+            flag if flag.starts_with("--") => {
+                eprintln!("Unknown flag: {flag}");
+                return ExitCode::FAILURE;
             }
             p => {
                 file = Some(PathBuf::from(p));
@@ -1177,7 +1201,9 @@ fn cmd_chunk_split(args: &[String]) -> ExitCode {
         }
     }
     let (Some(out_dir), Some(src)) = (out_dir, file) else {
-        eprintln!("Usage: anyverto-cli chunk-split --out-dir <dir> --size <bytes> <file>");
+        eprintln!(
+            "Usage: anyverto-cli chunk-split --out-dir <dir> [--size <bytes> | --size-mb <mb>] <file>"
+        );
         return ExitCode::FAILURE;
     };
     match split_file_chunks(&src, &out_dir, size_bytes) {

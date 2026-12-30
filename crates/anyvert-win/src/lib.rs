@@ -323,12 +323,12 @@ pub fn download_cli_from_github(version: &str, add_to_path: bool) -> std::io::Re
         let part_path = bin_dir.join("anyverto-cli.exe.part");
         let sums_path = bin_dir.join("SHA256SUMS.txt.part");
         let asset_name = format!("AnyVerto-CLI-v{version}-win64.exe");
-        let url_exact = format!(
+        let url_exact = ps_single_quote_escape(&format!(
             "https://github.com/Trinankur002/AnyVerto/releases/download/v{version}/{asset_name}"
-        );
-        let url_sums = format!(
+        ));
+        let url_sums = ps_single_quote_escape(&format!(
             "https://github.com/Trinankur002/AnyVerto/releases/download/v{version}/SHA256SUMS.txt"
-        );
+        ));
         let part_esc = ps_single_quote_escape(&part_path.to_string_lossy());
         let sums_esc = ps_single_quote_escape(&sums_path.to_string_lossy());
         let script = format!(

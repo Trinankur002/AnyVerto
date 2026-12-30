@@ -1,7 +1,12 @@
-use anyvert_core::{AnyvertError, Result, sanitize_filename_stem, to_extended_length_path};
+use anyvert_core::{
+    AnyvertError, Result, normalize_path_key, sanitize_filename_stem, to_extended_length_path,
+};
 use std::collections::HashSet;
 use std::fs;
 use std::path::{Path, PathBuf};
+use std::sync::atomic::{AtomicU64, Ordering};
+
+static RENAME_SEQ: AtomicU64 = AtomicU64::new(0);
 
 #[derive(Debug, Clone, PartialEq, Eq)]
 pub struct RenameItem {
@@ -17,6 +22,7 @@ pub fn plan_sequential_rename(
     pad_width: usize,
 ) -> Vec<RenameItem> {
     let safe_prefix = sanitize_filename_stem(prefix);
+    let source_keys: HashSet<String> = paths.iter().map(|p| normalize_path_key(p)).collect();
     let mut reserved: HashSet<String> = HashSet::new();
     let mut plan = Vec::with_capacity(paths.len());
 
@@ -43,15 +49,15 @@ pub fn plan_sequential_rename(
         let mut candidate = parent.join(make_name(&base_name));
         let mut suffix = 1u32;
         while {
-            let key = candidate.to_string_lossy().to_ascii_lowercase();
-            let on_disk = to_extended_length_path(&candidate).exists()
-                && !paths.iter().any(|p| p == &candidate);
+            let key = normalize_path_key(&candidate);
+            let on_disk =
+                to_extended_length_path(&candidate).exists() && !source_keys.contains(&key);
             reserved.contains(&key) || on_disk
         } {
             candidate = parent.join(make_name(&format!("{base_name} ({suffix})")));
             suffix += 1;
         }
-        reserved.insert(candidate.to_string_lossy().to_ascii_lowercase());
+        reserved.insert(normalize_path_key(&candidate));
         plan.push(RenameItem {
             original: orig.clone(),
             target: candidate,
@@ -62,9 +68,11 @@ pub fn plan_sequential_rename(
 }
 
 /// Executes a rename plan safely in two phases via unique temporary names to avoid swaps or
-/// case-only collisions on Windows. Returns the executed undo pairs on success.
+/// case-only collisions on Windows. Rolls back both phases on failure so no `.tmp` orphans
+/// or half-renamed directories are left behind. Returns the executed undo pairs on success.
 pub fn apply_rename_plan(plan: &[RenameItem]) -> Result<Vec<RenameItem>> {
     let mut staged: Vec<(PathBuf, PathBuf, PathBuf)> = Vec::with_capacity(plan.len());
+    let batch_seq = RENAME_SEQ.fetch_add(1, Ordering::Relaxed);
 
     for (i, item) in plan.iter().enumerate() {
         if item.original == item.target {
@@ -75,7 +83,10 @@ pub fn apply_rename_plan(plan: &[RenameItem]) -> Result<Vec<RenameItem>> {
             .parent()
             .filter(|p| !p.as_os_str().is_empty())
             .unwrap_or_else(|| Path::new("."));
-        let tmp = parent.join(format!(".anyvert-ren-{}-{i}.tmp", std::process::id()));
+        let tmp = parent.join(format!(
+            ".anyvert-ren-{}-{batch_seq}-{i}.tmp",
+            std::process::id()
+        ));
         if let Err(err) = fs::rename(
             to_extended_length_path(&item.original),
             to_extended_length_path(&tmp),
@@ -92,17 +103,30 @@ pub fn apply_rename_plan(plan: &[RenameItem]) -> Result<Vec<RenameItem>> {
         staged.push((item.original.clone(), tmp, item.target.clone()));
     }
 
-    let mut applied = Vec::with_capacity(staged.len());
-    for (orig, tmp, target) in staged {
+    let mut applied: Vec<RenameItem> = Vec::with_capacity(staged.len());
+    let mut iter = staged.into_iter();
+    while let Some((orig, tmp, target)) = iter.next() {
         if let Err(err) = fs::rename(
             to_extended_length_path(&tmp),
             to_extended_length_path(&target),
         ) {
-            // Best-effort rollback of the failed item.
+            // Roll back current item, all remaining staged .tmp items, AND already-applied items.
             let _ = fs::rename(
                 to_extended_length_path(&tmp),
                 to_extended_length_path(&orig),
             );
+            for (rem_orig, rem_tmp, _) in iter.rev() {
+                let _ = fs::rename(
+                    to_extended_length_path(&rem_tmp),
+                    to_extended_length_path(&rem_orig),
+                );
+            }
+            for prev in applied.into_iter().rev() {
+                let _ = fs::rename(
+                    to_extended_length_path(&prev.target),
+                    to_extended_length_path(&prev.original),
+                );
+            }
             return Err(AnyvertError::io(&target, err));
         }
         applied.push(RenameItem {

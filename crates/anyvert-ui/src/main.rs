@@ -78,6 +78,7 @@ pub struct AnyvertApp {
     pub active_entry_id: Option<u64>,
     pub per_file_options: HashMap<u64, ConversionOptions>,
     pub sheet_cache: HashMap<u64, Vec<String>>,
+    pub sheet_pending: HashSet<u64>,
     pub deep_inspect_cache: HashMap<u64, DeepInspectData>,
     pub deep_inspect_pending: HashSet<u64>,
     pub toolbox_category: ToolboxCategory,
@@ -175,6 +176,7 @@ impl AnyvertApp {
             active_entry_id: None,
             per_file_options: HashMap::new(),
             sheet_cache: HashMap::new(),
+            sheet_pending: HashSet::new(),
             deep_inspect_cache: HashMap::new(),
             deep_inspect_pending: HashSet::new(),
             toolbox_category: ToolboxCategory::All,
@@ -271,17 +273,48 @@ impl AnyvertApp {
         let Some(id) = self.active_entry_id else {
             return;
         };
-        if self.deep_inspect_cache.contains_key(&id) || self.deep_inspect_pending.contains(&id) {
-            return;
-        }
         let Some(entry) = self.entries.iter().find(|e| e.id == id) else {
             return;
         };
-        if !supports_deep_inspection(entry.detected_format) {
-            return;
-        }
         let path = entry.path.clone();
         let fmt = entry.detected_format;
+
+        // Asynchronously fetch spreadsheet worksheet names off the UI thread.
+        if matches!(fmt, FileFormat::Xlsx | FileFormat::Xls | FileFormat::Ods)
+            && !self.sheet_cache.contains_key(&id)
+            && !self.sheet_pending.contains(&id)
+        {
+            self.sheet_pending.insert(id);
+            let sheet_path = path.clone();
+            let (tx, rx) = mpsc::channel();
+            std::thread::spawn(move || {
+                let sheets = list_spreadsheet_sheets(&sheet_path).unwrap_or_default();
+                let _ = tx.send(sheets);
+            });
+            cx.spawn(async move |this, cx| {
+                loop {
+                    cx.background_executor()
+                        .timer(Duration::from_millis(60))
+                        .await;
+                    if let Ok(sheets) = rx.try_recv() {
+                        let _ = this.update(cx, |app, cx| {
+                            app.sheet_pending.remove(&id);
+                            app.sheet_cache.insert(id, sheets);
+                            cx.notify();
+                        });
+                        break;
+                    }
+                }
+            })
+            .detach();
+        }
+
+        if self.deep_inspect_cache.contains_key(&id) || self.deep_inspect_pending.contains(&id) {
+            return;
+        }
+        if !supports_deep_inspection(fmt) {
+            return;
+        }
         self.deep_inspect_pending.insert(id);
 
         let (tx, rx) = mpsc::channel();
@@ -984,16 +1017,6 @@ impl AnyvertApp {
 
     pub fn focus_entry(&mut self, file_id: u64) {
         self.active_entry_id = Some(file_id);
-        if let Some(entry) = self.entries.iter().find(|e| e.id == file_id)
-            && matches!(
-                entry.detected_format,
-                FileFormat::Xlsx | FileFormat::Xls | FileFormat::Ods
-            )
-            && !self.sheet_cache.contains_key(&file_id)
-        {
-            let sheets = list_spreadsheet_sheets(&entry.path).unwrap_or_default();
-            self.sheet_cache.insert(file_id, sheets);
-        }
     }
 
     pub fn save_session(&self) {
@@ -1058,6 +1081,7 @@ impl AnyvertApp {
             self.per_file_options.insert(target_id, opts.clone());
             applied += 1;
         }
+        self.save_session();
         self.push_toast(
             ToastKind::Success,
             format!(
@@ -1276,6 +1300,9 @@ impl AnyvertApp {
         } else {
             self.status_message = format!("Ready · {} file(s) in queue", self.entries.len()).into();
         }
+        if added > 0 {
+            self.save_session();
+        }
         added
     }
 
@@ -1283,12 +1310,16 @@ impl AnyvertApp {
         self.entries.retain(|e| e.id != id);
         self.per_file_options.remove(&id);
         self.sheet_cache.remove(&id);
+        self.sheet_pending.remove(&id);
+        self.deep_inspect_cache.remove(&id);
+        self.deep_inspect_pending.remove(&id);
         if self.active_entry_id == Some(id) {
             self.active_entry_id = self.entries.first().map(|e| e.id);
         }
         if self.open_format_menu_for == Some(id) {
             self.open_format_menu_for = None;
         }
+        self.save_session();
         self.status_message = format!("{} file(s) remaining", self.entries.len()).into();
     }
 
@@ -1304,6 +1335,9 @@ impl AnyvertApp {
         for id in removed_ids {
             self.per_file_options.remove(&id);
             self.sheet_cache.remove(&id);
+            self.sheet_pending.remove(&id);
+            self.deep_inspect_cache.remove(&id);
+            self.deep_inspect_pending.remove(&id);
         }
         if let Some(aid) = self.active_entry_id
             && !self.entries.iter().any(|e| e.id == aid)
@@ -1312,6 +1346,9 @@ impl AnyvertApp {
         }
         let removed = before - self.entries.len();
         self.open_format_menu_for = None;
+        if removed > 0 {
+            self.save_session();
+        }
         self.status_message = format!("Removed {removed} file(s)").into();
     }
 
@@ -1320,10 +1357,14 @@ impl AnyvertApp {
         self.active_entry_id = None;
         self.per_file_options.clear();
         self.sheet_cache.clear();
+        self.sheet_pending.clear();
+        self.deep_inspect_cache.clear();
+        self.deep_inspect_pending.clear();
         self.open_format_menu_for = None;
         self.open_global_menu = false;
         self.progress_done = 0;
         self.progress_total = 0;
+        self.save_session();
         self.status_message = "Ready".into();
         self.push_toast(ToastKind::Info, "Cleared queue.", cx);
     }
@@ -1335,11 +1376,15 @@ impl AnyvertApp {
             self.status_message = format!("{} → {}", entry.filename, format.display_name()).into();
         }
         self.open_format_menu_for = None;
+        self.save_session();
     }
 
     pub fn apply_global_format(&mut self, target: FileFormat, cx: &mut Context<Self>) {
         let (applied, incompatible) = self.service.apply_global_format(&mut self.entries, target);
         self.open_global_menu = false;
+        if applied > 0 {
+            self.save_session();
+        }
         if incompatible > 0 {
             let msg = format!(
                 "Applied {} to {applied} compatible file(s); {incompatible} incompatible untouched.",
@@ -1418,7 +1463,7 @@ impl AnyvertApp {
             self.push_toast(ToastKind::Info, "Select files to rename.", cx);
             return;
         }
-        let plan = plan_sequential_rename(&paths, "anyvert", 1, 3);
+        let plan = plan_sequential_rename(&paths, "anyverto", 1, 3);
         match apply_rename_plan(&plan) {
             Ok(applied) => {
                 for item in &applied {
@@ -1478,305 +1523,77 @@ impl AnyvertApp {
         let overwrite = self.collision == CollisionPolicy::Overwrite;
 
         match action_id {
-            "images-convert-webp" => self.apply_global_format(FileFormat::WebP, cx),
-            "audio-to-flac" => self.apply_global_format(FileFormat::Flac, cx),
-            "video-extract-wav" => self.apply_global_format(FileFormat::Wav, cx),
-            "images-to-pdf" => {
-                let sources: Vec<PathBuf> = self
-                    .entries
-                    .iter()
-                    .filter(|e| e.selected && e.detected_format.category() == FormatCategory::Image)
-                    .map(|e| e.path.clone())
-                    .collect();
-                if let Some(seed) = sources.first()
-                    && let Ok(planned) = plan_output_path(seed, FileFormat::Pdf, &policy, &[])
-                {
-                    match combine_images_to_pdf(
-                        &sources,
-                        &planned.path,
-                        self.quality,
-                        RESIZE_PRESETS[self.resize_idx].0,
-                        overwrite,
-                    ) {
-                        Ok((size, _)) => {
-                            self.store.record_history(HistoryRecord {
-                                timestamp: now_timestamp_display(),
-                                source_path: format!("{} images combined", sources.len()),
-                                output_path: Some(planned.path.display().to_string()),
-                                target_format: "PDF".to_string(),
-                                status: JobStatus::Succeeded,
-                                output_size_bytes: Some(size),
-                                error_message: None,
-                                options_summary: None,
-                            });
-                            self.push_toast(
-                                ToastKind::Success,
-                                format!(
-                                    "Combined {} images → {} ({})",
-                                    sources.len(),
-                                    planned
-                                        .path
-                                        .file_name()
-                                        .unwrap_or_default()
-                                        .to_string_lossy(),
-                                    format_bytes(size)
-                                ),
-                                cx,
-                            );
-                        }
-                        Err(err) => {
-                            self.push_toast(ToastKind::Error, format!("PDF failed: {err}"), cx);
-                        }
-                    }
-                }
+            "images-convert-webp" => {
+                self.apply_global_format(FileFormat::WebP, cx);
+                return;
             }
-            "png-optimize" => {
-                let sources: Vec<PathBuf> = self
-                    .entries
-                    .iter()
-                    .filter(|e| e.selected && e.detected_format == FileFormat::Png)
-                    .map(|e| e.path.clone())
-                    .collect();
-                let mut ok = 0usize;
-                let mut saved_total = 0u64;
-                for src in sources {
-                    if let Ok(planned) = plan_output_path(&src, FileFormat::Png, &policy, &[])
-                        && let Ok((orig, opt)) = optimize_png_lossless(&src, &planned.path, false)
-                    {
-                        ok += 1;
-                        saved_total += orig.saturating_sub(opt);
-                    }
-                }
-                self.push_toast(
-                    ToastKind::Success,
-                    format!(
-                        "Optimized {ok} PNG(s), saved {}.",
-                        format_bytes(saved_total)
-                    ),
-                    cx,
-                );
+            "audio-to-flac" => {
+                self.apply_global_format(FileFormat::Flac, cx);
+                return;
             }
-            "img-strip-meta" => {
-                let sources: Vec<(PathBuf, FileFormat)> = self
-                    .entries
-                    .iter()
-                    .filter(|e| {
-                        e.selected
-                            && matches!(
-                                e.detected_format,
-                                FileFormat::Jpeg
-                                    | FileFormat::Png
-                                    | FileFormat::WebP
-                                    | FileFormat::Tiff
-                            )
-                    })
-                    .map(|e| (e.path.clone(), e.detected_format))
-                    .collect();
-                let mut ok = 0usize;
-                let mut failed = 0usize;
-                for (src, fmt) in sources {
-                    if let Ok(planned) = plan_output_path(&src, fmt, &policy, &[]) {
-                        match strip_image_metadata(&src, &planned.path, false) {
-                            Ok(_) => ok += 1,
-                            Err(_) => failed += 1,
-                        }
-                    }
-                }
-                let kind = if failed > 0 {
-                    ToastKind::Warning
-                } else {
-                    ToastKind::Success
-                };
-                self.push_toast(
-                    kind,
-                    format!("Stripped metadata from {ok} image(s) ({failed} failed)."),
-                    cx,
-                );
-            }
-            "pdf-merge" => {
-                let sources: Vec<PathBuf> = self
-                    .entries
-                    .iter()
-                    .filter(|e| e.selected && e.detected_format == FileFormat::Pdf)
-                    .map(|e| e.path.clone())
-                    .collect();
-                if let Some(seed) = sources.first()
-                    && let Ok(planned) = plan_output_path(seed, FileFormat::Pdf, &policy, &[])
-                {
-                    match merge_pdfs(&sources, &planned.path, overwrite) {
-                        Ok(size) => self.push_toast(
-                            ToastKind::Success,
-                            format!("Merged {} PDFs ({}).", sources.len(), format_bytes(size)),
-                            cx,
-                        ),
-                        Err(err) => {
-                            self.push_toast(ToastKind::Error, format!("Merge failed: {err}"), cx);
-                        }
-                    }
-                }
-            }
-            "pdf-strip-meta" => {
-                let sources: Vec<PathBuf> = self
-                    .entries
-                    .iter()
-                    .filter(|e| e.selected && e.detected_format == FileFormat::Pdf)
-                    .map(|e| e.path.clone())
-                    .collect();
-                let mut ok = 0usize;
-                for src in sources {
-                    if let Ok(planned) = plan_output_path(&src, FileFormat::Pdf, &policy, &[])
-                        && strip_pdf_metadata(&src, &planned.path, false).is_ok()
-                    {
-                        ok += 1;
-                    }
-                }
-                self.push_toast(
-                    ToastKind::Success,
-                    format!("Stripped metadata from {ok} PDF(s)."),
-                    cx,
-                );
-            }
-            "pdf-split" => {
-                let sources: Vec<PathBuf> = self
-                    .entries
-                    .iter()
-                    .filter(|e| e.selected && e.detected_format == FileFormat::Pdf)
-                    .map(|e| e.path.clone())
-                    .collect();
-                let mut pages = 0usize;
-                for src in sources {
-                    let out_dir = self
-                        .output_dir
-                        .clone()
-                        .unwrap_or_else(|| src.parent().unwrap_or(Path::new(".")).to_path_buf())
-                        .join("split_pages");
-                    if let Ok(list) = split_pdf_pages(&src, &out_dir) {
-                        pages += list.len();
-                    }
-                }
-                self.push_toast(
-                    ToastKind::Success,
-                    format!("Split PDF(s) into {pages} single-page file(s)."),
-                    cx,
-                );
-            }
-            "office-extract-media" => {
-                let sources: Vec<PathBuf> = self
-                    .entries
-                    .iter()
-                    .filter(|e| {
-                        e.selected
-                            && matches!(
-                                e.detected_format,
-                                FileFormat::Docx
-                                    | FileFormat::Pptx
-                                    | FileFormat::Xlsx
-                                    | FileFormat::Odt
-                            )
-                    })
-                    .map(|e| e.path.clone())
-                    .collect();
-                let mut total = 0usize;
-                for src in sources {
-                    let out_dir = self
-                        .output_dir
-                        .clone()
-                        .unwrap_or_else(|| src.parent().unwrap_or(Path::new(".")).to_path_buf())
-                        .join("extracted_media");
-                    if let Ok(n) = extract_container_media(&src, &out_dir) {
-                        total += n;
-                    }
-                }
-                self.push_toast(
-                    ToastKind::Success,
-                    format!("Extracted {total} embedded media file(s)."),
-                    cx,
-                );
-            }
-            "merge-csv" => {
-                let sources: Vec<PathBuf> = self
-                    .entries
-                    .iter()
-                    .filter(|e| e.selected && e.detected_format == FileFormat::Csv)
-                    .map(|e| e.path.clone())
-                    .collect();
-                if let Some(seed) = sources.first()
-                    && let Ok(planned) = plan_output_path(seed, FileFormat::Csv, &policy, &[])
-                {
-                    match merge_csv_files(&sources, &planned.path, true, overwrite) {
-                        Ok(size) => self.push_toast(
-                            ToastKind::Success,
-                            format!("Merged {} CSVs ({}).", sources.len(), format_bytes(size)),
-                            cx,
-                        ),
-                        Err(err) => {
-                            self.push_toast(
-                                ToastKind::Error,
-                                format!("CSV merge failed: {err}"),
-                                cx,
-                            );
-                        }
-                    }
-                }
-            }
-            "merge-text" => {
-                let sources: Vec<PathBuf> = self
-                    .entries
-                    .iter()
-                    .filter(|e| {
-                        e.selected
-                            && matches!(e.detected_format, FileFormat::Text | FileFormat::Markdown)
-                    })
-                    .map(|e| e.path.clone())
-                    .collect();
-                if let Some(seed) = sources.first()
-                    && let Ok(planned) = plan_output_path(seed, FileFormat::Text, &policy, &[])
-                {
-                    match merge_text_files(&sources, &planned.path, overwrite) {
-                        Ok(size) => self.push_toast(
-                            ToastKind::Success,
-                            format!(
-                                "Merged {} text files ({}).",
-                                sources.len(),
-                                format_bytes(size)
-                            ),
-                            cx,
-                        ),
-                        Err(err) => {
-                            self.push_toast(
-                                ToastKind::Error,
-                                format!("Text merge failed: {err}"),
-                                cx,
-                            );
-                        }
-                    }
-                }
-            }
-            "zip-selected" => {
-                let sources: Vec<PathBuf> = self
-                    .entries
-                    .iter()
-                    .filter(|e| e.selected)
-                    .map(|e| e.path.clone())
-                    .collect();
-                if let Some(seed) = sources.first()
-                    && let Ok(planned) = plan_output_path(seed, FileFormat::Zip, &policy, &[])
-                {
-                    match create_zip(&sources, &planned.path) {
-                        Ok(()) => self.push_toast(
-                            ToastKind::Success,
-                            format!("Created ZIP archive with {} file(s).", sources.len()),
-                            cx,
-                        ),
-                        Err(err) => {
-                            self.push_toast(ToastKind::Error, format!("ZIP failed: {err}"), cx);
-                        }
-                    }
-                }
+            "video-extract-wav" => {
+                self.apply_global_format(FileFormat::Wav, cx);
+                return;
             }
             _ => {}
         }
+
+        let quality = self.quality;
+        let max_width = RESIZE_PRESETS[self.resize_idx].0;
+        let out_dir_opt = self.output_dir.clone();
+        let snapshot: Vec<(PathBuf, FileFormat, bool)> = self
+            .entries
+            .iter()
+            .filter(|e| e.selected)
+            .map(|e| (e.path.clone(), e.detected_format, e.selected))
+            .collect();
+
+        if snapshot.is_empty() {
+            self.push_toast(ToastKind::Info, "Select at least one file first.", cx);
+            cx.notify();
+            return;
+        }
+
+        self.status_message = "Running smart action…".into();
         cx.notify();
+
+        let (tx, rx) = mpsc::channel::<(ToastKind, String, Option<HistoryRecord>)>();
+        std::thread::spawn(move || {
+            let outcome = execute_smart_action_bg(
+                action_id,
+                &snapshot,
+                &policy,
+                overwrite,
+                quality,
+                max_width,
+                out_dir_opt.as_deref(),
+            );
+            let _ = tx.send(outcome);
+        });
+
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(60))
+                    .await;
+                match rx.try_recv() {
+                    Ok((kind, msg, hist)) => {
+                        let _ = this.update(cx, |app, cx| {
+                            if let Some(rec) = hist {
+                                app.store.record_history(rec);
+                            }
+                            app.status_message = msg.clone().into();
+                            app.push_toast(kind, msg, cx);
+                            cx.notify();
+                        });
+                        break;
+                    }
+                    Err(mpsc::TryRecvError::Disconnected) => break,
+                    Err(mpsc::TryRecvError::Empty) => {}
+                }
+            }
+        })
+        .detach();
     }
 
     pub fn start_conversion(&mut self, cx: &mut Context<Self>) {
@@ -2345,7 +2162,12 @@ impl Render for AnyvertApp {
                     let prev_id = this.entries[prev_idx].id;
                     this.focus_entry(prev_id);
                     cx.notify();
-                } else if key == "tab" && !ctrl && !alt {
+                } else if key == "tab"
+                    && !ctrl
+                    && !alt
+                    && !this.toolbox_search_focused
+                    && !this.preset_input_focused
+                {
                     let pages = [
                         ActivePage::Home,
                         ActivePage::Workspace,
@@ -3292,7 +3114,7 @@ fn execute_toolbox_tool(
             }
         }
         "pdf-merge" => {
-            let dest = base_dir.join("merged.pdf");
+            let dest = plan_unique_named_output(&base_dir, "merged", "pdf", overwrite);
             match merge_pdfs(paths, &dest, overwrite) {
                 Ok(sz) => {
                     let msg = format!("Merged {} PDF(s) ({})", paths.len(), format_bytes(sz));
@@ -3365,13 +3187,17 @@ fn execute_toolbox_tool(
             }
         }
         "archive-extract" => {
-            let stem = first
-                .file_stem()
-                .map(|s| s.to_string_lossy().into_owned())
-                .unwrap_or_else(|| "extracted".to_string());
+            let stem = anyvert_core::sanitize_filename_stem(
+                &first
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| "extracted".to_string()),
+            );
             let out_dir = base_dir.join(format!("{stem}_extracted"));
             let res = match detected {
-                FileFormat::Zip | FileFormat::Cbz => extract_zip_safe(first, &out_dir),
+                FileFormat::Zip | FileFormat::Cbz | FileFormat::Kmz => {
+                    extract_zip_safe(first, &out_dir)
+                }
                 FileFormat::SevenZip => extract_7z_safe(first, &out_dir),
                 FileFormat::Tar | FileFormat::Cbt => {
                     extract_tar_safe(first, &out_dir, anyvert_app::TarCompression::None)
@@ -3407,16 +3233,25 @@ fn execute_toolbox_tool(
             }
         }
         "archive-create" => {
-            let dest = base_dir.join("archive.zip");
-            match create_zip(paths, &dest) {
-                Ok(()) => {
-                    let msg = format!("Created ZIP archive at {}", dest.display());
+            let dest = plan_unique_named_output(&base_dir, "archive", "zip", overwrite);
+            let res = anyvert_core::AtomicStage::create(&dest).and_then(|stage| {
+                create_zip(paths, stage.temp_path())?;
+                stage.commit(overwrite)
+            });
+            match res {
+                Ok(sz) => {
+                    let msg = format!(
+                        "Created ZIP archive ({}) at {}",
+                        format_bytes(sz),
+                        dest.display()
+                    );
                     (
                         DeepInspectData::TextPreview {
                             title: "ZIP Archive Created".into(),
                             body: format!(
-                                "Packed {} file(s) into:\n{}",
+                                "Packed {} file(s) ({}) into:\n{}",
                                 paths.len(),
+                                format_bytes(sz),
                                 dest.display()
                             ),
                         },
@@ -3427,7 +3262,7 @@ fn execute_toolbox_tool(
             }
         }
         "cbz-create" => {
-            let dest = base_dir.join("comic.cbz");
+            let dest = plan_unique_named_output(&base_dir, "comic", "cbz", overwrite);
             match create_cbz(paths, &dest) {
                 Ok(sz) => {
                     let msg = format!("Created CBZ ({})", format_bytes(sz));
@@ -3514,7 +3349,18 @@ fn execute_toolbox_tool(
                 .rsplit_once(".part")
                 .map(|(prefix, _)| prefix.to_string())
                 .unwrap_or_else(|| format!("rejoined_{stem}"));
-            let dest = base_dir.join(clean_name);
+            let clean_path = Path::new(&clean_name);
+            let c_stem = anyvert_core::sanitize_filename_stem(
+                &clean_path
+                    .file_stem()
+                    .map(|s| s.to_string_lossy().into_owned())
+                    .unwrap_or_else(|| "rejoined".to_string()),
+            );
+            let c_ext = clean_path
+                .extension()
+                .map(|s| s.to_string_lossy().into_owned())
+                .unwrap_or_default();
+            let dest = plan_unique_named_output(&base_dir, &c_stem, &c_ext, false);
             match rejoin_file_chunks(&sorted, &dest) {
                 Ok(sz) => {
                     let msg = format!("Rejoined {} chunk(s) ({})", sorted.len(), format_bytes(sz));
@@ -3534,7 +3380,7 @@ fn execute_toolbox_tool(
             }
         }
         "data-merge-csv" => {
-            let dest = base_dir.join("merged.csv");
+            let dest = plan_unique_named_output(&base_dir, "merged", "csv", overwrite);
             match merge_csv_files(paths, &dest, true, overwrite) {
                 Ok(sz) => {
                     let msg = format!("Merged {} CSV file(s) ({})", paths.len(), format_bytes(sz));
@@ -3550,7 +3396,7 @@ fn execute_toolbox_tool(
             }
         }
         "data-merge-text" => {
-            let dest = base_dir.join("merged.txt");
+            let dest = plan_unique_named_output(&base_dir, "merged", "txt", overwrite);
             match merge_text_files(paths, &dest, overwrite) {
                 Ok(sz) => {
                     let msg = format!("Merged {} text file(s) ({})", paths.len(), format_bytes(sz));
@@ -3612,6 +3458,382 @@ fn execute_toolbox_tool(
             None,
         ),
     }
+}
+
+#[allow(clippy::too_many_arguments)]
+fn execute_smart_action_bg(
+    action_id: &str,
+    snapshot: &[(PathBuf, FileFormat, bool)],
+    policy: &OutputPolicy,
+    overwrite: bool,
+    quality: u8,
+    max_width: Option<u32>,
+    out_dir_opt: Option<&Path>,
+) -> (ToastKind, String, Option<HistoryRecord>) {
+    match action_id {
+        "images-to-pdf" => {
+            let sources: Vec<PathBuf> = snapshot
+                .iter()
+                .filter(|(_, fmt, _)| fmt.category() == FormatCategory::Image)
+                .map(|(p, _, _)| p.clone())
+                .collect();
+            if let Some(seed) = sources.first()
+                && let Ok(planned) = plan_output_path(seed, FileFormat::Pdf, policy, &[])
+            {
+                match combine_images_to_pdf(&sources, &planned.path, quality, max_width, overwrite)
+                {
+                    Ok((size, _)) => (
+                        ToastKind::Success,
+                        format!(
+                            "Combined {} images → {} ({})",
+                            sources.len(),
+                            planned
+                                .path
+                                .file_name()
+                                .unwrap_or_default()
+                                .to_string_lossy(),
+                            format_bytes(size)
+                        ),
+                        Some(HistoryRecord {
+                            timestamp: now_timestamp_display(),
+                            source_path: format!("{} images combined", sources.len()),
+                            output_path: Some(planned.path.display().to_string()),
+                            target_format: "PDF".to_string(),
+                            status: JobStatus::Succeeded,
+                            output_size_bytes: Some(size),
+                            error_message: None,
+                            options_summary: None,
+                        }),
+                    ),
+                    Err(err) => (ToastKind::Error, format!("PDF failed: {err}"), None),
+                }
+            } else {
+                (
+                    ToastKind::Warning,
+                    "No compatible images selected.".to_string(),
+                    None,
+                )
+            }
+        }
+        "png-optimize" => {
+            let sources: Vec<PathBuf> = snapshot
+                .iter()
+                .filter(|(_, fmt, _)| *fmt == FileFormat::Png)
+                .map(|(p, _, _)| p.clone())
+                .collect();
+            let mut ok = 0usize;
+            let mut failed = 0usize;
+            let mut saved_total = 0u64;
+            for src in sources {
+                if let Ok(planned) = plan_output_path(&src, FileFormat::Png, policy, &[]) {
+                    match optimize_png_lossless(&src, &planned.path, false) {
+                        Ok((orig, opt)) => {
+                            ok += 1;
+                            saved_total += orig.saturating_sub(opt);
+                        }
+                        Err(_) => failed += 1,
+                    }
+                }
+            }
+            let kind = if failed > 0 && ok == 0 {
+                ToastKind::Error
+            } else if failed > 0 {
+                ToastKind::Warning
+            } else {
+                ToastKind::Success
+            };
+            (
+                kind,
+                format!(
+                    "Optimized {ok} PNG(s), saved {}{}.",
+                    format_bytes(saved_total),
+                    if failed > 0 {
+                        format!(" ({failed} failed)")
+                    } else {
+                        String::new()
+                    }
+                ),
+                None,
+            )
+        }
+        "img-strip-meta" => {
+            let sources: Vec<(PathBuf, FileFormat)> = snapshot
+                .iter()
+                .filter(|(_, fmt, _)| {
+                    matches!(
+                        fmt,
+                        FileFormat::Jpeg | FileFormat::Png | FileFormat::WebP | FileFormat::Tiff
+                    )
+                })
+                .map(|(p, fmt, _)| (p.clone(), *fmt))
+                .collect();
+            let mut ok = 0usize;
+            let mut failed = 0usize;
+            for (src, fmt) in sources {
+                if let Ok(planned) = plan_output_path(&src, fmt, policy, &[]) {
+                    match strip_image_metadata(&src, &planned.path, false) {
+                        Ok(_) => ok += 1,
+                        Err(_) => failed += 1,
+                    }
+                }
+            }
+            let kind = if failed > 0 {
+                ToastKind::Warning
+            } else {
+                ToastKind::Success
+            };
+            (
+                kind,
+                format!("Stripped metadata from {ok} image(s) ({failed} failed)."),
+                None,
+            )
+        }
+        "pdf-merge" => {
+            let sources: Vec<PathBuf> = snapshot
+                .iter()
+                .filter(|(_, fmt, _)| *fmt == FileFormat::Pdf)
+                .map(|(p, _, _)| p.clone())
+                .collect();
+            if let Some(seed) = sources.first()
+                && let Ok(planned) = plan_output_path(seed, FileFormat::Pdf, policy, &[])
+            {
+                match merge_pdfs(&sources, &planned.path, overwrite) {
+                    Ok(size) => (
+                        ToastKind::Success,
+                        format!("Merged {} PDFs ({}).", sources.len(), format_bytes(size)),
+                        None,
+                    ),
+                    Err(err) => (ToastKind::Error, format!("Merge failed: {err}"), None),
+                }
+            } else {
+                (
+                    ToastKind::Warning,
+                    "Select at least 2 PDF files to merge.".to_string(),
+                    None,
+                )
+            }
+        }
+        "pdf-strip-meta" => {
+            let sources: Vec<PathBuf> = snapshot
+                .iter()
+                .filter(|(_, fmt, _)| *fmt == FileFormat::Pdf)
+                .map(|(p, _, _)| p.clone())
+                .collect();
+            let mut ok = 0usize;
+            let mut failed = 0usize;
+            for src in sources {
+                if let Ok(planned) = plan_output_path(&src, FileFormat::Pdf, policy, &[]) {
+                    match strip_pdf_metadata(&src, &planned.path, false) {
+                        Ok(_) => ok += 1,
+                        Err(_) => failed += 1,
+                    }
+                }
+            }
+            (
+                if failed > 0 {
+                    ToastKind::Warning
+                } else {
+                    ToastKind::Success
+                },
+                format!(
+                    "Stripped metadata from {ok} PDF(s){}.",
+                    if failed > 0 {
+                        format!(" ({failed} failed)")
+                    } else {
+                        String::new()
+                    }
+                ),
+                None,
+            )
+        }
+        "pdf-split" => {
+            let sources: Vec<PathBuf> = snapshot
+                .iter()
+                .filter(|(_, fmt, _)| *fmt == FileFormat::Pdf)
+                .map(|(p, _, _)| p.clone())
+                .collect();
+            let mut pages = 0usize;
+            let mut failed = 0usize;
+            for src in sources {
+                let out_dir = out_dir_opt
+                    .map(Path::to_path_buf)
+                    .unwrap_or_else(|| src.parent().unwrap_or(Path::new(".")).to_path_buf())
+                    .join("split_pages");
+                match split_pdf_pages(&src, &out_dir) {
+                    Ok(list) => pages += list.len(),
+                    Err(_) => failed += 1,
+                }
+            }
+            (
+                if failed > 0 && pages == 0 {
+                    ToastKind::Error
+                } else if failed > 0 {
+                    ToastKind::Warning
+                } else {
+                    ToastKind::Success
+                },
+                format!(
+                    "Split PDF(s) into {pages} single-page file(s){}.",
+                    if failed > 0 {
+                        format!(" ({failed} failed)")
+                    } else {
+                        String::new()
+                    }
+                ),
+                None,
+            )
+        }
+        "office-extract-media" => {
+            let sources: Vec<PathBuf> = snapshot
+                .iter()
+                .filter(|(_, fmt, _)| {
+                    matches!(
+                        fmt,
+                        FileFormat::Docx | FileFormat::Pptx | FileFormat::Xlsx | FileFormat::Odt
+                    )
+                })
+                .map(|(p, _, _)| p.clone())
+                .collect();
+            let mut total = 0usize;
+            let mut failed = 0usize;
+            for src in sources {
+                let out_dir = out_dir_opt
+                    .map(Path::to_path_buf)
+                    .unwrap_or_else(|| src.parent().unwrap_or(Path::new(".")).to_path_buf())
+                    .join("extracted_media");
+                match extract_container_media(&src, &out_dir) {
+                    Ok(n) => total += n,
+                    Err(_) => failed += 1,
+                }
+            }
+            (
+                if failed > 0 {
+                    ToastKind::Warning
+                } else {
+                    ToastKind::Success
+                },
+                format!(
+                    "Extracted {total} embedded media file(s){}.",
+                    if failed > 0 {
+                        format!(" ({failed} failed)")
+                    } else {
+                        String::new()
+                    }
+                ),
+                None,
+            )
+        }
+        "merge-csv" => {
+            let sources: Vec<PathBuf> = snapshot
+                .iter()
+                .filter(|(_, fmt, _)| *fmt == FileFormat::Csv)
+                .map(|(p, _, _)| p.clone())
+                .collect();
+            if let Some(seed) = sources.first()
+                && let Ok(planned) = plan_output_path(seed, FileFormat::Csv, policy, &[])
+            {
+                match merge_csv_files(&sources, &planned.path, true, overwrite) {
+                    Ok(size) => (
+                        ToastKind::Success,
+                        format!("Merged {} CSVs ({}).", sources.len(), format_bytes(size)),
+                        None,
+                    ),
+                    Err(err) => (ToastKind::Error, format!("CSV merge failed: {err}"), None),
+                }
+            } else {
+                (
+                    ToastKind::Warning,
+                    "Select at least 2 CSV files to merge.".to_string(),
+                    None,
+                )
+            }
+        }
+        "merge-text" => {
+            let sources: Vec<PathBuf> = snapshot
+                .iter()
+                .filter(|(_, fmt, _)| matches!(fmt, FileFormat::Text | FileFormat::Markdown))
+                .map(|(p, _, _)| p.clone())
+                .collect();
+            if let Some(seed) = sources.first()
+                && let Ok(planned) = plan_output_path(seed, FileFormat::Text, policy, &[])
+            {
+                match merge_text_files(&sources, &planned.path, overwrite) {
+                    Ok(size) => (
+                        ToastKind::Success,
+                        format!(
+                            "Merged {} text files ({}).",
+                            sources.len(),
+                            format_bytes(size)
+                        ),
+                        None,
+                    ),
+                    Err(err) => (ToastKind::Error, format!("Text merge failed: {err}"), None),
+                }
+            } else {
+                (
+                    ToastKind::Warning,
+                    "Select at least 2 text/markdown files to merge.".to_string(),
+                    None,
+                )
+            }
+        }
+        "zip-selected" => {
+            let sources: Vec<PathBuf> = snapshot.iter().map(|(p, _, _)| p.clone()).collect();
+            if let Some(seed) = sources.first()
+                && let Ok(planned) = plan_output_path(seed, FileFormat::Zip, policy, &[])
+            {
+                let res = anyvert_core::AtomicStage::create(&planned.path).and_then(|stage| {
+                    create_zip(&sources, stage.temp_path())?;
+                    stage.commit(overwrite)
+                });
+                match res {
+                    Ok(size) => (
+                        ToastKind::Success,
+                        format!(
+                            "Created ZIP archive with {} file(s) ({}).",
+                            sources.len(),
+                            format_bytes(size)
+                        ),
+                        None,
+                    ),
+                    Err(err) => (ToastKind::Error, format!("ZIP failed: {err}"), None),
+                }
+            } else {
+                (ToastKind::Warning, "No files selected.".to_string(), None)
+            }
+        }
+        other => (
+            ToastKind::Warning,
+            format!("Unknown smart action: {other}"),
+            None,
+        ),
+    }
+}
+
+fn plan_unique_named_output(
+    base_dir: &Path,
+    stem: &str,
+    ext: &str,
+    allow_overwrite: bool,
+) -> PathBuf {
+    let make = |name: &str| {
+        if ext.is_empty() {
+            base_dir.join(name)
+        } else {
+            base_dir.join(format!("{name}.{ext}"))
+        }
+    };
+    let candidate = make(stem);
+    if allow_overwrite || !anyvert_core::to_extended_length_path(&candidate).exists() {
+        return candidate;
+    }
+    for n in 1..=10_000u32 {
+        let next = make(&format!("{stem} ({n})"));
+        if !anyvert_core::to_extended_length_path(&next).exists() {
+            return next;
+        }
+    }
+    candidate
 }
 
 fn collect_folder_files(dir: &Path, out: &mut Vec<PathBuf>, limit: usize) {

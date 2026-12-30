@@ -15,9 +15,9 @@
   IgnorableNamespaces="uap uap10 rescap desktop4 desktop5 com">
 
   <Identity
-    Name="Anyvert.Desktop"
-    Publisher="CN=AnyvertDev"
-    Version="0.1.0.0"
+    Name="AnyVerto.Desktop"
+    Publisher="CN=AnyVertoDev"
+    Version="1.1.0.0"
     ProcessorArchitecture="x64" />
 
   <Properties>

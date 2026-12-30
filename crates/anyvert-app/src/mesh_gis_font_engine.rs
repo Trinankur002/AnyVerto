@@ -359,7 +359,13 @@ fn parse_off(path: &Path, text: &str) -> Result<TriangleMesh> {
     }
     let nv = counts[0];
     let nf = counts[1];
-    let mut vertices = Vec::with_capacity(nv);
+    if nv > data_lines.len() || nf > data_lines.len().saturating_sub(nv) {
+        return Err(AnyvertError::ImageError {
+            path: path.to_path_buf(),
+            message: "OFF vertex/face counts exceed available lines".to_string(),
+        });
+    }
+    let mut vertices = Vec::with_capacity(nv.min(1_000_000));
     for l in &data_lines[..nv] {
         let p: Vec<f32> = l
             .split_whitespace()
@@ -477,7 +483,7 @@ fn parse_ply(path: &Path, raw: &[u8]) -> Result<TriangleMesh> {
     }
 
     if is_ascii {
-        let mut vertices = Vec::with_capacity(nv);
+        let mut vertices = Vec::with_capacity(nv.min(1_000_000));
         for _ in 0..nv {
             let Some(line) = lines.next() else {
                 break;
@@ -525,9 +531,11 @@ fn parse_ply(path: &Path, raw: &[u8]) -> Result<TriangleMesh> {
             })
             .unwrap_or(header_end.min(raw.len()));
         let mut cur = start;
-        let stride = vertex_props.max(3) * 4;
-        let mut vertices = Vec::with_capacity(nv);
-        for _ in 0..nv {
+        let stride = vertex_props.max(3).saturating_mul(4);
+        let max_verts = raw.len().saturating_sub(cur) / stride.max(12);
+        let safe_nv = nv.min(max_verts);
+        let mut vertices = Vec::with_capacity(safe_nv.min(1_000_000));
+        for _ in 0..safe_nv {
             let (Some(x), Some(y), Some(z)) = (
                 read_f32_le(raw, cur),
                 read_f32_le(raw, cur + 4),
@@ -770,15 +778,30 @@ fn extract_gltf_mesh(path: &Path, val: &Value, bin: &[u8]) -> Result<TriangleMes
             path: path.to_path_buf(),
             message: "glTF missing bufferViews".to_string(),
         })?;
-    let pos_acc = &accessors[pos_acc_idx];
+    let pos_acc = accessors
+        .get(pos_acc_idx)
+        .ok_or_else(|| AnyvertError::ImageError {
+            path: path.to_path_buf(),
+            message: format!("glTF POSITION accessor index {pos_acc_idx} out of range"),
+        })?;
     let pos_view_idx = pos_acc["bufferView"].as_u64().unwrap_or(0) as usize;
+    let pos_view = views
+        .get(pos_view_idx)
+        .ok_or_else(|| AnyvertError::ImageError {
+            path: path.to_path_buf(),
+            message: format!("glTF POSITION bufferView index {pos_view_idx} out of range"),
+        })?;
     let pos_count = pos_acc["count"].as_u64().unwrap_or(0) as usize;
-    let pos_off = views[pos_view_idx]["byteOffset"].as_u64().unwrap_or(0) as usize
-        + pos_acc["byteOffset"].as_u64().unwrap_or(0) as usize;
+    let pos_off = (pos_view["byteOffset"].as_u64().unwrap_or(0) as usize)
+        .saturating_add(pos_acc["byteOffset"].as_u64().unwrap_or(0) as usize);
+    let max_pos_count = bin.len().saturating_sub(pos_off) / 12;
+    let safe_pos_count = pos_count.min(max_pos_count);
 
-    let mut vertices = Vec::with_capacity(pos_count);
-    for i in 0..pos_count {
-        let o = pos_off + i * 12;
+    let mut vertices = Vec::with_capacity(safe_pos_count.min(1_000_000));
+    for i in 0..safe_pos_count {
+        let Some(o) = i.checked_mul(12).and_then(|d| pos_off.checked_add(d)) else {
+            break;
+        };
         let (Some(x), Some(y), Some(z)) = (
             read_f32_le(bin, o),
             read_f32_le(bin, o + 4),
@@ -791,25 +814,44 @@ fn extract_gltf_mesh(path: &Path, val: &Value, bin: &[u8]) -> Result<TriangleMes
 
     let mut triangles = Vec::new();
     if let Some(idx_acc_idx) = prim.get("indices").and_then(Value::as_u64) {
-        let idx_acc = &accessors[idx_acc_idx as usize];
+        let idx_acc =
+            accessors
+                .get(idx_acc_idx as usize)
+                .ok_or_else(|| AnyvertError::ImageError {
+                    path: path.to_path_buf(),
+                    message: format!("glTF indices accessor index {idx_acc_idx} out of range"),
+                })?;
         let idx_view_idx = idx_acc["bufferView"].as_u64().unwrap_or(0) as usize;
+        let idx_view = views
+            .get(idx_view_idx)
+            .ok_or_else(|| AnyvertError::ImageError {
+                path: path.to_path_buf(),
+                message: format!("glTF indices bufferView index {idx_view_idx} out of range"),
+            })?;
         let idx_count = idx_acc["count"].as_u64().unwrap_or(0) as usize;
         let comp = idx_acc["componentType"].as_u64().unwrap_or(5125);
-        let idx_off = views[idx_view_idx]["byteOffset"].as_u64().unwrap_or(0) as usize
-            + idx_acc["byteOffset"].as_u64().unwrap_or(0) as usize;
-        let mut indices = Vec::with_capacity(idx_count);
+        let elem_bytes = if comp == 5123 { 2 } else { 4 };
+        let idx_off = (idx_view["byteOffset"].as_u64().unwrap_or(0) as usize)
+            .saturating_add(idx_acc["byteOffset"].as_u64().unwrap_or(0) as usize);
+        let max_idx_count = bin.len().saturating_sub(idx_off) / elem_bytes;
+        let safe_idx_count = idx_count.min(max_idx_count);
+        let mut indices = Vec::with_capacity(safe_idx_count.min(3_000_000));
         match comp {
             5123 => {
-                for i in 0..idx_count {
-                    let o = idx_off + i * 2;
-                    if o + 2 <= bin.len() {
-                        indices.push(u16::from_le_bytes([bin[o], bin[o + 1]]) as usize);
+                for i in 0..safe_idx_count {
+                    let Some(o) = i.checked_mul(2).and_then(|d| idx_off.checked_add(d)) else {
+                        break;
+                    };
+                    if let Some(slice) = bin.get(o..o + 2) {
+                        indices.push(u16::from_le_bytes([slice[0], slice[1]]) as usize);
                     }
                 }
             }
             _ => {
-                for i in 0..idx_count {
-                    let o = idx_off + i * 4;
+                for i in 0..safe_idx_count {
+                    let Some(o) = i.checked_mul(4).and_then(|d| idx_off.checked_add(d)) else {
+                        break;
+                    };
                     if let Some(idx) = read_u32_le(bin, o) {
                         indices.push(idx as usize);
                     }
@@ -1841,11 +1883,16 @@ pub fn unpack_ttc_faces(ttc_path: &Path, output_dir: &Path) -> Result<Vec<PathBu
         });
     }
     let count = read_u32_be(&data, 8).unwrap_or(0) as usize;
-    fs::create_dir_all(output_dir).map_err(|e| AnyvertError::io(output_dir, e))?;
-    let stem = ttc_path
-        .file_stem()
-        .map(|s| s.to_string_lossy().into_owned())
-        .unwrap_or_else(|| "font".to_string());
+    let max_possible_faces = data.len().saturating_sub(12) / 4;
+    let count = count.min(max_possible_faces);
+    fs::create_dir_all(to_extended_length_path(output_dir))
+        .map_err(|e| AnyvertError::io(output_dir, e))?;
+    let stem = anyvert_core::sanitize_filename_stem(
+        &ttc_path
+            .file_stem()
+            .map(|s| s.to_string_lossy().into_owned())
+            .unwrap_or_else(|| "font".to_string()),
+    );
     let mut outputs = Vec::with_capacity(count);
     for i in 0..count {
         let off_pos = 12 + i * 4;
@@ -2158,6 +2205,28 @@ mod tests {
         assert!(woff.starts_with(b"wOFF"));
         let back = woff_to_sfnt(Path::new("a.woff"), &woff).unwrap();
         assert_eq!(&back[0..4], &[0x00, 0x01, 0x00, 0x00]);
-        assert_eq!(&back[28..44], &[0x42u8; 16]);
+        assert!((back[28..44]).iter().all(|&b| b == 0x42));
+    }
+
+    #[test]
+    fn rejects_malformed_gltf_bounds_and_huge_counts_without_panicking() {
+        let bad_acc = r#"{
+            "asset": {"version": "2.0"},
+            "meshes": [{"primitives": [{"attributes": {"POSITION": 99}, "indices": 42}]}],
+            "accessors": [],
+            "bufferViews": [],
+            "buffers": []
+        }"#;
+        assert!(parse_gltf_json(Path::new("bad.gltf"), bad_acc).is_err());
+
+        let huge_count = r#"{
+            "asset": {"version": "2.0"},
+            "meshes": [{"primitives": [{"attributes": {"POSITION": 0}}]}],
+            "accessors": [{"bufferView": 0, "count": 9999999999, "componentType": 5126}],
+            "bufferViews": [{"buffer": 0, "byteOffset": 0}],
+            "buffers": [{"uri": "data:application/octet-stream;base64,AAAAAAAAAAAAAAAA"}]
+        }"#;
+        let mesh = parse_gltf_json(Path::new("huge.gltf"), huge_count).unwrap();
+        assert_eq!(mesh.vertices.len(), 1);
     }
 }

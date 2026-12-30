@@ -379,7 +379,7 @@ fn write_epub3(title: &str, author: Option<&str>, body_xhtml: &str, dest: &Path)
         r#"<?xml version="1.0" encoding="UTF-8"?>
 <package xmlns="http://www.idpf.org/2007/opf" version="3.0" unique-identifier="uid">
   <metadata xmlns:dc="http://purl.org/dc/elements/1.1/">
-    <dc:identifier id="uid">urn:uuid:anyvert-epub-export</dc:identifier>
+    <dc:identifier id="uid">urn:anyverto:epub-export</dc:identifier>
     <dc:title>{safe_title}</dc:title>{creator_tag}
     <dc:language>en</dc:language>
     <meta property="dcterms:modified">2026-01-01T00:00:00Z</meta>

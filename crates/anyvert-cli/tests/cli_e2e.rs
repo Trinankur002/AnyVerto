@@ -143,6 +143,40 @@ fn cli_convert_archive_and_chunk_workflows_end_to_end() {
             .success()
     );
     assert_eq!(fs::read(&joined).unwrap(), payload);
+
+    // Explicit --size splits into multiple exact chunks and rejects unknown flags
+    let parts_2k = dir.path().join("parts_2k");
+    assert!(
+        Command::new(cli_exe())
+            .args([
+                "chunk-split",
+                "--size",
+                "4096",
+                "--out-dir",
+                parts_2k.to_str().unwrap(),
+                bin.to_str().unwrap(),
+            ])
+            .status()
+            .unwrap()
+            .success()
+    );
+    assert!(parts_2k.join("blob.bin.part001").exists());
+    assert!(parts_2k.join("blob.bin.part002").exists());
+    assert!(parts_2k.join("blob.bin.part003").exists());
+    assert!(
+        !Command::new(cli_exe())
+            .args([
+                "chunk-split",
+                "--bogus-flag",
+                "1",
+                "--out-dir",
+                parts_2k.to_str().unwrap(),
+                bin.to_str().unwrap(),
+            ])
+            .status()
+            .unwrap()
+            .success()
+    );
 }
 
 #[test]

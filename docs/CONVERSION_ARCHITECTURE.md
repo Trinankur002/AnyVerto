@@ -62,6 +62,6 @@ anyvert-ui        GPUI 0.3.0 multi-theme desktop interface (5 design languages,
 ## 5. Regenerating the Compatibility Matrix
 
 ```powershell
-.\anyvert-cli.exe matrix --markdown --out docs\FORMAT_COMPATIBILITY.md
-.\anyvert-cli.exe matrix --json --out docs\format_matrix.json
+.\anyverto-cli.exe matrix --markdown --out docs\FORMAT_COMPATIBILITY.md
+.\anyverto-cli.exe matrix --json --out docs\format_matrix.json
 ```

@@ -280,17 +280,42 @@ fn wrap_text(text: &str, max_chars: usize) -> Vec<String> {
     if text.is_empty() {
         return vec![String::new()];
     }
+    let limit = max_chars.max(1);
     let mut lines = Vec::new();
     let mut cur = String::new();
+    let mut cur_len = 0usize;
     for word in text.split_whitespace() {
-        if cur.is_empty() {
+        let wlen = word.chars().count();
+        if wlen > limit {
+            if !cur.is_empty() {
+                lines.push(std::mem::take(&mut cur));
+                cur_len = 0;
+            }
+            let mut chunk = String::new();
+            let mut clen = 0usize;
+            for ch in word.chars() {
+                chunk.push(ch);
+                clen += 1;
+                if clen >= limit {
+                    lines.push(std::mem::take(&mut chunk));
+                    clen = 0;
+                }
+            }
+            if !chunk.is_empty() {
+                cur = chunk;
+                cur_len = clen;
+            }
+        } else if cur.is_empty() {
             cur.push_str(word);
-        } else if cur.len() + 1 + word.len() <= max_chars {
+            cur_len = wlen;
+        } else if cur_len + 1 + wlen <= limit {
             cur.push(' ');
             cur.push_str(word);
+            cur_len += 1 + wlen;
         } else {
             lines.push(std::mem::take(&mut cur));
             cur.push_str(word);
+            cur_len = wlen;
         }
     }
     if !cur.is_empty() {
@@ -415,6 +440,22 @@ fn write_text_pdf_doc<W: Write>(
     Ok(())
 }
 
+fn parse_safe_xlsx_number(val: &str) -> Option<f64> {
+    if val.is_empty() || val != val.trim() {
+        return None;
+    }
+    // Preserve leading-zero identifiers (e.g. ZIP codes "00501", IDs "0123") as text.
+    let digits_part = val.strip_prefix('-').unwrap_or(val);
+    if digits_part.len() > 1
+        && digits_part.starts_with('0')
+        && digits_part.as_bytes()[1].is_ascii_digit()
+    {
+        return None;
+    }
+    let num = val.parse::<f64>().ok()?;
+    num.is_finite().then_some(num)
+}
+
 fn write_xlsx_rows(rows: &[Vec<String>], dest: &Path) -> Result<()> {
     let mut wb = Workbook::new();
     let sheet = wb.add_worksheet();
@@ -429,7 +470,7 @@ fn write_xlsx_rows(rows: &[Vec<String>], dest: &Path) -> Result<()> {
                         path: dest.to_path_buf(),
                         message: e.to_string(),
                     })?;
-            } else if let Ok(num) = val.parse::<f64>() {
+            } else if let Some(num) = parse_safe_xlsx_number(val) {
                 sheet
                     .write_number(r_idx as u32, c_idx as u16, num)
                     .map_err(|e| AnyvertError::ImageError {
@@ -616,5 +657,20 @@ mod tests {
         let pdf_bytes = fs::read(&pdf).unwrap();
         assert!(pdf_bytes.starts_with(b"%PDF-1.4"));
         assert!(pdf_bytes.windows(5).any(|w| w == b"%%EOF"));
+    }
+
+    #[test]
+    fn guards_non_finite_and_leading_zero_xlsx_numbers_and_wraps_long_words() {
+        assert_eq!(parse_safe_xlsx_number("42.5"), Some(42.5));
+        assert_eq!(parse_safe_xlsx_number("0"), Some(0.0));
+        assert_eq!(parse_safe_xlsx_number("0.25"), Some(0.25));
+        assert_eq!(parse_safe_xlsx_number("00501"), None);
+        assert_eq!(parse_safe_xlsx_number("NaN"), None);
+        assert_eq!(parse_safe_xlsx_number("inf"), None);
+        assert_eq!(parse_safe_xlsx_number("-inf"), None);
+
+        let wrapped = wrap_text("supercalifragilisticexpialidocious", 10);
+        assert_eq!(wrapped.len(), 4);
+        assert!(wrapped.iter().all(|l| l.chars().count() <= 10));
     }
 }
