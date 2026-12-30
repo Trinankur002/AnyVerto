@@ -484,7 +484,7 @@
     statusEl.textContent = `Latest GitHub Release: ${tag}${published ? ` · Published ${published}` : ""}`;
 
     document.querySelectorAll('[data-role="ver-badge"]').forEach((b, i) => {
-      b.textContent = i === 0 ? tag : `${tag} · Recommended`;
+      b.textContent = i === 0 ? `${tag} · Recommended` : `${tag} · No Install`;
     });
 
     const portable = rel.assets.find((a) => /Portable-win64\.zip$/i.test(a.name));
@@ -528,7 +528,7 @@
   autoplayBtn.textContent = autoplayEnabled ? "Pause" : "Play";
   applyTheme(currentTheme, currentMode);
 
-  const cacheKey = "anyverto_latest_release_v1";
+  const cacheKey = "anyverto_latest_release_v2";
   const cached = sessionStorage.getItem(cacheKey);
   if (cached) {
     try {
