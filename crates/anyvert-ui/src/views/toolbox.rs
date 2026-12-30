@@ -70,6 +70,7 @@ pub fn render_toolbox_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> im
         .flex()
         .flex_row()
         .flex_1()
+        .min_w_0()
         .min_h_0()
         .overflow_hidden()
         // Left: Searchable Tool Catalog
@@ -78,6 +79,7 @@ pub fn render_toolbox_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> im
                 .flex()
                 .flex_col()
                 .flex_1()
+                .min_w_0()
                 .h_full()
                 .min_h_0()
                 .overflow_hidden()
@@ -109,7 +111,9 @@ pub fn render_toolbox_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> im
                         .child(
                             div()
                                 .id("tb-search-box")
-                                .w(px(320.0))
+                                .w_full()
+                                .min_w(px(180.0))
+                                .max_w(px(320.0))
                                 .h(metrics::control_height())
                                 .px_2p5()
                                 .flex()
@@ -326,7 +330,9 @@ pub fn render_toolbox_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> im
                                     let tid = tool.id;
                                     surface_card()
                                         .id(SharedString::from(format!("tb-card-{tid}")))
-                                        .w(px(268.0))
+                                        .flex_1()
+                                        .min_w(px(210.0))
+                                        .max_w(px(320.0))
                                         .p_3p5()
                                         .gap_2()
                                         .cursor_pointer()
@@ -417,7 +423,7 @@ fn render_toolbox_detail_panel(
     let is_glass = theme::is_glass();
     let mut panel = div()
         .id("toolbox-detail-panel")
-        .w(px(360.0))
+        .w(px(320.0))
         .flex_none()
         .min_h_0()
         .overflow_y_scroll()
@@ -482,6 +488,7 @@ fn render_toolbox_detail_panel(
                             .flex()
                             .flex_col()
                             .flex_1()
+                            .min_w_0()
                             .overflow_hidden()
                             .child(
                                 div()

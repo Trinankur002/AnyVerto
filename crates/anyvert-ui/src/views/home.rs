@@ -21,6 +21,7 @@ pub fn render_home_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> impl 
         .flex()
         .flex_col()
         .flex_1()
+        .min_w_0()
         .min_h_0()
         .overflow_y_scroll()
         .child(
@@ -29,6 +30,7 @@ pub fn render_home_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> impl 
                 .flex_col()
                 .flex_none()
                 .w_full()
+                .min_w_0()
                 .max_w(px(1080.0))
                 .p_6()
                 .pb_10()
@@ -36,6 +38,7 @@ pub fn render_home_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> impl 
                 // Hero header card
                 .child(
                     surface_card()
+                        .w_full()
                         .p_5()
                         .flex_row()
                         .flex_wrap()
@@ -46,6 +49,8 @@ pub fn render_home_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> impl 
                             div()
                                 .flex()
                                 .flex_row()
+                                .flex_1()
+                                .min_w(px(280.0))
                                 .items_center()
                                 .gap_3p5()
                                 .child(
@@ -68,10 +73,15 @@ pub fn render_home_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> impl 
                                     div()
                                         .flex()
                                         .flex_col()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .overflow_hidden()
                                         .gap_1()
                                         .child(page_title("Welcome to AnyVerto"))
                                         .child(
                                             div()
+                                                .w_full()
+                                                .min_w_0()
                                                 .text_xs()
                                                 .text_color(colors::text_secondary())
                                                 .child(
@@ -85,6 +95,8 @@ pub fn render_home_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> impl 
                                 .flex()
                                 .flex_row()
                                 .flex_wrap()
+                                .flex_none()
+                                .max_w_full()
                                 .items_center()
                                 .gap_2()
                                 .child(
@@ -259,6 +271,7 @@ pub fn render_home_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> impl 
                                 .into_any_element()
                         } else {
                             surface_card()
+                                .w_full()
                                 .children(app.store.history.iter().take(5).enumerate().map(
                                     |(i, rec)| {
                                         let out_path = rec.output_path.clone().map(PathBuf::from);
@@ -284,6 +297,7 @@ pub fn render_home_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> impl 
                                                     .items_center()
                                                     .gap_2()
                                                     .flex_1()
+                                                    .min_w_0()
                                                     .overflow_hidden()
                                                     .child(
                                                         div()

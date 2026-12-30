@@ -178,6 +178,21 @@ pub fn data_dir() -> PathBuf {
         .join("Anyvert")
 }
 
+/// Isolated settings/history/session directory for Portable builds so Portable and
+/// Installed editions coexist safely without overwriting each other's state.
+/// Logs still live under `data_dir()/logs` so nothing accumulates beside the executable.
+pub fn portable_data_dir() -> PathBuf {
+    data_dir().join("portable")
+}
+
+pub fn data_dir_for_portable(is_portable: bool) -> PathBuf {
+    if is_portable {
+        portable_data_dir()
+    } else {
+        data_dir()
+    }
+}
+
 pub fn now_timestamp_display() -> String {
     let ts = Timestamp::now();
     ts.to_zoned(jiff::tz::TimeZone::system())
@@ -225,6 +240,26 @@ fn load_json_with_recovery<T: serde::de::DeserializeOwned>(
 impl LocalStore {
     pub fn load_default() -> Self {
         Self::load_from(data_dir())
+    }
+
+    /// Loads settings/history from the appropriate edition directory.
+    /// For Portable builds, seeds `portable/settings.json` once from the legacy shared
+    /// `data_dir()/settings.json` if present (read-only copy; never deletes the original).
+    pub fn load_for_edition(is_portable: bool) -> Self {
+        let dir = data_dir_for_portable(is_portable);
+        if is_portable {
+            let legacy_settings = data_dir().join("settings.json");
+            let portable_settings = dir.join("settings.json");
+            if !portable_settings.exists() && legacy_settings.exists() {
+                let _ = fs::create_dir_all(&dir);
+                let _ = fs::copy(&legacy_settings, &portable_settings);
+            }
+        }
+        Self::load_from(dir)
+    }
+
+    pub fn root_dir(&self) -> Option<&std::path::Path> {
+        self.root.as_deref()
     }
 
     pub fn load_from(root: PathBuf) -> Self {
@@ -367,6 +402,14 @@ mod tests {
             ThemePreset::default(),
             PersistedSettings::default().theme_preset
         );
+    }
+
+    #[test]
+    fn portable_data_dir_is_isolated_from_installed_data_dir() {
+        assert_ne!(data_dir_for_portable(true), data_dir_for_portable(false));
+        assert_eq!(data_dir_for_portable(true), portable_data_dir());
+        assert_eq!(data_dir_for_portable(false), data_dir());
+        assert!(portable_data_dir().starts_with(data_dir()));
     }
 
     #[test]

@@ -51,37 +51,93 @@ jobs:
         with:
           toolchain: "1.101.0"
 
+      - name: Install Inno Setup 6
+        shell: pwsh
+        run: |
+          if (-not (Test-Path 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe')) {
+            choco install innosetup -y --no-progress
+          }
+          & 'C:\Program Files (x86)\Inno Setup 6\ISCC.exe' /? | Select-Object -First 3
+
       - name: Cache Cargo registry & target
         uses: Swatinem/rust-cache@v2
 
       - name: Build release binaries
         run: cargo build --release --workspace
 
-      - name: Package Portable, Setup & standalone CLI (zero duplicates)
+      - name: Package Portable, Inno Setup Installer & standalone CLI
         shell: pwsh
         run: |
+          $ErrorActionPreference = 'Stop'
           $tag = "${{ github.ref_name }}".TrimStart('v')
           .\scripts\build-portable.ps1 -Version $tag
           .\scripts\build-installer.ps1 -Version $tag
-          Copy-Item "target/release/anyverto-cli.exe" "dist/AnyVerto-CLI-v$tag-win64.exe" -Force
+          Copy-Item -LiteralPath "target/release/anyverto-cli.exe" -Destination "dist/AnyVerto-CLI-v$tag-win64.exe" -Force
+
+      - name: Verify release assets, PE subsystems, CLI version & package structure
+        shell: pwsh
+        run: |
+          $ErrorActionPreference = 'Stop'
+          $tag = "${{ github.ref_name }}".TrimStart('v')
+
+          function Get-PeSubsystem([string]$Path) {
+            $bytes = [System.IO.File]::ReadAllBytes($Path)
+            $peOffset = [BitConverter]::ToInt32($bytes, 0x3C)
+            return [BitConverter]::ToUInt16($bytes, $peOffset + 0x5C)
+          }
+
+          $uiExe = "target/release/anyverto-ui.exe"
+          $cliExe = "dist/AnyVerto-CLI-v$tag-win64.exe"
+          $setupExe = "dist/AnyVerto-Setup-v$tag-win64.exe"
+          $portableZip = "dist/AnyVerto-v$tag-Portable-win64.zip"
+
+          foreach ($req in @($uiExe, $cliExe, $setupExe, $portableZip)) {
+            if (-not (Test-Path -LiteralPath $req)) { throw "Missing required asset: $req" }
+          }
+
+          $uiSub = Get-PeSubsystem $uiExe
+          if ($uiSub -ne 2) { throw "anyverto-ui.exe must be GUI subsystem (2), got $uiSub" }
+          $cliSub = Get-PeSubsystem $cliExe
+          if ($cliSub -ne 3) { throw "anyverto-cli.exe must be CONSOLE subsystem (3), got $cliSub" }
+
+          $uiMiB = (Get-Item -LiteralPath $uiExe).Length / 1MB
+          if ($uiMiB -gt 45) { throw "anyverto-ui.exe exceeded 45 MiB budget: $([math]::Round($uiMiB, 2)) MiB" }
+
+          $cliVer = (& $cliExe --version).Trim()
+          if ($cliVer -ne "anyverto-cli $tag") { throw "CLI version mismatch: expected 'anyverto-cli $tag', got '$cliVer'" }
+
+          Add-Type -AssemblyName System.IO.Compression.FileSystem
+          $zip = [System.IO.Compression.ZipFile]::OpenRead((Resolve-Path -LiteralPath $portableZip).Path)
+          try {
+            $names = $zip.Entries | ForEach-Object { $_.FullName.Replace('\', '/') }
+            foreach ($expected in @('anyverto-ui.exe', 'anyverto_shell_ext.dll', 'AppxManifest.xml', 'Assets/AnyvertLogo.png', 'Assets/Anyvert150.png', 'Assets/Anyvert44.png', 'portable.flag', 'README.md', 'LICENSE', 'scripts/install-context-menu.ps1', 'scripts/uninstall-context-menu.ps1')) {
+              if ($names -notcontains $expected) { throw "Portable zip missing entry: $expected" }
+            }
+            if ($names -contains 'anyverto-cli.exe') { throw "Portable zip must not bundle duplicate anyverto-cli.exe" }
+            if ($names -contains 'unins000.exe') { throw "Portable zip must not contain unins000.exe" }
+          } finally {
+            $zip.Dispose()
+          }
 
       - name: Generate SHA-256 checksums
         shell: pwsh
         run: |
-          $files = Get-ChildItem -Path "dist" -File | Sort-Object Name | ForEach-Object { $_.FullName }
+          $ErrorActionPreference = 'Stop'
+          $files = Get-ChildItem -Path "dist" -File | Where-Object { $_.Name -ne 'SHA256SUMS.txt' } | Sort-Object Name | ForEach-Object { $_.FullName }
           $lines = foreach ($f in $files) {
-            $h = Get-FileHash -Path $f -Algorithm SHA256
+            $h = Get-FileHash -LiteralPath $f -Algorithm SHA256
             $name = Split-Path -Path $f -Leaf
             "$($h.Hash)  $name"
           }
           $lines | Set-Content -Path "dist/SHA256SUMS.txt" -Encoding utf8
+          Get-Content "dist/SHA256SUMS.txt"
 
       - name: Upload unique release assets to GitHub Release
         uses: softprops/action-gh-release@v2
         with:
           files: |
+            dist/AnyVerto-Setup-v*-win64.exe
             dist/AnyVerto-v*-Portable-win64.zip
-            dist/AnyVerto-v*-Setup-win64.zip
             dist/AnyVerto-CLI-v*-win64.exe
             dist/SHA256SUMS.txt
           generate_release_notes: false

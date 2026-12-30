@@ -1,0 +1,10 @@
+[package]
+name = "anyverto-shell-ext"
+version.workspace = true
+edition = "2024"
+license = "PolyForm-Noncommercial-1.0.0"
+
+[lib]
+name = "anyverto_shell_ext"
+crate-type = ["cdylib"]
+path = "src/lib.rs"

@@ -174,6 +174,7 @@ pub fn render_inspector_panel(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) ->
                                 .flex()
                                 .flex_col()
                                 .flex_1()
+                                .min_w_0()
                                 .overflow_hidden()
                                 .gap(px(1.0))
                                 .child(
@@ -947,6 +948,7 @@ pub fn render_inspector_panel(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) ->
             .flex_col()
             .flex_none()
             .w_full()
+            .min_w_0()
             .p_4()
             .pb_6()
             .gap_5()

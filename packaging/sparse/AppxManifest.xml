@@ -1,8 +1,12 @@
 <?xml version="1.0" encoding="utf-8"?>
 <!--
-  AnyVerto Windows 11 Sparse Package Manifest Template (Phase 3).
-  NOT registered automatically. Review Identity/Publisher/CLSID before signing and registering
-  via `Add-AppxPackage -Register AppxManifest.xml -ExternalLocation <dir>` (Developer Mode or cert).
+  AnyVerto Windows 11 Sparse Package Manifest.
+  Grants package identity so AnyVerto's native `IExplorerCommand` COM DLL (`anyverto_shell_ext.dll`)
+  registers `"Convert to..."` directly on the **primary Windows 11 right-click context menu**.
+
+  Supported registration:
+  - Developer Mode ON (zero Admin): Add-AppxPackage -Register AppxManifest.xml -ExternalLocation <dir>
+  - Production end-user machines: sign an `.msix` created via `makeappx.exe` with a trusted code-signing certificate.
 -->
 <Package
   xmlns="http://schemas.microsoft.com/appx/manifest/foundation/windows10"
@@ -17,7 +21,7 @@
   <Identity
     Name="AnyVerto.Desktop"
     Publisher="CN=AnyVertoDev"
-    Version="1.1.1.0"
+    Version="1.1.2.0"
     ProcessorArchitecture="x64" />
 
   <Properties>
@@ -36,7 +40,7 @@
   </Resources>
 
   <Applications>
-    <Application Id="AnyvertApp" Executable="anyverto-ui.exe" uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="win32App">
+    <Application Id="AnyVertoApp" Executable="anyverto-ui.exe" uap10:TrustLevel="mediumIL" uap10:RuntimeBehavior="win32App">
       <uap:VisualElements
         DisplayName="AnyVerto"
         Description="An all-in-one, offline-first Windows file utility toolkit"
@@ -48,15 +52,14 @@
         <desktop4:Extension Category="windows.fileExplorerContextMenus">
           <desktop4:FileExplorerContextMenus>
             <desktop5:ItemType Type="*">
-              <!-- Replace CLSID with your compiled IExplorerCommand COM DLL CLSID before registration -->
-              <desktop5:Verb Id="AnyvertConvertTo" Clsid="00000000-0000-0000-0000-000000000000" />
+              <desktop5:Verb Id="AnyVertoConvertTo" Clsid="A9F3B210-6C4E-4D8B-91A2-7E3F5C8D2B41" />
             </desktop5:ItemType>
           </desktop4:FileExplorerContextMenus>
         </desktop4:Extension>
         <com:Extension Category="windows.comServer">
           <com:ComServer>
             <com:SurrogateServer DisplayName="AnyVerto Explorer Context Menu">
-              <com:Class Id="00000000-0000-0000-0000-000000000000" Path="anyvert_shell_ext.dll" ThreadingModel="STA" />
+              <com:Class Id="A9F3B210-6C4E-4D8B-91A2-7E3F5C8D2B41" Path="anyverto_shell_ext.dll" ThreadingModel="STA" />
             </com:SurrogateServer>
           </com:ComServer>
         </com:Extension>

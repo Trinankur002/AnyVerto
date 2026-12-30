@@ -6,6 +6,18 @@ fn cli_exe() -> &'static str {
 }
 
 #[test]
+fn cli_version_flag_matches_workspace_version() {
+    for flag in ["--version", "-V", "version"] {
+        let out = Command::new(cli_exe()).arg(flag).output().unwrap();
+        assert!(out.status.success(), "{flag} failed");
+        assert_eq!(
+            String::from_utf8_lossy(&out.stdout).trim(),
+            format!("anyverto-cli {}", env!("CARGO_PKG_VERSION"))
+        );
+    }
+}
+
+#[test]
 fn cli_engines_and_matrix_json_succeed() {
     let engines_out = Command::new(cli_exe()).arg("engines").output().unwrap();
     assert!(engines_out.status.success());

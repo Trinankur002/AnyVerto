@@ -2,6 +2,20 @@
 
 All notable changes to AnyVerto will be documented in this file.
 
+## [1.1.2] - 2026-12-30 (Windows Distribution, Inno Setup Installer, Zero-Console & Explorer Hardening)
+
+### Added
+- **Professional Inno Setup 6 Windows Installer (`packaging/inno/AnyVerto.iss`, `scripts/build-installer.ps1`)**: Replaced the PowerShell-in-ZIP setup bundle with a native per-user Windows installer (`AnyVerto-Setup-v1.1.2-win64.exe`, `PrivilegesRequired=lowest`, zero Admin/UAC required). Features Start Menu & optional Desktop shortcuts, optional per-user Explorer `"Convert to..."` integration, optional GitHub Releases CLI download verified natively via Inno Setup `GetSHA256OfFile` + optional user `PATH` entry (`ChangesEnvironment=yes`), graceful upgrade/cleanup of legacy `AnyVert` installations, and clean `unins000.exe` uninstallation preserving user data and shared CLI by default with optional explicit complete cleanup.
+- **Native Win32 Registry, PATH & BCrypt SHA-256 (`crates/anyvert-win/src/lib.rs`)**: Replaced PowerShell subprocesses for user `PATH` inspection/updates (`REG_EXPAND_SZ` preserved + `WM_SETTINGCHANGE` broadcast), Explorer context-menu registration/status/removal (`HKCU\Software\Classes\*\shell\AnyVertoConvert` + `SHChangeNotify`), and CLI SHA-256 digest verification (`BCrypt`).
+- **CLI `--version` / `-V` & Outdated Version Detection (`crates/anyvert-cli`, `anyvert-win`, `settings.rs`)**: Added `-V` / `--version` / `version` to `anyverto-cli.exe`; Settings now detects installed CLI versions, flags mismatches against the running GUI version, and provides one-click **Update CLI**.
+- **CI Release Pipeline Verification (`.github/workflows/ci-release.yml`)**: Installs Inno Setup 6, compiles `AnyVerto-Setup-v{VERSION}-win64.exe`, verifies PE subsystems (`anyverto-ui.exe` = GUI `2`, `anyverto-cli.exe` = CONSOLE `3`), binary size budget (`<= 45 MiB`), CLI `--version`, portable ZIP structure, and generates `SHA256SUMS.txt` across the exact 4 release assets.
+
+### Fixed
+- **Eliminated Unwanted Console & PowerShell Windows (`anyvert-ui`, `anyvert-win`)**: Configured `anyverto-ui.exe` with `#![cfg_attr(windows, windows_subsystem = "windows")]` (while keeping `anyverto-cli.exe` as a console app); centralized child process spawning through `hidden_command` (`CREATE_NO_WINDOW = 0x0800_0000`) and `run_hidden_powershell` with stderr capture; replaced elevated HKLM PowerShell launchers with silent self-elevation (`ShellExecuteW("runas", ..., SW_HIDE)` invoking `--elevated-register-menu` / `--elevated-unregister-menu`).
+- **Explorer Multi-File Cold-Start Race & Per-User Integration (`anyvert-win`, `anyvert-ui`)**: Fixed secondary Explorer-spawned processes silently dropping files when the primary instance had not yet bound its named pipe (added `WaitNamedPipeW` + `try_forward_to_running_instance_with_retry` and raised IPC cap to `4 MiB`); defaulted Explorer integration to zero-Admin per-user `HKCU` (`MultiSelectModel=Player`, quoted `"<exe>",0` icon, legacy `AnyvertConvert` cleanup); normalized case-insensitive queue deduplication and activated the window on Explorer import.
+- **Portable / Installed Coexistence & Safe Uninstall (`anyvert-app`, `anyvert-win`)**: Keyed single-instance mutex and named pipe by executable path hash so Portable and Installed editions run side-by-side; isolated Portable settings/history/session under `%LOCALAPPDATA%\Anyvert\portable\` (one-time copy of `settings.json` for backward compatibility) while keeping logs under `%LOCALAPPDATA%\Anyvert\logs\`; fixed Portable removal so it never wipes Installed user data or shared `bin\anyverto-cli.exe`.
+- **Atomic CLI Updates & Download Error Reporting (`anyvert-win`)**: Added RAII `.part` cleanup guard, stderr capture for actionable network/HTTP error messages, strict `AnyVerto-CLI-v{VERSION}-win64.exe` checksum matching, and backup-swap `atomic_replace_file` so failed updates never corrupt an existing working CLI.
+
 ## [1.1.1] - 2026-12-30 (Audit Remediation, AnyVerto Rebrand & Toolbox Search)
 
 ### Fixed

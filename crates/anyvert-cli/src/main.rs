@@ -26,6 +26,10 @@ fn main() -> ExitCode {
         print_help();
         return ExitCode::SUCCESS;
     }
+    if matches!(args[0].as_str(), "-V" | "--version" | "version") {
+        println!("anyverto-cli {}", env!("CARGO_PKG_VERSION"));
+        return ExitCode::SUCCESS;
+    }
 
     let svc = AnyvertService::new();
     match args[0].as_str() {
@@ -69,8 +73,9 @@ fn main() -> ExitCode {
 
 fn print_help() {
     println!(
-        "AnyVerto CLI (100% self-contained offline-first Windows file utility toolkit)\n\n\
+        "AnyVerto CLI v{} (100% self-contained offline-first Windows file utility toolkit)\n\n\
          USAGE:\n  \
+           anyverto-cli --version\n  \
            anyverto-cli engines\n  \
            anyverto-cli matrix [--json | --markdown] [--out <file>]\n  \
            anyverto-cli inspect <file>...\n  \
@@ -100,7 +105,8 @@ fn print_help() {
            anyverto-cli tiff-split --out-dir <dir> <image.tiff>\n  \
            anyverto-cli font-unpack-ttc --out-dir <dir> <font.ttc|otc>\n  \
            anyverto-cli optimize-png [--out-dir <dir>] <image.png>...\n  \
-           anyverto-cli strip-meta [--out-dir <dir>] <image.jpg|png|webp|tiff>..."
+           anyverto-cli strip-meta [--out-dir <dir>] <image.jpg|png|webp|tiff>...",
+        env!("CARGO_PKG_VERSION")
     );
 }
 

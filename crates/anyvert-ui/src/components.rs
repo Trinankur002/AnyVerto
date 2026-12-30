@@ -144,6 +144,7 @@ pub fn glass_ambient_backdrop() -> Div {
 /// - `OpenRule` (Minimalist): flat paper surface, hairline divider border, zero shadow.
 pub fn surface_card() -> Div {
     let base = div()
+        .min_w_0()
         .flex()
         .flex_col()
         .flex_none()
@@ -1709,6 +1710,7 @@ pub fn toast_banner(toast: &Toast) -> Div {
                 .items_center()
                 .gap_2()
                 .flex_1()
+                .min_w_0()
                 .overflow_hidden()
                 .child(icons::icon(ico, metrics::ICON_SM, fg))
                 .child(

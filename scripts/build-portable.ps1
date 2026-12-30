@@ -18,25 +18,42 @@ if (-not $Version) {
         throw 'Could not determine workspace version from Cargo.toml; pass -Version explicitly.'
     }
 }
+
 $uiExe = Join-Path $root 'target\release\anyverto-ui.exe'
-if (-not (Test-Path $uiExe)) {
+$shellExtDll = Join-Path $root 'target\release\anyverto_shell_ext.dll'
+if (-not (Test-Path -LiteralPath $uiExe)) {
     throw 'Run cargo build --release --workspace first.'
+}
+if (-not (Test-Path -LiteralPath $shellExtDll)) {
+    throw 'target\release\anyverto_shell_ext.dll not found. Run cargo build --release --workspace first.'
+}
+
+# Verify GUI binary uses IMAGE_SUBSYSTEM_WINDOWS_GUI (2) so no console window ever opens.
+$bytes = [System.IO.File]::ReadAllBytes($uiExe)
+$peOffset = [BitConverter]::ToInt32($bytes, 0x3C)
+$sub = [BitConverter]::ToUInt16($bytes, $peOffset + 0x5C)
+if ($sub -ne 2) {
+    throw "anyverto-ui.exe must use WINDOWS GUI subsystem (2), got $sub."
 }
 
 $dist = Join-Path $root 'dist'
 $stage = Join-Path $dist "AnyVerto-v$Version-Portable-win64"
 $zip = "$stage.zip"
 
-if (Test-Path $stage) { Remove-Item -Recurse -Force $stage }
-if (Test-Path $zip) { Remove-Item -Force $zip }
+if (Test-Path -LiteralPath $stage) { Remove-Item -Recurse -Force -LiteralPath $stage }
+if (Test-Path -LiteralPath $zip) { Remove-Item -Force -LiteralPath $zip }
 New-Item -ItemType Directory -Path (Join-Path $stage 'scripts') -Force | Out-Null
 
-Copy-Item $uiExe -Destination $stage
-Copy-Item (Join-Path $root 'README.md'), (Join-Path $root 'LICENSE') -Destination $stage -ErrorAction SilentlyContinue
-Copy-Item (Join-Path $root 'scripts\install-context-menu.ps1'), (Join-Path $root 'scripts\uninstall-context-menu.ps1') -Destination (Join-Path $stage 'scripts')
-Set-Content -Path (Join-Path $stage 'portable.flag') -Value "portable=true`nversion=$Version" -Encoding ascii
+Copy-Item -LiteralPath $uiExe -Destination $stage
+Copy-Item -LiteralPath $shellExtDll -Destination $stage
+Copy-Item -LiteralPath (Join-Path $root 'packaging\sparse\AppxManifest.xml') -Destination $stage
+New-Item -ItemType Directory -Path (Join-Path $stage 'Assets') -Force | Out-Null
+Copy-Item -Path (Join-Path $root 'packaging\sparse\Assets\*.png') -Destination (Join-Path $stage 'Assets') -Force
+Copy-Item -LiteralPath (Join-Path $root 'README.md'), (Join-Path $root 'LICENSE') -Destination $stage -ErrorAction SilentlyContinue
+Copy-Item -LiteralPath (Join-Path $root 'scripts\install-context-menu.ps1'), (Join-Path $root 'scripts\uninstall-context-menu.ps1') -Destination (Join-Path $stage 'scripts')
+Set-Content -LiteralPath (Join-Path $stage 'portable.flag') -Value "portable=true`nversion=$Version" -Encoding ascii
 
 Add-Type -AssemblyName System.IO.Compression.FileSystem
 [System.IO.Compression.ZipFile]::CreateFromDirectory($stage, $zip)
-Remove-Item -Recurse -Force $stage
+Remove-Item -Recurse -Force -LiteralPath $stage
 Write-Host "Created portable package: $zip" -ForegroundColor Green

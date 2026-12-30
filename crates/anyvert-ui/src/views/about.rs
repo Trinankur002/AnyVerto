@@ -13,7 +13,7 @@ pub fn render_about_view(app: &AnyvertApp, _cx: &mut Context<AnyvertApp>) -> imp
     let descriptors = app.service.engine_descriptors();
     let matrix = app.service.registry().compatibility_matrix();
     let count = descriptors.len();
-    let edition = app.install_kind.label();
+    let edition = app.env_state.install.kind.label();
     let c_style = theme::card_style();
 
     div()
@@ -21,6 +21,7 @@ pub fn render_about_view(app: &AnyvertApp, _cx: &mut Context<AnyvertApp>) -> imp
         .flex()
         .flex_col()
         .flex_1()
+        .min_w_0()
         .min_h_0()
         .overflow_y_scroll()
         .child(
@@ -29,6 +30,7 @@ pub fn render_about_view(app: &AnyvertApp, _cx: &mut Context<AnyvertApp>) -> imp
                 .flex_col()
                 .flex_none()
                 .w_full()
+                .min_w_0()
                 .max_w(px(980.0))
                 .p_6()
                 .pb_10()
@@ -36,8 +38,10 @@ pub fn render_about_view(app: &AnyvertApp, _cx: &mut Context<AnyvertApp>) -> imp
                 // Hero identity card
                 .child(
                     surface_card()
+                        .w_full()
                         .p_5()
                         .flex_row()
+                        .flex_wrap()
                         .items_center()
                         .justify_between()
                         .gap_4()
@@ -45,6 +49,8 @@ pub fn render_about_view(app: &AnyvertApp, _cx: &mut Context<AnyvertApp>) -> imp
                             div()
                                 .flex()
                                 .flex_row()
+                                .flex_1()
+                                .min_w(px(260.0))
                                 .items_center()
                                 .gap_3p5()
                                 .child(
@@ -67,11 +73,15 @@ pub fn render_about_view(app: &AnyvertApp, _cx: &mut Context<AnyvertApp>) -> imp
                                     div()
                                         .flex()
                                         .flex_col()
+                                        .flex_1()
+                                        .min_w_0()
+                                        .overflow_hidden()
                                         .gap_1()
                                         .child(
                                             div()
                                                 .flex()
                                                 .flex_row()
+                                                .flex_wrap()
                                                 .items_center()
                                                 .gap_2()
                                                 .child(page_title("AnyVerto"))
@@ -139,12 +149,14 @@ pub fn render_about_view(app: &AnyvertApp, _cx: &mut Context<AnyvertApp>) -> imp
                         .children(descriptors.into_iter().map(|desc| {
                             let ico = engine_icon(&desc.id);
                             surface_card()
+                                .w_full()
                                 .p(metrics::card_padding())
                                 .gap_2()
                                 .child(
                                     div()
                                         .flex()
                                         .flex_row()
+                                        .flex_wrap()
                                         .items_center()
                                         .justify_between()
                                         .gap_3()
@@ -152,6 +164,8 @@ pub fn render_about_view(app: &AnyvertApp, _cx: &mut Context<AnyvertApp>) -> imp
                                             div()
                                                 .flex()
                                                 .flex_row()
+                                                .flex_1()
+                                                .min_w(px(220.0))
                                                 .items_center()
                                                 .gap_3()
                                                 .child(
@@ -177,6 +191,9 @@ pub fn render_about_view(app: &AnyvertApp, _cx: &mut Context<AnyvertApp>) -> imp
                                                     div()
                                                         .flex()
                                                         .flex_col()
+                                                        .flex_1()
+                                                        .min_w_0()
+                                                        .overflow_hidden()
                                                         .gap(px(2.0))
                                                         .child(
                                                             div()

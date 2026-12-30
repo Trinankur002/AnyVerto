@@ -31,20 +31,28 @@ pub fn render_history_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> im
         .flex()
         .flex_col()
         .flex_1()
+        .min_w_0()
         .overflow_hidden()
         .p_6()
         .gap(metrics::section_gap())
         // Header
         .child(
             div()
+                .w_full()
+                .min_w_0()
                 .flex()
                 .flex_row()
+                .flex_wrap()
                 .items_center()
                 .justify_between()
+                .gap_3()
                 .child(
                     div()
                         .flex()
                         .flex_col()
+                        .flex_1()
+                        .min_w(px(220.0))
+                        .overflow_hidden()
                         .gap_1()
                         .child(page_title("History"))
                         .child(
@@ -94,8 +102,11 @@ pub fn render_history_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> im
         // KPI tiles
         .child(
             div()
+                .w_full()
+                .min_w_0()
                 .flex()
                 .flex_row()
+                .flex_wrap()
                 .gap_3()
                 .child(kpi_tile("Total Conversions", total.to_string(), colors::text_primary()))
                 .child(kpi_tile("Succeeded", done.to_string(), colors::success_text()))
@@ -158,6 +169,7 @@ pub fn render_history_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> im
                         .unwrap_or_else(|| rec.source_path.clone());
 
                     surface_card()
+                        .w_full()
                         .px_4()
                         .py_3()
                         .flex_row()
@@ -170,6 +182,7 @@ pub fn render_history_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> im
                                 .flex_col()
                                 .gap_0p5()
                                 .flex_1()
+                                .min_w_0()
                                 .overflow_hidden()
                                 .child(
                                     div()
@@ -253,6 +266,7 @@ pub fn render_history_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> im
 fn kpi_tile(label: &'static str, value: String, color: gpui::Rgba) -> gpui::Div {
     surface_card()
         .flex_1()
+        .min_w(px(140.0))
         .p_3p5()
         .gap_1()
         .child(

@@ -478,7 +478,7 @@
 
   function applyReleaseData(rel) {
     if (!rel || !Array.isArray(rel.assets)) return;
-    const tag = rel.tag_name || "v1.1.1";
+    const tag = rel.tag_name || "v1.1.2";
     const statusEl = document.getElementById("release-status");
     const published = rel.published_at ? new Date(rel.published_at).toLocaleDateString() : "";
     statusEl.textContent = `Latest GitHub Release: ${tag}${published ? ` · Published ${published}` : ""}`;
@@ -488,7 +488,7 @@
     });
 
     const portable = rel.assets.find((a) => /Portable-win64\.zip$/i.test(a.name));
-    const setup = rel.assets.find((a) => /Setup-win64\.zip$/i.test(a.name));
+    const setup = rel.assets.find((a) => /Setup-.*-win64\.exe$/i.test(a.name) || /Setup-win64\.zip$/i.test(a.name));
     const cli = rel.assets.find((a) => /CLI-.*-win64\.exe$/i.test(a.name));
     const sums = rel.assets.find((a) => /SHA256SUMS\.txt$/i.test(a.name));
 
@@ -510,7 +510,7 @@
     if (sums) {
       document.getElementById("dl-sums-btn").href = sums.browser_download_url;
     }
-    const targetName = setup ? setup.name : `AnyVerto-${tag}-Setup-win64.zip`;
+    const targetName = setup ? setup.name : `AnyVerto-Setup-${tag}-win64.exe`;
     document.getElementById("checksum-preview").textContent = `Get-FileHash .\\${targetName} -Algorithm SHA256`;
   }
 

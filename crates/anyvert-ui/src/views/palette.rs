@@ -20,8 +20,9 @@ pub fn render_command_palette(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) ->
 
     let mut dialog = div()
         .id("palette-card")
-        .w(px(560.0))
-        .max_w(px(620.0))
+        .w_full()
+        .max_w(px(560.0))
+        .mx_4()
         .flex()
         .flex_col()
         .overflow_hidden()

@@ -1,4 +1,4 @@
-# AnyVerto `v1.1.1` — Known Limitations
+# AnyVerto `v1.1.2` — Known Limitations
 
 AnyVerto is 100% self-contained and offline-first (no external FFmpeg, 7-Zip, LibreOffice, or Pandoc downloads). As a pure-Rust implementation, several inherent scope boundaries apply:
 
@@ -20,4 +20,5 @@ AnyVerto is 100% self-contained and offline-first (no external FFmpeg, 7-Zip, Li
 
 ## Windows Packaging & UI
 - **Windows Appearance & Glass**: Under GPUI `0.3.0` on Windows 11, *Apple Glass* composes five-tier translucent surfaces over Windows native window blur-behind (`Mica`/`Acrylic`); per-widget optical refraction blur is not exposed by Windows compositor APIs.
-- **Authenticode Code Signing**: GitHub Releases artifacts are SHA-256 checksummed via `SHA256SUMS.txt` (`Install-AnyVerto.ps1` and in-app CLI install verify every byte against it). Binaries are not Authenticode-signed by a commercial EV certificate, so Windows SmartScreen may prompt `"More info -> Run anyway"` on first launch.
+- **Windows 11 Classic Context Menu**: Per-user `HKCU\Software\Classes\*\shell\AnyVertoConvert` static verbs require zero Admin/UAC and zero shell extension DLLs, and appear under **Show more options** (`Shift+F10`) on Windows 11. Top-level modern Windows 11 menu placement requires a signed MSIX Sparse Package + COM `IExplorerCommand` DLL (`packaging/sparse/AppxManifest.xml` is kept as a template).
+- **Authenticode Code Signing**: GitHub Releases artifacts are SHA-256 checksummed via `SHA256SUMS.txt` (both the Inno Setup installer and in-app CLI install verify every byte against it). Binaries are not Authenticode-signed by a commercial EV certificate, so Windows SmartScreen may prompt `"More info -> Run anyway"` on first launch.

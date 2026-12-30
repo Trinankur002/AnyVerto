@@ -31,6 +31,7 @@ pub fn render_workspace_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> 
         .flex()
         .flex_row()
         .flex_1()
+        .min_w_0()
         .overflow_hidden()
         // Center Queue Column
         .child(
@@ -38,16 +39,20 @@ pub fn render_workspace_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> 
                 .flex()
                 .flex_col()
                 .flex_1()
+                .min_w_0()
                 .h_full()
                 .overflow_hidden()
                 // Clean focused header
                 .child(
                     div()
+                        .w_full()
+                        .min_w_0()
                         .px_6()
                         .pt_5()
                         .pb_3p5()
                         .flex()
                         .flex_row()
+                        .flex_wrap()
                         .items_center()
                         .justify_between()
                         .gap_3()
@@ -55,6 +60,9 @@ pub fn render_workspace_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> 
                             div()
                                 .flex()
                                 .flex_col()
+                                .flex_1()
+                                .min_w(px(200.0))
+                                .overflow_hidden()
                                 .gap_0p5()
                                 .child(
                                     div()
@@ -125,6 +133,7 @@ pub fn render_workspace_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> 
                         .py_1p5()
                         .flex()
                         .flex_row()
+                        .flex_wrap()
                         .items_center()
                         .justify_between()
                         .gap_3()
@@ -371,6 +380,7 @@ pub fn render_workspace_view(app: &AnyvertApp, cx: &mut Context<AnyvertApp>) -> 
                                                 .flex()
                                                 .flex_col()
                                                 .flex_1()
+                                                .min_w_0()
                                                 .overflow_hidden()
                                                 .gap(px(2.0))
                                                 .child(

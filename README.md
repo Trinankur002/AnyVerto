@@ -56,7 +56,7 @@ Every theme defines its own typography, corner radii, borders, elevation, naviga
 - **31-Tool Searchable Toolbox & Deep Inspectors** — Inspect EXIF tags, audio waveforms + `lofty` metadata, video container boxes, PDF pages, archive entries, EPUB DRM, 3D mesh bounds, GIS CRS/bounds, and OpenType font tables in `Home`, `Queue`, or `Toolbox`.
 - **Modular Multi-Theme Design System** — Switch live between **Native Windows (Fluent & Mica)**, **Obsidian Dark**, **Material 3 You**, **Apple Liquid Glass**, and **Minimalist** with independent **Light / Dark / System** polarity, per-file inspector presets, crop/sample-rate/channel controls, and `Ctrl+K` Command Palette.
 - **Optional Headless CLI** — Automate conversions, merges, deduplication, renaming, contact sheets, TIFF splitting, TTC unpacking, and archives with `anyverto-cli.exe` (with full GUI flag parity and optional `PATH` setup in Settings).
-- **Dual Distribution** — Download either the **Portable (GUI-only)** zip or the **Installer** zip (with optional CLI, optional `PATH`, first-run Explorer `"Convert to..."` setup, and version-aware uninstall).
+- **Dual Distribution** — Download either the **Inno Setup Windows Installer** (`AnyVerto-Setup-v1.1.2-win64.exe` — per-user, zero Admin/UAC required) or the **Portable ZIP** (`AnyVerto-v1.1.2-Portable-win64.zip`). Both launch as true GUI subsystem apps with zero unwanted console/PowerShell windows.
 
 ---
 
@@ -91,9 +91,9 @@ Three clean, self-explanatory assets — **zero duplicates** — on the [Release
 
 | File | Description |
 | :--- | :--- |
-| **`AnyVerto-v1.1.1-Portable-win64.zip`** | **Portable desktop app (GUI only)** — unzip and run `anyverto-ui.exe` with no installation. |
-| **`AnyVerto-v1.1.1-Setup-win64.zip`** | **Windows installer package** — Start Menu shortcut, Add/Remove Programs uninstall entry, optional Explorer **`Convert to...`** right-click menu (Admin/UAC), and optional CLI setup. |
-| **`AnyVerto-CLI-v1.1.1-win64.exe`** | **Optional standalone CLI tool** — run directly in a terminal, or install/remove automatically from inside **Settings → Optional CLI Tool** on *either* Portable or Installed builds. |
+| **`AnyVerto-Setup-v1.1.2-win64.exe`** | **Windows Installer (Inno Setup 6)** — per-user install under `%LOCALAPPDATA%\Programs\AnyVerto` (no Admin/UAC), Start Menu & optional Desktop shortcuts, proper Add/Remove Programs uninstaller, optional per-user Explorer **`Convert to...`** menu, and optional SHA-256-verified CLI download & `PATH` setup. |
+| **`AnyVerto-v1.1.2-Portable-win64.zip`** | **Portable desktop app (GUI only)** — unzip and run `anyverto-ui.exe` with no installation, no registry changes, no console window, and isolated portable settings. |
+| **`AnyVerto-CLI-v1.1.2-win64.exe`** | **Optional standalone CLI tool** — run directly in a terminal (`anyverto-cli --version`), or install/update/remove automatically from **Settings → Optional CLI Tool** on *either* Portable or Installed builds. |
 | **`SHA256SUMS.txt`** | SHA-256 verification checksums for all three files above. |
 
 No matter which GUI edition you choose (Portable or Setup), you can click **Install CLI**, **Add / Remove from PATH**, or **Remove CLI** anytime inside **Settings**. Both editions also include a version-aware **Remove / Uninstall AnyVerto** button under **Settings → Edition & Uninstall**.
@@ -157,11 +157,14 @@ No matter which GUI edition you choose (Portable or Setup), you can click **Inst
 AnyVerto **never modifies the Windows registry automatically**. To add opt-in right-click launch support:
 
 ```powershell
+# Per-user Explorer "Convert to..." right-click menu (no Admin/UAC required)
+.\scripts\install-context-menu.ps1 -Mode PerUserRegistry
+
 # Safe per-user SendTo shortcut (no registry changes)
 .\scripts\install-context-menu.ps1 -Mode SendTo
 
-# Or legacy per-user HKCU context menu
-.\scripts\install-context-menu.ps1 -Mode LegacyRegistry
+# Optional system-wide HKLM context menu (requires Admin / UAC)
+.\scripts\install-context-menu.ps1 -Mode ElevatedRegistry
 
 # Remove at any time
 .\scripts\uninstall-context-menu.ps1

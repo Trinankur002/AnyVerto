@@ -1,3 +1,5 @@
+#![cfg_attr(windows, windows_subsystem = "windows")]
+
 mod components;
 mod icons;
 mod theme;
@@ -22,10 +24,14 @@ use anyvert_core::{
     OutputPolicy, ProgressEvent, model::format_bytes, plan_output_path,
 };
 use anyvert_win::{
-    InstallKind, detect_install_kind, download_cli_from_github, find_installed_cli,
-    install_context_menu_elevated, is_dir_in_user_path, launch_uninstall, open_folder_in_explorer,
-    remove_context_menu_entries, remove_installed_cli, set_dir_in_user_path, start_ipc_server,
+    ExplorerIntegrationState, InstallKind, ModernMenuState, SystemEnvironmentState,
+    clean_legacy_context_menu_hkcu, download_cli_from_github, install_context_menu_elevated,
+    install_context_menu_hkcu, install_context_menu_hklm_direct, install_modern_context_menu,
+    launch_uninstall, open_folder_in_explorer, probe_system_environment,
+    remove_context_menu_entries, remove_context_menu_hklm_direct, remove_installed_cli,
+    remove_modern_context_menu, set_dir_in_user_path, start_ipc_server,
     try_acquire_single_instance, try_forward_to_running_instance,
+    try_forward_to_running_instance_with_retry,
 };
 use components::{
     ActiveSlider, Toast, ToastKind, danger_btn, dropdown_option, floating_menu,
@@ -98,11 +104,14 @@ pub struct AnyvertApp {
     pub output_mode: OutputMode,
     pub theme_preset: ThemePreset,
     pub appearance_mode: AppearanceMode,
-    pub install_kind: InstallKind,
+    pub env_state: SystemEnvironmentState,
+    pub env_refreshing: bool,
     pub show_first_run_prompt: bool,
     pub confirm_uninstall: bool,
-    pub cli_path: Option<PathBuf>,
-    pub cli_in_path: bool,
+    pub confirm_cli_remove: bool,
+    pub confirm_ctx_migrate: bool,
+    pub confirm_modern_migrate: bool,
+    pub modern_menu_busy: bool,
     pub cli_installing: bool,
     pub collision: CollisionPolicy,
     pub quality: u8,
@@ -135,7 +144,9 @@ impl AnyvertApp {
         initial_os_appearance: gpui::WindowAppearance,
         focus_handle: FocusHandle,
     ) -> Self {
-        let store = LocalStore::load_default();
+        let exe_path = std::env::current_exe().unwrap_or_else(|_| PathBuf::from("anyverto-ui.exe"));
+        let env_state = probe_system_environment(&exe_path, views::about::APP_VERSION, &logs_dir());
+        let store = LocalStore::load_for_edition(env_state.install.kind == InstallKind::Portable);
         let quality = store.settings.quality.clamp(1, 100);
         let resize_idx = RESIZE_PRESETS
             .iter()
@@ -146,16 +157,13 @@ impl AnyvertApp {
         let appearance_mode = store.settings.appearance_mode;
         let is_dark = theme::resolve_is_dark(appearance_mode, initial_os_appearance);
         theme::set_active_theme(theme_preset, is_dark);
-        let install_kind = std::env::current_exe()
-            .map(|p| detect_install_kind(&p))
-            .unwrap_or(InstallKind::Portable);
-        let exe_opt = std::env::current_exe().ok();
-        let cli_path = find_installed_cli(exe_opt.as_deref());
-        let cli_in_path = cli_path
-            .as_deref()
-            .and_then(|p| p.parent())
-            .is_some_and(is_dir_in_user_path);
-        let show_first_run_prompt = !store.settings.first_run_context_menu_prompted;
+        let show_first_run_prompt = !store.settings.first_run_context_menu_prompted
+            && !matches!(env_state.modern_menu.state, ModernMenuState::Enabled { .. })
+            && !matches!(
+                env_state.explorer.state,
+                ExplorerIntegrationState::EnabledPerUser { .. }
+                    | ExplorerIntegrationState::EnabledSystemWide { .. }
+            );
 
         let mut app = Self {
             page: ActivePage::Home,
@@ -164,11 +172,14 @@ impl AnyvertApp {
             output_mode: store.settings.output_mode,
             theme_preset,
             appearance_mode,
-            install_kind,
+            env_state,
+            env_refreshing: false,
             show_first_run_prompt,
             confirm_uninstall: false,
-            cli_path,
-            cli_in_path,
+            confirm_cli_remove: false,
+            confirm_ctx_migrate: false,
+            confirm_modern_migrate: false,
+            modern_menu_busy: false,
             cli_installing: false,
             collision: store.settings.collision,
             store,
@@ -691,7 +702,10 @@ impl AnyvertApp {
             }
             "nav:settings" => {
                 self.confirm_uninstall = false;
+                self.confirm_cli_remove = false;
+                self.confirm_ctx_migrate = false;
                 self.page = ActivePage::Settings;
+                self.refresh_environment_state(cx);
             }
             "nav:about" => self.page = ActivePage::About,
             "act:add-files" => self.prompt_add_files(cx),
@@ -756,20 +770,205 @@ impl AnyvertApp {
         cx.notify();
     }
 
+    pub fn refresh_environment_state(&mut self, cx: &mut Context<Self>) {
+        if self.env_refreshing {
+            return;
+        }
+        self.env_refreshing = true;
+        let exe_path =
+            std::env::current_exe().unwrap_or_else(|_| self.env_state.install.exe_path.clone());
+        let logs = logs_dir();
+        let ver = views::about::APP_VERSION;
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let state = probe_system_environment(&exe_path, ver, &logs);
+            let _ = tx.send(state);
+        });
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(50))
+                    .await;
+                if let Ok(state) = rx.try_recv() {
+                    let _ = this.update(cx, |app, cx| {
+                        app.env_state = state;
+                        app.env_refreshing = false;
+                        cx.notify();
+                    });
+                    break;
+                }
+            }
+        })
+        .detach();
+    }
+
+    fn schedule_delayed_env_refresh(&self, delay_ms: u64, cx: &mut Context<Self>) {
+        cx.spawn(async move |this, cx| {
+            cx.background_executor()
+                .timer(Duration::from_millis(delay_ms))
+                .await;
+            let _ = this.update(cx, |app, cx| {
+                app.refresh_environment_state(cx);
+            });
+        })
+        .detach();
+    }
+
+    pub fn enable_modern_context_menu(&mut self, cx: &mut Context<Self>) {
+        if self.modern_menu_busy {
+            return;
+        }
+        self.modern_menu_busy = true;
+        self.confirm_modern_migrate = false;
+        self.show_first_run_prompt = false;
+        self.store.settings.first_run_context_menu_prompted = true;
+        self.save_settings();
+        let exe = self.env_state.install.exe_path.clone();
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let res = install_modern_context_menu(&exe);
+            let _ = tx.send(res);
+        });
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(80))
+                    .await;
+                if let Ok(result) = rx.try_recv() {
+                    let _ = this.update(cx, |app, cx| {
+                        app.modern_menu_busy = false;
+                        app.refresh_environment_state(cx);
+                        match result {
+                            Ok(()) => app.push_toast(
+                                ToastKind::Success,
+                                "Enabled 'Convert to...' on the primary Windows 11 context menu.",
+                                cx,
+                            ),
+                            Err(err) => app.push_toast(
+                                ToastKind::Error,
+                                format!("Modern context menu setup failed: {err}"),
+                                cx,
+                            ),
+                        }
+                        cx.notify();
+                    });
+                    break;
+                }
+            }
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub fn remove_modern_context_menu(&mut self, cx: &mut Context<Self>) {
+        if self.modern_menu_busy {
+            return;
+        }
+        self.modern_menu_busy = true;
+        self.confirm_modern_migrate = false;
+        let (tx, rx) = mpsc::channel();
+        std::thread::spawn(move || {
+            let res = remove_modern_context_menu();
+            let _ = tx.send(res);
+        });
+        cx.spawn(async move |this, cx| {
+            loop {
+                cx.background_executor()
+                    .timer(Duration::from_millis(80))
+                    .await;
+                if let Ok(result) = rx.try_recv() {
+                    let _ = this.update(cx, |app, cx| {
+                        app.modern_menu_busy = false;
+                        app.refresh_environment_state(cx);
+                        match result {
+                            Ok(()) => app.push_toast(
+                                ToastKind::Success,
+                                "Removed AnyVerto Windows 11 primary context menu integration.",
+                                cx,
+                            ),
+                            Err(err) => app.push_toast(
+                                ToastKind::Error,
+                                format!("Failed to remove modern context menu: {err}"),
+                                cx,
+                            ),
+                        }
+                        cx.notify();
+                    });
+                    break;
+                }
+            }
+        })
+        .detach();
+        cx.notify();
+    }
+
+    pub fn enable_context_menu_per_user(&mut self, cx: &mut Context<Self>) {
+        self.show_first_run_prompt = false;
+        self.confirm_ctx_migrate = false;
+        self.store.settings.first_run_context_menu_prompted = true;
+        self.save_settings();
+        match std::env::current_exe() {
+            Ok(exe) => match install_context_menu_hkcu(&exe) {
+                Ok(()) => {
+                    self.refresh_environment_state(cx);
+                    self.push_toast(
+                        ToastKind::Success,
+                        "Enabled 'Convert to...' for your Windows user (classic menu under 'Show more options' on Windows 11).",
+                        cx,
+                    );
+                }
+                Err(err) => self.push_toast(
+                    ToastKind::Error,
+                    format!("Failed to register Explorer menu: {err}"),
+                    cx,
+                ),
+            },
+            Err(err) => self.push_toast(
+                ToastKind::Error,
+                format!("Could not locate executable path: {err}"),
+                cx,
+            ),
+        }
+        cx.notify();
+    }
+
+    pub fn clean_legacy_context_menu(&mut self, cx: &mut Context<Self>) {
+        match clean_legacy_context_menu_hkcu() {
+            Ok(()) => {
+                self.refresh_environment_state(cx);
+                self.push_toast(
+                    ToastKind::Success,
+                    "Removed legacy AnyvertConvert Explorer registration.",
+                    cx,
+                );
+            }
+            Err(err) => self.push_toast(
+                ToastKind::Error,
+                format!("Failed to clean legacy registration: {err}"),
+                cx,
+            ),
+        }
+        cx.notify();
+    }
+
     pub fn enable_context_menu_elevated(&mut self, cx: &mut Context<Self>) {
         self.show_first_run_prompt = false;
+        self.confirm_ctx_migrate = false;
         self.store.settings.first_run_context_menu_prompted = true;
         self.save_settings();
         match std::env::current_exe() {
             Ok(exe) => match install_context_menu_elevated(&exe) {
-                Ok(()) => self.push_toast(
-                    ToastKind::Info,
-                    "Approve the Administrator prompt (UAC) to add 'Convert to...' to Explorer.",
-                    cx,
-                ),
+                Ok(()) => {
+                    self.push_toast(
+                        ToastKind::Info,
+                        "Approve the Administrator prompt (UAC) to register 'Convert to...' for all users.",
+                        cx,
+                    );
+                    self.schedule_delayed_env_refresh(1800, cx);
+                }
                 Err(err) => self.push_toast(
                     ToastKind::Error,
-                    format!("Failed to launch elevated registration: {err}"),
+                    format!("Elevated registration cancelled or failed: {err}"),
                     cx,
                 ),
             },
@@ -790,12 +989,17 @@ impl AnyvertApp {
     }
 
     pub fn remove_context_menu(&mut self, cx: &mut Context<Self>) {
+        self.confirm_ctx_migrate = false;
         match remove_context_menu_entries() {
-            Ok(()) => self.push_toast(
-                ToastKind::Info,
-                "Removed 'Convert to...' context menu entries (approve UAC if HKLM was registered).",
-                cx,
-            ),
+            Ok(()) => {
+                self.refresh_environment_state(cx);
+                self.schedule_delayed_env_refresh(1800, cx);
+                self.push_toast(
+                    ToastKind::Success,
+                    "Removed 'Convert to...' context menu entries (approve UAC if all-users HKLM was registered).",
+                    cx,
+                );
+            }
             Err(err) => self.push_toast(
                 ToastKind::Error,
                 format!("Failed to remove context menu: {err}"),
@@ -807,13 +1011,15 @@ impl AnyvertApp {
 
     pub fn toggle_cli_in_path(&mut self, cx: &mut Context<Self>) {
         let Some(dir) = self
-            .cli_path
+            .env_state
+            .cli
+            .path
             .as_deref()
             .and_then(|p| p.parent().map(|d| d.to_path_buf()))
         else {
             return;
         };
-        let add = !self.cli_in_path;
+        let add = !self.env_state.cli.in_path;
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
             let res = set_dir_in_user_path(&dir, add);
@@ -828,7 +1034,7 @@ impl AnyvertApp {
                     let _ = this.update(cx, |app, cx| {
                         match result {
                             Ok(()) => {
-                                app.cli_in_path = add;
+                                app.refresh_environment_state(cx);
                                 app.push_toast(
                                     ToastKind::Success,
                                     if add {
@@ -859,6 +1065,7 @@ impl AnyvertApp {
             return;
         }
         self.cli_installing = true;
+        self.confirm_cli_remove = false;
         self.push_toast(
             ToastKind::Info,
             format!("Downloading AnyVerto CLI v{}…", views::about::APP_VERSION),
@@ -882,17 +1089,16 @@ impl AnyvertApp {
                     let _ = this.update(cx, |app, cx| {
                         app.cli_installing = false;
                         match result {
-                            Ok(path) => {
-                                app.cli_in_path =
-                                    path.parent().is_some_and(is_dir_in_user_path);
-                                app.cli_path = Some(path);
+                            Ok(_) => {
+                                app.refresh_environment_state(cx);
                                 app.push_toast(
                                     ToastKind::Success,
-                                    "Installed AnyVerto CLI and added it to your user PATH (open a new terminal to run anyverto-cli).",
+                                    "Installed and SHA-256 verified AnyVerto CLI (open a new terminal to run anyverto-cli).",
                                     cx,
                                 );
                             }
                             Err(err) => {
+                                app.refresh_environment_state(cx);
                                 app.push_toast(
                                     ToastKind::Error,
                                     format!("Failed to install CLI: {err}"),
@@ -910,9 +1116,10 @@ impl AnyvertApp {
     }
 
     pub fn remove_cli(&mut self, cx: &mut Context<Self>) {
-        let Some(path) = self.cli_path.clone() else {
+        let Some(path) = self.env_state.cli.path.clone() else {
             return;
         };
+        self.confirm_cli_remove = false;
         let (tx, rx) = mpsc::channel();
         std::thread::spawn(move || {
             let res = remove_installed_cli(&path);
@@ -927,11 +1134,10 @@ impl AnyvertApp {
                     let _ = this.update(cx, |app, cx| {
                         match result {
                             Ok(()) => {
-                                app.cli_path = None;
-                                app.cli_in_path = false;
+                                app.refresh_environment_state(cx);
                                 app.push_toast(
                                     ToastKind::Success,
-                                    "Removed AnyVerto CLI and cleaned it from your user PATH.",
+                                    "Removed AnyVerto CLI and cleaned managed PATH entry.",
                                     cx,
                                 );
                             }
@@ -950,8 +1156,30 @@ impl AnyvertApp {
         .detach();
     }
 
+    pub fn open_app_folder(&mut self, cx: &mut Context<Self>) {
+        let dir = self.env_state.install.install_dir.clone();
+        if let Err(err) = open_folder_in_explorer(&dir) {
+            self.push_toast(
+                ToastKind::Error,
+                format!("Could not open folder: {err}"),
+                cx,
+            );
+        }
+        cx.notify();
+    }
+
     pub fn open_logs_folder(&mut self, cx: &mut Context<Self>) {
-        let dir = logs_dir();
+        let dir = self.env_state.logs.dir.clone();
+        if !dir.exists() {
+            self.refresh_environment_state(cx);
+            self.push_toast(
+                ToastKind::Info,
+                "Diagnostic logs folder does not exist yet — it is created automatically when a log or error event occurs.",
+                cx,
+            );
+            cx.notify();
+            return;
+        }
         log_info(
             "diagnostics",
             &format!("Opening logs folder: {}", dir.display()),
@@ -970,19 +1198,10 @@ impl AnyvertApp {
     }
 
     pub fn trigger_uninstall(&mut self, cx: &mut Context<Self>) {
-        let exe = match std::env::current_exe() {
-            Ok(p) => p,
-            Err(err) => {
-                self.push_toast(
-                    ToastKind::Error,
-                    format!("Unable to resolve executable path: {err}"),
-                    cx,
-                );
-                return;
-            }
-        };
+        let exe = self.env_state.install.exe_path.clone();
+        let kind = self.env_state.install.kind;
         let data_dir = anyvert_app::history::data_dir();
-        match launch_uninstall(self.install_kind, &exe, &data_dir) {
+        match launch_uninstall(kind, &exe, &data_dir) {
             Ok(()) => {
                 cx.quit();
             }
@@ -1170,6 +1389,7 @@ impl AnyvertApp {
                                     cx,
                                 );
                             }
+                            cx.activate(true);
                             cx.notify();
                         }
                     })
@@ -1274,7 +1494,12 @@ impl AnyvertApp {
                 added += self.import_paths(&inner);
                 continue;
             }
-            if self.entries.iter().any(|e| e.path == *path) {
+            let key = anyvert_core::normalize_path_key(path);
+            if self
+                .entries
+                .iter()
+                .any(|e| anyvert_core::normalize_path_key(&e.path) == key)
+            {
                 skipped_dup += 1;
                 continue;
             }
@@ -2222,7 +2447,11 @@ impl Render for AnyvertApp {
                     cx.notify();
                 } else if ctrl && key == "5" {
                     this.close_all_menus();
+                    this.confirm_uninstall = false;
+                    this.confirm_cli_remove = false;
+                    this.confirm_ctx_migrate = false;
                     this.page = ActivePage::Settings;
+                    this.refresh_environment_state(cx);
                     cx.notify();
                 } else if ctrl && key == "6" {
                     this.close_all_menus();
@@ -2444,7 +2673,10 @@ impl Render for AnyvertApp {
                                             cx.listener(|this, _, _, cx| {
                                                 this.close_all_menus();
                                                 this.confirm_uninstall = false;
+                                                this.confirm_cli_remove = false;
+                                                this.confirm_ctx_migrate = false;
                                                 this.page = ActivePage::Settings;
+                                                this.refresh_environment_state(cx);
                                                 cx.notify();
                                             }),
                                         ),
@@ -2669,6 +2901,7 @@ impl Render for AnyvertApp {
                     .flex()
                     .flex_col()
                     .flex_1()
+                    .min_w_0()
                     .h_full()
                     .min_h_0()
                     .overflow_hidden()
@@ -2676,10 +2909,15 @@ impl Render for AnyvertApp {
                     // First-run right-click context menu setup prompt
                     .children(self.show_first_run_prompt.then(|| {
                         div()
+                            .w_full()
+                            .min_w_0()
                             .px_5()
                             .pt_3()
                             .child(
                                 prompt_card
+                                    .w_full()
+                                    .min_w_0()
+                                    .flex_wrap()
                                     .child(
                                         div()
                                             .flex()
@@ -2687,6 +2925,7 @@ impl Render for AnyvertApp {
                                             .items_center()
                                             .gap_2p5()
                                             .flex_1()
+                                            .min_w(px(240.0))
                                             .child(icons::icon(
                                                 icons::SHIELD,
                                                 metrics::ICON_SM,
@@ -2696,6 +2935,9 @@ impl Render for AnyvertApp {
                                                 div()
                                                     .flex()
                                                     .flex_col()
+                                                    .flex_1()
+                                                    .min_w_0()
+                                                    .overflow_hidden()
                                                     .gap(px(1.0))
                                                     .child(
                                                         div()
@@ -2708,7 +2950,7 @@ impl Render for AnyvertApp {
                                                         div()
                                                             .text_xs()
                                                             .text_color(colors::text_secondary())
-                                                            .child("Right-click one or many files in Explorer to import them straight into AnyVerto (asks for Admin / UAC)."),
+                                                            .child("Right-click one or many files in Explorer to import them straight into AnyVerto (per-user, no Admin required)."),
                                                     ),
                                             ),
                                     )
@@ -2732,11 +2974,11 @@ impl Render for AnyvertApp {
                                             .child(
                                                 primary_btn(
                                                     "fr-enable",
-                                                    "Enable (Admin)",
+                                                    "Enable",
                                                     Some(icons::SHIELD),
                                                 )
                                                 .on_click(cx.listener(|this, _, _, cx| {
-                                                    this.enable_context_menu_elevated(cx);
+                                                    this.enable_context_menu_per_user(cx);
                                                 })),
                                             ),
                                     ),
@@ -2745,13 +2987,15 @@ impl Render for AnyvertApp {
                     // Optional Toast overlay strip
                     .children(self.toast.as_ref().map(|t| {
                         div()
+                            .w_full()
+                            .min_w_0()
                             .px_5()
                             .pt_3()
                             .flex()
                             .flex_row()
                             .items_center()
                             .gap_2()
-                            .child(div().flex_1().child(toast_banner(t)))
+                            .child(div().flex_1().min_w_0().child(toast_banner(t)))
                             .child(
                                 icon_btn("toast-dismiss", icons::X_CLOSE).on_click(cx.listener(
                                     |this, _, _, cx| {
@@ -2774,9 +3018,10 @@ impl Render for AnyvertApp {
                                     .py_3()
                                     .flex()
                                     .flex_row()
+                                    .flex_wrap()
                                     .items_center()
                                     .justify_between()
-                                    .gap_4()
+                                    .gap_3()
                                     // Status & output folder chip
                                     .child(
                                         div()
@@ -2785,6 +3030,7 @@ impl Render for AnyvertApp {
                                             .items_center()
                                             .gap_3()
                                             .flex_1()
+                                            .min_w_0()
                                             .overflow_hidden()
                                             .child(
                                                 {
@@ -3982,6 +4228,21 @@ fn read_sanitized_clipboard(cx: &App) -> Option<String> {
 }
 
 fn main() {
+    let raw_args: Vec<String> = std::env::args().skip(1).collect();
+    // Handle silent self-elevated HKLM context menu operations (zero PowerShell window).
+    if let Some(flag) = raw_args.first().map(String::as_str) {
+        if flag == "--elevated-register-menu" {
+            if let Some(exe) = raw_args.get(1) {
+                let _ = install_context_menu_hklm_direct(Path::new(exe));
+            }
+            return;
+        }
+        if flag == "--elevated-unregister-menu" {
+            let _ = remove_context_menu_hklm_direct();
+            return;
+        }
+    }
+
     install_panic_hook("anyverto-ui");
     log_info(
         "startup",
@@ -3993,7 +4254,12 @@ fn main() {
     }
 
     let Some(_instance_guard) = try_acquire_single_instance() else {
-        // Another AnyVerto instance is already running for this user.
+        // Another instance of this executable is already running.
+        // Retry IPC handoff so cold-start multi-file Explorer launches never drop files
+        // while the primary instance finishes binding its named pipe.
+        if !cli_paths.is_empty() {
+            let _ = try_forward_to_running_instance_with_retry(&cli_paths, Duration::from_secs(3));
+        }
         return;
     };
 
