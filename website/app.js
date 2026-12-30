@@ -230,6 +230,15 @@
   nextBtn.addEventListener("click", () => goToSlide(slideIndex + 1));
   autoplayBtn.addEventListener("click", () => setAutoplay(!autoplayEnabled));
 
+  carouselEl.addEventListener("keydown", (e) => {
+    if (e.key === "ArrowLeft") {
+      e.preventDefault();
+      goToSlide(slideIndex - 1);
+    } else if (e.key === "ArrowRight") {
+      e.preventDefault();
+      goToSlide(slideIndex + 1);
+    }
+  });
   carouselEl.addEventListener("mouseenter", () => {
     hoverPaused = true;
     scheduleNext();
@@ -469,7 +478,7 @@
 
   function applyReleaseData(rel) {
     if (!rel || !Array.isArray(rel.assets)) return;
-    const tag = rel.tag_name || "v1.0.0";
+    const tag = rel.tag_name || "v1.1.0";
     const statusEl = document.getElementById("release-status");
     const published = rel.published_at ? new Date(rel.published_at).toLocaleDateString() : "";
     statusEl.textContent = `Latest GitHub Release: ${tag}${published ? ` · Published ${published}` : ""}`;

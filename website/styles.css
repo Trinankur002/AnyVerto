@@ -801,7 +801,7 @@ h2 {
 /* Downloads Grid */
 .downloads-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(280px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(280px, 100%), 1fr));
   gap: 1rem;
 }
 
@@ -845,11 +845,20 @@ html[data-theme="minimalist"] .badge { color: var(--text-primary); }
   flex-wrap: wrap;
 }
 
+.checksum-box > div:first-child {
+  min-width: 0;
+  max-width: 100%;
+  flex: 1 1 260px;
+}
+
 .checksum-cmd {
   font-family: var(--font-mono);
   font-size: 0.8rem;
   color: var(--text-secondary);
   overflow-x: auto;
+  max-width: 100%;
+  white-space: nowrap;
+  padding-bottom: 0.15rem;
 }
 
 /* Benchmarks & Trust Grid */
@@ -948,7 +957,7 @@ html[data-theme="minimalist"] .badge { color: var(--text-primary); }
 /* Themes Gallery */
 .themes-grid {
   display: grid;
-  grid-template-columns: repeat(auto-fit, minmax(300px, 1fr));
+  grid-template-columns: repeat(auto-fit, minmax(min(300px, 100%), 1fr));
   gap: 1rem;
 }
 
@@ -1048,7 +1057,58 @@ footer {
 
 .footer-links a:hover { color: var(--text-primary); }
 
+@media (max-width: 960px) {
+  .topbar-inner {
+    justify-content: space-between;
+    row-gap: 0.5rem;
+  }
+  .nav-links {
+    order: 3;
+    width: 100%;
+    justify-content: flex-start;
+    gap: 1rem;
+    padding-top: 0.25rem;
+    border-top: 1px solid var(--border-subtle);
+    overflow-x: auto;
+  }
+}
+
 @media (max-width: 680px) {
   .nav-links { display: none; }
   .hero { padding-top: 2rem; }
+  .search-input {
+    width: 100%;
+    max-width: none;
+  }
+  .carousel-nav {
+    width: 32px;
+    height: 32px;
+    font-size: 1.2rem;
+  }
+  .carousel-nav.prev { left: 0.45rem; }
+  .carousel-nav.next { right: 0.45rem; }
+}
+
+@media (max-width: 520px) {
+  .container {
+    width: min(1180px, calc(100% - 1.25rem));
+  }
+  .theme-bar {
+    width: 100%;
+    justify-content: flex-start;
+  }
+  .dropdown-trigger {
+    min-width: 138px;
+  }
+  .dropdown-menu {
+    left: 0;
+    right: auto;
+    max-width: calc(100vw - 1.5rem);
+  }
+  .hero-ctas {
+    width: 100%;
+  }
+  .hero-ctas > a {
+    flex: 1 1 100%;
+  }
 }

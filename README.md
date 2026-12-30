@@ -10,6 +10,9 @@ Built in Rust with a native GPU-accelerated interface (**GPUI `0.3.0`**). Every 
 ![Engines](https://img.shields.io/badge/engines-10%20pure%20Rust-22c55e?style=flat-square)
 ![Formats](https://img.shields.io/badge/formats-96%20%7C%20657%20edges-8b5cf6?style=flat-square)
 ![License](https://img.shields.io/badge/license-PolyForm%20Noncommercial%201.0.0-f59e0b?style=flat-square)
+![Website](https://img.shields.io/badge/website-trinankur002.github.io%2FAnyVerto-0a84ff?style=flat-square)
+
+**Official Website:** https://trinankur002.github.io/AnyVerto/
 
 ![AnyVerto — Apple Liquid Glass (Dark)](docs/screenshots/apple-glass-dark.png)
 

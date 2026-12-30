@@ -1,0 +1,58 @@
+name: Weekly Stress & Security Audit
+
+on:
+  schedule:
+    # Every Monday at 04:00 UTC
+    - cron: "0 4 * * 1"
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  stress-600mib-csv:
+    name: 600 MiB Streaming CSV Stress Test (release)
+    runs-on: windows-2022
+    timeout-minutes: 25
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.101.0"
+
+      - name: Cache Cargo registry & target
+        uses: Swatinem/rust-cache@v2
+
+      - name: Run ignored 600 MiB streaming CSV stress test in release mode
+        run: >
+          cargo test --release -p anyvert-app --test reliability_security
+          q2_stress_streams_600mib_csv_to_tsv_in_bounded_ram
+          -- --ignored --nocapture
+
+  security-audit:
+    name: Dependency Advisories & Policy (cargo-audit & cargo-deny)
+    runs-on: windows-2022
+    timeout-minutes: 15
+    steps:
+      - name: Checkout repository
+        uses: actions/checkout@v4
+
+      - name: Install Rust toolchain
+        uses: dtolnay/rust-toolchain@master
+        with:
+          toolchain: "1.101.0"
+
+      - name: Install cargo-audit
+        uses: taiki-e/install-action@cargo-audit
+
+      - name: Run cargo-audit against RustSec database
+        run: cargo audit --deny warnings
+
+      - name: Run cargo-deny (advisories, licenses, bans, sources)
+        uses: EmbarkStudios/cargo-deny-action@v2
+        with:
+          command: check advisories licenses bans sources
+          arguments: --config deny.toml

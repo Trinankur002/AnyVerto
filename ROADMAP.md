@@ -119,10 +119,11 @@
 # Part 2 — Remaining Roadmap (`v1.1.1` → `v1.5.0` + Experimental)
 
 ## Phase 13 — Website & Release Polish (`v1.1.1`, Next)
-- [ ] Capture per-theme desktop screenshots for secondary views (Toolbox, Command Palette, Settings across all 5 themes × Light/Dark) so every carousel slide uses a native theme capture.
-- [ ] Complete `WEB-5` responsive visual QA (`375px` mobile, `768px` tablet, `1440px` desktop) in live browser.
-- [ ] Submit `https://trinankur002.github.io/AnyVerto/sitemap.xml` to Google Search Console & Bing Webmaster Tools; add website URL & topics in GitHub repo About settings; link live website from `README.md`.
-- [ ] Confirm `v1.1.0` GitHub Release binaries and publish release notes.
+- [ ] Capture per-theme desktop screenshots for secondary views (Toolbox, Command Palette, Settings across all 5 themes × Light/Dark) so every carousel slide uses a native theme capture *(requires interactive Windows desktop capture of `anyverto-ui.exe`; 10 captures currently present in `docs/screenshots/` and `website/assets/screenshots/`)*.
+- [ ] Complete `WEB-5` responsive visual QA (`375px` mobile, `768px` tablet, `1440px` desktop) in live browser *(CSS responsive fixes applied and JS/asset/matrix checks passed; live Chrome QA pending remote debugging activation)*.
+- [ ] Submit `https://trinankur002.github.io/AnyVerto/sitemap.xml` to Google Search Console & Bing Webmaster Tools and add GitHub repo topics *(GitHub `homepageUrl` and `README.md` website link completed)*.
+- [ ] Confirm `v1.1.0` GitHub Release binaries (or bump/tag `v1.1.1` after manual UI smoke test) and publish release notes.
+- [x] Add periodic CI workflow (`.github/workflows/nightly-stress-audit.yml` + `deny.toml`) for the ignored `600 MiB` streaming CSV release stress test, `cargo-audit`, and `cargo-deny`.
 
 ## Phase 14 — High-ROI Format, Metadata & Media Upgrades (`v1.2.0`)
 *Every format addition requires the 4-part test contract: compatibility matrix assertion, valid + corrupt round-trip validation, performance/memory bound check, and metadata-preservation test.*
